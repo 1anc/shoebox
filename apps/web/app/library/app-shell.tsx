@@ -1,11 +1,23 @@
 "use client";
 
-import { Archive, ArrowLeft, Plus, Star } from "lucide-react";
+import { Archive, ArrowLeft, FolderPlus, ListChecks, Plus, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { countFilters, noFilters, type Filters, type Sort } from "@shoebox/core/search/filters";
 import { Button } from "@shoebox/ui/components/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@shoebox/ui/components/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@shoebox/ui/components/dropdown-menu";
 import { EmptyState } from "@shoebox/ui/empty-state";
 import { cn } from "@shoebox/ui/lib/utils";
 import { bookmarkOpened } from "./actions";
@@ -15,6 +27,7 @@ import { BookmarkRow } from "./bookmark-row";
 import { LibrarySearch } from "./library-search";
 import { NewDialog } from "./new-dialog";
 import { quickFilter } from "./quick-filter";
+import { AddToCategoryDialog, SelectionBar } from "./selection";
 import { CategoryMoreButton } from "./category-manager";
 import { LibraryMoreButton } from "./library-more-menu";
 import { rememberCategorySort } from "./filter-actions";
@@ -23,6 +36,7 @@ import { FilterRow } from "./filter-row";
 import { FiltersPanel } from "./filters-panel";
 import { useFrame } from "./frame";
 import { useInstant } from "./instant";
+import { useLongPress } from "./use-long-press";
 import type { Place } from "./load";
 import { SortMenu } from "./sort-menu";
 import { tabOf } from "./tab-bar";
@@ -136,6 +150,46 @@ export function AppShell({
     }
   }
 
+  // Select many (spec 4.5): null while not selecting. Ctrl-click (Cmd on a
+  // Mac) adds or removes one and starts selecting; Shift-click selects the
+  // range from the last one clicked.
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  // "Add to category…" from a right-click: the bookmarks it's for.
+  const [pickFor, setPickFor] = useState<string[] | null>(null);
+
+  // Long-press a bookmark with a finger: it is selected (the owner, 2026-12-19).
+  const longPress = useLongPress((id) => {
+    const now = selected ?? [];
+    setSelected(now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
+    setAnchor(id);
+  });
+
+  function click(id: string, e: React.MouseEvent) {
+    if (longPress.swallow()) return;
+    const toggle = e.ctrlKey || e.metaKey;
+    if (selected === null && !toggle && !e.shiftKey) return open(id);
+    const now = selected ?? [];
+    if (e.shiftKey && anchor) {
+      const order = shown.map((b) => b.id);
+      const a = order.indexOf(anchor);
+      const z = order.indexOf(id);
+      const [from, to] = [Math.min(a, z), Math.max(a, z)];
+      if (from >= 0) {
+        const range = order.slice(from, to + 1);
+        setSelected([...now, ...range.filter((r) => !now.includes(r))]);
+        return;
+      }
+    }
+    setSelected(now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
+    setAnchor(id);
+  }
+
+  function startSelecting() {
+    setSelected([]);
+    setAnchor(null);
+  }
+
   function saved(id: string, openedExisting = false) {
     router.refresh();
     open(id, openedExisting);
@@ -187,8 +241,21 @@ export function AppShell({
             </Button>
           ) : null}
           <h1 className="type-page min-w-0 flex-1 truncate">{place ? place.name : "Library"}</h1>
-          {openCategory ? <CategoryMoreButton category={openCategory} /> : null}
-          {!place ? <LibraryMoreButton /> : null}
+          {/* Desktop keeps a Select icon; the phone has Select many in ⋯ (spec 1b). */}
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label="Select many"
+            aria-pressed={selected !== null}
+            className="hidden lg:inline-flex"
+            onClick={() => (selected === null ? startSelecting() : setSelected(null))}
+          >
+            <ListChecks />
+          </Button>
+          {openCategory ? (
+            <CategoryMoreButton category={openCategory} onSelectMany={startSelecting} />
+          ) : null}
+          {!place ? <LibraryMoreButton onSelectMany={startSelecting} /> : null}
         </header>
         <div className="px-gutter pb-space-3">
           <LibrarySearch
@@ -239,11 +306,26 @@ export function AppShell({
           <ul aria-label="Bookmarks">
             {shown.map((b) => (
               <li key={b.id} className="[&+&]:shadow-[inset_0_var(--border-w)_0_var(--line)]">
-                <BookmarkRow
-                  bookmark={b}
-                  active={showPanel && b.id === activeId}
-                  onOpen={() => open(b.id)}
-                />
+                <ContextMenu>
+                  <ContextMenuTrigger asChild {...longPress.handlers(b.id)}>
+                    <div>
+                      <BookmarkRow
+                        bookmark={b}
+                        active={showPanel && b.id === activeId}
+                        onOpen={(e) => click(b.id, e)}
+                        selected={selected ? selected.includes(b.id) : undefined}
+                      />
+                    </div>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem
+                      onSelect={() => setPickFor(selected?.includes(b.id) ? selected : [b.id])}
+                    >
+                      <FolderPlus />
+                      Add to category…
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
               </li>
             ))}
           </ul>
@@ -295,7 +377,23 @@ export function AppShell({
             text="Press + New to save a link or write a note."
           />
         )}
+        {selected !== null ? (
+          <SelectionBar
+            ids={selected}
+            archived={address.filters.archived}
+            act={act}
+            list={bookmarks}
+            onDone={() => setSelected(null)}
+            onStop={() => setSelected(null)}
+          />
+        ) : null}
       </main>
+      <AddToCategoryDialog
+        ids={pickFor}
+        act={act}
+        list={bookmarks}
+        onClose={() => setPickFor(null)}
+      />
       {/* On a phone the sidebar is hidden, so "+ New" floats above the tab bar (spec 1b). */}
       <Button
         size="icon"

@@ -1,4 +1,4 @@
-import { CircleAlert, Inbox, Star } from "lucide-react";
+import { Check, CircleAlert, Inbox, Star } from "lucide-react";
 import { Icon } from "@shoebox/ui/icon";
 import { CategoryLabel } from "@shoebox/ui/shoebox/category-label";
 import { typeIcon } from "@shoebox/ui/shoebox/type-icon";
@@ -27,27 +27,45 @@ export function SiteMark({ bookmark }: { bookmark: LibraryBookmark }) {
 type BookmarkRowProps = {
   bookmark: LibraryBookmark;
   active: boolean;
-  onOpen: () => void;
+  /** A plain click opens the bookmark, or selects it while selecting (spec 4.5). */
+  onOpen: (e: React.MouseEvent) => void;
+  /** Set while selecting many: whether this one is selected. */
+  selected?: boolean;
 };
 
 /** One bookmark in the library list (prototype: .bm). */
-export function BookmarkRow({ bookmark: b, active, onOpen }: BookmarkRowProps) {
+export function BookmarkRow({ bookmark: b, active, onOpen, selected }: BookmarkRowProps) {
+  const selecting = selected !== undefined;
   return (
     <button
       type="button"
       onClick={onOpen}
-      aria-current={active ? "true" : undefined}
+      aria-current={active && !selecting ? "true" : undefined}
+      aria-pressed={selecting ? selected : undefined}
       className={cn(
         "flex w-full items-start gap-space-3 px-gutter py-space-3 text-left transition-colors hover:bg-surface-2 active:bg-surface-sunken",
         "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none focus-visible:ring-inset",
-        active && "bg-accent hover:bg-accent",
+        ((active && !selecting) || selected) && "bg-accent hover:bg-accent",
       )}
     >
       <span
         aria-hidden="true"
-        className="grid size-thumb flex-none place-items-center rounded-sm bg-cover-1 text-cover-ink"
+        className={cn(
+          "grid size-thumb flex-none place-items-center rounded-sm",
+          selected
+            ? "bg-primary text-primary-foreground"
+            : selecting
+              ? "border-2 border-line bg-background text-ink-3"
+              : "bg-cover-1 text-cover-ink",
+        )}
       >
-        <Icon icon={typeIcon[b.type]} size="lg" />
+        {selecting ? (
+          selected ? (
+            <Icon icon={Check} size="lg" />
+          ) : null
+        ) : (
+          <Icon icon={typeIcon[b.type]} size="lg" />
+        )}
       </span>
       <span className="flex min-w-0 flex-1 flex-col gap-space-1">
         <span className="type-title line-clamp-2">{b.title}</span>

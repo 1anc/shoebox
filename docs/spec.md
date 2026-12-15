@@ -388,6 +388,9 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 - **Share:** "Share" in the ⋯ menu opens the phone's normal share menu. It sends the title and the cleaned link. A text note sends its text. A photo or file bookmark sends the file. The note is never included.
 - **Select many:** select several bookmarks, then add a category or tag, archive, or delete them.
   - The selection bar sits along the bottom (on desktop, under the list). Besides Add to category, it shows the owner's last 3 categories as one-tap chips.
+  - Add to category and Add tag only add: what the bookmarks already have stays. Each action shows an Undo notice that undoes exactly what it changed.
+  - Start: desktop has a Select button in the list's top bar (or Ctrl-click a bookmark); the Library's ⋯ menu and an open category's ⋯ menu have Select many. On the phone, long-pressing a bookmark selects it (it doesn't open the right-click menu). × on the bar stops selecting.
+  - Every action, and its Undo, shows at once while the server saves in the background (spec 1); a refused change goes back with a notice.
   - Desktop: Shift-click selects a range, Ctrl-click adds or removes one bookmark.
   - Right-clicking a bookmark offers "Add to category…" with the same picker.
 - **Trash:**

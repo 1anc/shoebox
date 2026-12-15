@@ -1,0 +1,188 @@
+import { expect, test, type Page } from "@playwright/test";
+import { AFTER_SERVER, AT_ONCE, slowServer } from "./support/instant";
+
+// Select many (spec 4.5) on the made-up test library. Each test gets its own
+// `shoebox-test` cookie, so its changes stay its own.
+
+test.beforeEach(async ({ page, context }, info) => {
+  await page.route(/^https:\/\/(?!localhost)/, (route) => route.abort());
+  await context.addCookies([
+    { name: "shoebox-test", value: `${info.testId}-${info.retry}`, url: "http://localhost:3100" },
+  ]);
+});
+
+// The Undo notice (the Saved copy tab has its own hidden status line).
+const notice = (page: Page) => page.getByRole("status").and(page.locator("[aria-live]"));
+
+const row = (page: Page, title: RegExp) =>
+  page.getByRole("list", { name: "Bookmarks" }).getByRole("button", { name: title });
+
+async function startSelecting(page: Page, phone: boolean) {
+  if (phone) {
+    await page.getByRole("button", { name: "More for the Library" }).click();
+    await page.getByRole("menuitem", { name: "Select many" }).click();
+  } else {
+    await page.getByRole("button", { name: "Select many" }).click();
+  }
+}
+
+test("select two bookmarks and archive them, with Undo", async ({ page }, info) => {
+  await page.goto("/");
+  await startSelecting(page, info.project.name === "phone");
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  await expect(bar).toContainText("0 selected");
+  await row(page, /hip mobility/).click();
+  await row(page, /Quiet cafés/).click();
+  await expect(row(page, /hip mobility/)).toHaveAttribute("aria-pressed", "true");
+  await expect(bar).toContainText("2 selected");
+  // Clicking a selected one again unselects it; a click doesn't open anything.
+  await row(page, /Quiet cafés/).click();
+  await expect(bar).toContainText("1 selected");
+  await expect(page.getByRole("region", { name: "Bookmark" })).toHaveCount(0);
+  await row(page, /Quiet cafés/).click();
+
+  await bar.getByRole("button", { name: "Archive" }).click();
+  await expect(notice(page)).toContainText("Archived 2 bookmarks");
+  await expect(bar).toHaveCount(0);
+  await expect(row(page, /hip mobility/)).toHaveCount(0);
+  await expect(row(page, /Quiet cafés/)).toHaveCount(0);
+  await notice(page).getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, /hip mobility/)).toBeVisible();
+  await expect(row(page, /Quiet cafés/)).toBeVisible();
+});
+
+test("Move to Trash for the selection, and × stops selecting", async ({ page }, info) => {
+  await page.goto("/");
+  await startSelecting(page, info.project.name === "phone");
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  await row(page, /Gift ideas/).click();
+  await bar.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(notice(page)).toContainText("Moved 1 bookmark to Trash");
+  await expect(row(page, /Gift ideas/)).toHaveCount(0);
+  await startSelecting(page, info.project.name === "phone");
+  await bar.getByRole("button", { name: "Stop selecting" }).click();
+  await expect(bar).toHaveCount(0);
+  // Without selecting, a click opens the bookmark again.
+  await row(page, /hip mobility/).click();
+  await expect(page.getByRole("region", { name: "Bookmark" })).toBeVisible();
+});
+
+test("tag the selection", async ({ page }, info) => {
+  await page.goto("/");
+  await startSelecting(page, info.project.name === "phone");
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  await row(page, /hip mobility/).click();
+  await row(page, /Sleep spindles/).click();
+  await bar.getByRole("button", { name: "Add tag" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a tag" });
+  await dialog.getByRole("textbox", { name: "Tag" }).fill("weekend");
+  await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
+  await expect(notice(page)).toContainText("Tagged 2 bookmarks #weekend");
+  await row(page, /hip mobility/).click();
+  const panel = page.getByRole("region", { name: "Bookmark" });
+  await panel.getByRole("tab", { name: /Details/ }).click();
+  await expect(panel.getByRole("button", { name: "Show everything tagged weekend" })).toBeVisible();
+});
+
+test("every Select many action, and its Undo, shows at once on a slow server", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await slowServer(page);
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  const pick = async (...titles: RegExp[]) => {
+    await startSelecting(page, info.project.name === "phone");
+    for (const t of titles) await row(page, t).click();
+  };
+
+  // Archive: the notice shows and both leave the list at once; Undo brings them back at once.
+  await pick(/hip mobility/, /Quiet cafés/);
+  await bar.getByRole("button", { name: "Archive" }).click();
+  await expect(notice(page)).toContainText("Archived 2 bookmarks", AT_ONCE);
+  await expect(row(page, /hip mobility/)).toHaveCount(0, AT_ONCE);
+  await expect(row(page, /Quiet cafés/)).toHaveCount(0, AT_ONCE);
+  await notice(page).getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, /hip mobility/)).toBeVisible(AT_ONCE);
+  await expect(row(page, /Quiet cafés/)).toBeVisible(AT_ONCE);
+  await expect(page.locator("main[aria-busy]")).toHaveCount(0, AFTER_SERVER);
+
+  // Move to Trash: gone at once, and still gone once the server has answered.
+  await pick(/Gift ideas/);
+  await bar.getByRole("button", { name: "Move to Trash" }).click();
+  await expect(notice(page)).toContainText("Moved 1 bookmark to Trash", AT_ONCE);
+  await expect(row(page, /Gift ideas/)).toHaveCount(0, AT_ONCE);
+  await notice(page).getByRole("button", { name: "Undo" }).click();
+  await expect(row(page, /Gift ideas/)).toBeVisible(AT_ONCE);
+  await expect(row(page, /Gift ideas/)).toBeVisible(AFTER_SERVER);
+
+  // Add tag: the notice shows at once.
+  await pick(/Sleep spindles/);
+  await bar.getByRole("button", { name: "Add tag" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a tag" });
+  await dialog.getByRole("textbox", { name: "Tag" }).fill("slowtag");
+  await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
+  await expect(notice(page)).toContainText("Tagged 1 bookmark #slowtag", AT_ONCE);
+  await expect(dialog).toBeHidden(AT_ONCE);
+});
+
+test("a Select many change the server refuses goes back, with a plain-English notice", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await slowServer(page, { fail: true });
+  await startSelecting(page, info.project.name === "phone");
+  await row(page, /Gift ideas/).click();
+  await page
+    .getByRole("toolbar", { name: "Selected bookmarks" })
+    .getByRole("button", { name: "Move to Trash" })
+    .click();
+  await expect(row(page, /Gift ideas/)).toHaveCount(0, AT_ONCE);
+  await expect(notice(page)).toContainText("Try again", AFTER_SERVER);
+  await expect(row(page, /Gift ideas/)).toBeVisible();
+});
+
+test.describe("phone", () => {
+  test.skip(({ isMobile }) => !isMobile, "Long-press is for a finger.");
+
+  test("long-press a bookmark selects it", async ({ page }) => {
+    await page.goto("/");
+    const target = row(page, /Quiet cafés/);
+    const box = (await target.boundingBox())!;
+    const at = { clientX: box.x + 20, clientY: box.y + box.height / 2, pointerType: "touch" };
+    await target.dispatchEvent("pointerdown", { ...at, isPrimary: true, pointerId: 1 });
+    await page.waitForTimeout(800);
+    await target.dispatchEvent("pointerup", { ...at, isPrimary: true, pointerId: 1 });
+    const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+    await expect(bar).toContainText("1 selected");
+    await expect(target).toHaveAttribute("aria-pressed", "true");
+    // It selects instead of opening the right-click menu or the bookmark.
+    await expect(page.getByRole("menuitem")).toHaveCount(0);
+    await expect(page.getByRole("region", { name: "Bookmark" })).toHaveCount(0);
+  });
+});
+
+test.describe("desktop", () => {
+  test.skip(({ isMobile }) => isMobile, "Shift-click, Ctrl-click and right-click are for a mouse.");
+
+  test("Ctrl-click starts selecting, Shift-click selects a range", async ({ page }) => {
+    await page.goto("/");
+    await row(page, /sourdough starter/).click({ modifiers: ["ControlOrMeta"] });
+    const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+    await expect(bar).toContainText("1 selected");
+    // From the starter (1st) to the cafés (4th): four in all.
+    await row(page, /Quiet cafés/).click({ modifiers: ["Shift"] });
+    await expect(bar).toContainText("4 selected");
+    await expect(row(page, /Sleep spindles/)).toHaveAttribute("aria-pressed", "true");
+    await expect(row(page, /Gift ideas/)).toHaveAttribute("aria-pressed", "false");
+  });
+
+  test("right-click a bookmark offers Add to category…", async ({ page }) => {
+    await page.goto("/");
+    await row(page, /hip mobility/).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Add to category…" }).click();
+    const dialog = page.getByRole("dialog", { name: "Add to category" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toBeHidden();
+  });
+});

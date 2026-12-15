@@ -1,0 +1,453 @@
+"use client";
+
+import { Archive, FolderPlus, Hash, Plus, Trash2, X } from "lucide-react";
+import { useState } from "react";
+import { Button } from "@shoebox/ui/components/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@shoebox/ui/components/dialog";
+import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
+import { Chip } from "@shoebox/ui/shoebox/chip";
+import type { BookmarkChange } from "./bookmark-changes";
+import {
+  type AddedLink,
+  addToCategories,
+  archiveMany,
+  restoreMany,
+  tagMany,
+  takeOutOfCategories,
+  trashMany,
+  untagMany,
+} from "./bulk-actions";
+import { createCategory } from "./category-actions";
+import { categoryGlyph, categoryIcon } from "./category-icon";
+import { useFrame } from "./frame";
+import type { Instant } from "./instant";
+import type { LibraryBookmark, LibraryCategory, TagRef } from "./types";
+import { useRecentCategories } from "./use-recent-categories";
+
+const count = (n: number) => (n === 1 ? "1 bookmark" : `${n} bookmarks`);
+
+/** Takes an action that shows at once (architecture pattern 14). */
+export type Act = (action: Instant<BookmarkChange>) => void;
+
+/** Each bookmark's values before a change, for an Undo that is instant too. */
+function setBack(
+  list: LibraryBookmark[],
+  ids: string[],
+  pick: (b: LibraryBookmark) => Partial<LibraryBookmark>,
+) {
+  return {
+    many: list.filter((b) => ids.includes(b.id)).map((b) => ({ id: b.id, set: pick(b) })),
+  };
+}
+
+/** Puts them back where they were in the list, top first. */
+function putBack(list: LibraryBookmark[], ids: string[]): BookmarkChange {
+  return {
+    many: list.map((b, at) => ({ put: b, at })).filter(({ put }) => ids.includes(put.id)),
+  };
+}
+
+/**
+ * Puts bookmarks in categories, with Undo, at once (spec 4.5, architecture
+ * pattern 14). Shared by the bar, its chips and the right-click menu.
+ */
+export function useAddToCategories(act: Act, list: LibraryBookmark[]) {
+  const { categories } = useFrame();
+  const [, remember] = useRecentCategories();
+  return (ids: string[], categoryIds: string[]) => {
+    const refs = categoryIds
+      .map((id) => categories.find((c) => c.id === id))
+      .filter((c): c is LibraryCategory => !!c)
+      .map((c) => ({ id: c.id, name: c.name, icon: c.icon }));
+    // Only links that are new are added, and only those are taken out by Undo.
+    const added: AddedLink[] = list
+      .filter((b) => ids.includes(b.id))
+      .flatMap((b) =>
+        categoryIds
+          .filter((id) => !b.categories.some((c) => c.id === id))
+          .map((category_id) => ({ bookmark_id: b.id, category_id })),
+      );
+    categoryIds.forEach(remember);
+    const names = refs.map((c) => `“${c.name}”`);
+    act({
+      change: {
+        many: list
+          .filter((b) => ids.includes(b.id))
+          .map((b) => ({
+            id: b.id,
+            set: {
+              categories: [
+                ...b.categories,
+                ...refs.filter((r) => !b.categories.some((c) => c.id === r.id)),
+              ],
+            },
+          })),
+      },
+      run: async () => {
+        const done = await addToCategories(ids, categoryIds);
+        return done.ok ? { ok: true } : done;
+      },
+      text: `Added ${count(ids.length)} to ${names.length === 1 ? names[0] : `${names.length} categories`}`,
+      undo: {
+        change: setBack(list, ids, (b) => ({ categories: b.categories })),
+        run: () => takeOutOfCategories(added),
+      },
+    });
+  };
+}
+
+/**
+ * "Add to category…" for some bookmarks (spec 4.5): the shared category
+ * picker. Categories ticked here are added; categories the bookmarks already
+ * have stay.
+ */
+export function AddToCategoryDialog({
+  ids,
+  act,
+  list,
+  onClose,
+}: {
+  /** The bookmarks to add; null when closed. */
+  ids: string[] | null;
+  act: Act;
+  /** The bookmarks on screen. */
+  list: LibraryBookmark[];
+  onClose: (added: boolean) => void;
+}) {
+  const { categories } = useFrame();
+  const add = useAddToCategories(act, list);
+  const [picked, setPicked] = useState<string[]>([]);
+  const [extra, setExtra] = useState<LibraryCategory[]>([]);
+  const all = [...categories, ...extra.filter((e) => !categories.some((c) => c.id === e.id))];
+  const [recent] = useRecentCategories();
+  const suggested = [
+    ...recent.filter((id) => all.some((c) => c.id === id)),
+    ...[...all].sort((x, y) => y.count - x.count).map((c) => c.id),
+  ]
+    .filter((id, i, list) => list.indexOf(id) === i)
+    .slice(0, 6);
+
+  function done() {
+    const added = !!ids && picked.length > 0;
+    if (added) add(ids, picked);
+    setPicked([]);
+    onClose(added);
+  }
+
+  return (
+    <Dialog open={ids !== null} onOpenChange={(o) => !o && done()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add to category</DialogTitle>
+          <DialogDescription>
+            {ids
+              ? `Tick where ${ids.length === 1 ? "it goes" : `the ${ids.length} bookmarks go`}. Categories they already have stay.`
+              : ""}
+          </DialogDescription>
+        </DialogHeader>
+        <CategoryPicker
+          categories={all.map((c) => ({
+            id: c.id,
+            name: c.name,
+            parent_id: c.parent_id,
+            ...categoryGlyph(c.icon),
+          }))}
+          picked={picked}
+          onPickedChange={setPicked}
+          suggested={suggested}
+          onCreate={async (name, parentId) => {
+            const made = await createCategory(name, parentId);
+            if ("id" in made)
+              setExtra((e) => [
+                ...e,
+                {
+                  id: made.id,
+                  name: name.trim(),
+                  parent_id: parentId,
+                  icon: "",
+                  pinned: false,
+                  count: 0,
+                },
+              ]);
+            return made;
+          }}
+        />
+        <DialogFooter>
+          <Button onClick={done}>Done</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/** "Add tag" for the selected bookmarks: an existing tag, or a new one. */
+function TagManyDialog({
+  ids,
+  act,
+  list,
+  onClose,
+}: {
+  ids: string[] | null;
+  act: Act;
+  list: LibraryBookmark[];
+  onClose: (added: boolean) => void;
+}) {
+  const { tags } = useFrame();
+  const [typed, setTyped] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const q = typed.trim().replace(/^#+/, "").toLowerCase();
+  const offered = tags
+    .filter(
+      (t) =>
+        !q ||
+        t.name.toLowerCase().includes(q) ||
+        t.aliases.some((a) => a.toLowerCase().includes(q)),
+    )
+    .slice(0, 8);
+  const exact = tags.some(
+    (t) => t.name.toLowerCase() === q || t.aliases.some((a) => a.toLowerCase() === q),
+  );
+
+  function add(typedName: string) {
+    if (!ids) return;
+    const name = typedName.trim().replace(/^#+/, "");
+    if (name.length > 50) return setProblem("A tag can be at most 50 characters.");
+    const key = name.toLowerCase();
+    const known = tags.find(
+      (t) => t.name.toLowerCase() === key || t.aliases.some((a) => a.toLowerCase() === key),
+    );
+    // A new tag shows under a stand-in id until the server's answer brings the real one.
+    const tag: TagRef = known ? { id: known.id, name: known.name } : { id: `new:${key}`, name };
+    const these = ids;
+    let saving: ReturnType<typeof tagMany> | null = null;
+    setTyped("");
+    setProblem(null);
+    onClose(true);
+    act({
+      change: {
+        many: list
+          .filter((b) => these.includes(b.id))
+          .map((b) => ({
+            id: b.id,
+            set: {
+              tags: b.tags.some((t) => t.name.toLowerCase() === tag.name.toLowerCase())
+                ? b.tags
+                : [...b.tags, tag],
+            },
+          })),
+      },
+      run: async () => {
+        const done = await (saving = tagMany(these, name));
+        return done.ok ? { ok: true } : done;
+      },
+      text: `Tagged ${count(these.length)} #${tag.name}`,
+      undo: {
+        change: setBack(list, these, (b) => ({ tags: b.tags })),
+        // Takes the tag off only the bookmarks that didn't have it.
+        run: async () => {
+          const done = await (saving ?? tagMany(these, name));
+          return done.ok ? untagMany(done.added, done.tag.id) : done;
+        },
+      },
+    });
+  }
+
+  return (
+    <Dialog
+      open={ids !== null}
+      onOpenChange={(o) => {
+        if (!o) {
+          setTyped("");
+          setProblem(null);
+          onClose(false);
+        }
+      }}
+    >
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>Add a tag</DialogTitle>
+          <DialogDescription>{ids ? `To ${count(ids.length)}.` : ""}</DialogDescription>
+        </DialogHeader>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (q) add(typed);
+          }}
+        >
+          <input
+            autoFocus
+            value={typed}
+            onChange={(e) => setTyped(e.target.value)}
+            placeholder="Type a tag, then Enter"
+            aria-label="Tag"
+            className="type-body h-control w-full rounded-md border border-input bg-field px-space-3 shadow-xs outline-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50"
+          />
+        </form>
+        {problem ? (
+          <p role="alert" className="type-small text-danger">
+            {problem}
+          </p>
+        ) : null}
+        <ul aria-label="Offered tags" className="flex flex-wrap gap-space-2">
+          {offered.map((t) => (
+            <li key={t.id}>
+              <Button variant="outline" size="sm" onClick={() => add(t.name)}>
+                #{t.name}
+              </Button>
+            </li>
+          ))}
+          {q && !exact ? (
+            <li>
+              <Button variant="outline" size="sm" onClick={() => add(typed)}>
+                <Plus />
+                New tag “{typed.trim().replace(/^#+/, "")}”
+              </Button>
+            </li>
+          ) : null}
+        </ul>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+/**
+ * The selection bar (spec 4.5, Select many): how many are selected, the last
+ * 3 categories used as one-tap chips, Add to category, Add tag, Archive and
+ * Move to Trash, each with Undo, and × to stop selecting. It sits along the
+ * bottom of the list.
+ */
+export function SelectionBar({
+  ids,
+  archived,
+  act,
+  list,
+  onDone,
+  onStop,
+}: {
+  ids: string[];
+  act: Act;
+  /** The bookmarks on screen. */
+  list: LibraryBookmark[];
+  /** The list shows archived bookmarks: the bar offers Unarchive instead. */
+  archived: boolean;
+  /** A change went through: the selection ends. */
+  onDone: () => void;
+  onStop: () => void;
+}) {
+  const { categories } = useFrame();
+  const [recent] = useRecentCategories();
+  const add = useAddToCategories(act, list);
+  const [picking, setPicking] = useState(false);
+  const [tagging, setTagging] = useState(false);
+  const chips = recent
+    .map((id) => categories.find((c) => c.id === id))
+    .filter((c): c is LibraryCategory => !!c);
+  const none = !ids.length;
+
+  // Archive and Trash take them out of this list at once; Undo puts them back where they were.
+  function archive() {
+    const these = ids;
+    onDone();
+    act({
+      change: { many: these.map((id) => ({ id, hide: true as const })) },
+      run: () => archiveMany(these, !archived),
+      text: `${archived ? "Unarchived" : "Archived"} ${count(these.length)}`,
+      undo: { change: putBack(list, these), run: () => archiveMany(these, archived) },
+    });
+  }
+
+  function trash() {
+    const these = ids;
+    onDone();
+    act({
+      change: { many: these.map((id) => ({ id, hide: true as const })) },
+      run: () => trashMany(these),
+      text: `Moved ${count(these.length)} to Trash`,
+      undo: { change: putBack(list, these), run: () => restoreMany(these) },
+    });
+  }
+
+  return (
+    <div
+      role="toolbar"
+      aria-label="Selected bookmarks"
+      className="sticky bottom-space-4 z-(--z-sticky) mx-gutter mt-space-4 flex flex-wrap items-center gap-space-2 rounded-md border bg-surface p-space-2 shadow-sm"
+    >
+      <Button variant="ghost" size="icon" aria-label="Stop selecting" onClick={onStop}>
+        <X />
+      </Button>
+      <span className="type-control numbers-tabular mr-auto" aria-live="polite">
+        {ids.length} selected
+      </span>
+      {chips.map((c) => (
+        <Chip
+          key={c.id}
+          label={c.name}
+          icon={categoryIcon(c.icon)}
+          disabled={none}
+          aria-label={`Add to ${c.name}`}
+          onClick={() => {
+            add(ids, [c.id]);
+            onDone();
+          }}
+        />
+      ))}
+      <Button variant="outline" size="sm" disabled={none} onClick={() => setPicking(true)}>
+        <FolderPlus />
+        Add to category
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        disabled={none}
+        aria-label="Add tag"
+        onClick={() => setTagging(true)}
+      >
+        <Hash />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        disabled={none}
+        aria-label={archived ? "Unarchive" : "Archive"}
+        onClick={archive}
+      >
+        <Archive />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon"
+        disabled={none}
+        aria-label="Move to Trash"
+        onClick={trash}
+      >
+        <Trash2 />
+      </Button>
+      <AddToCategoryDialog
+        ids={picking ? ids : null}
+        act={act}
+        list={list}
+        onClose={(added) => {
+          setPicking(false);
+          if (added) onDone();
+        }}
+      />
+      <TagManyDialog
+        ids={tagging ? ids : null}
+        act={act}
+        list={list}
+        onClose={(added) => {
+          setTagging(false);
+          if (added) onDone();
+        }}
+      />
+    </div>
+  );
+}

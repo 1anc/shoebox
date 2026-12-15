@@ -102,6 +102,8 @@ type TestChange = {
   gone?: boolean;
   /** The bookmark's tags after adding or removing some. */
   tags?: LibraryBookmark["tags"];
+  /** The bookmark's categories after Select many added some. */
+  categories?: LibraryBookmark["categories"];
 };
 
 /**
