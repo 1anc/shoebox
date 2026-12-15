@@ -10,7 +10,14 @@ import {
 import { createSupabase } from "@/lib/supabase/server";
 import { changedTestLibrary, testTrashed } from "./test-library";
 import { sampleFilter, sampleSort } from "./test-filter";
-import type { CategoryRef, LibraryBookmark, LibraryCategory, PlaceCounts } from "./types";
+import type {
+  CategoryRef,
+  LibraryBookmark,
+  LibraryCategory,
+  LibraryTag,
+  PlaceCounts,
+  TagRef,
+} from "./types";
 
 /** How many bookmarks the list loads for now. Paging comes with the full list (#6). */
 const PAGE_SIZE = 200;
@@ -65,7 +72,8 @@ export type Place =
   | { kind: "inbox" }
   | { kind: "category"; id: string }
   | { kind: "favorites" }
-  | { kind: "archive" };
+  | { kind: "archive" }
+  | { kind: "tag"; id: string };
 
 /** Filters and sort for the list (spec 5.2, 5.3). Without them: newest first. */
 export type ListOptions = {
@@ -79,7 +87,13 @@ export type ListOptions = {
 
 /** The place as the filter functions name it. */
 export function filterPlace(place: Place): FilterPlace {
-  return place.kind === "category" ? { category: place.id } : place.kind;
+  // The database's filter function doesn't know tags yet; a tag's own list
+  // is loaded separately (loadLibrary), so this only feeds the filter counts.
+  return place.kind === "category"
+    ? { category: place.id }
+    : place.kind === "tag"
+      ? "library"
+      : place.kind;
 }
 
 const COLUMNS =
@@ -87,18 +101,39 @@ const COLUMNS =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** A bookmark's tag links with their tags (spec 4.3). */
+const TAG_LINKS = "bookmark_tags(removed_at, added_by, tags!tag_id(id, name, deleted_at))";
+
 /**
- * The same columns plus each bookmark's category links, so the list and its
- * category labels arrive in one request instead of two.
+ * The same columns plus each bookmark's category and tag links, so the list,
+ * its category labels and the tags arrive in one request instead of three.
  */
-const WITH_LINKS = `${COLUMNS}, bookmark_categories(deleted_at, categories(id, name, icon, deleted_at))`;
+const WITH_LINKS = `${COLUMNS}, bookmark_categories(deleted_at, categories(id, name, icon, deleted_at)), ${TAG_LINKS}`;
+
+type TagLinkRow = {
+  removed_at: string | null;
+  added_by: Row<"bookmark_tags">["added_by"];
+  tags: Pick<Row<"tags">, "id" | "name" | "deleted_at"> | null;
+};
 
 type LinkedRow = ListedRow & {
   bookmark_categories: {
     deleted_at: string | null;
     categories: Pick<Row<"categories">, "id" | "name" | "icon" | "deleted_at"> | null;
   }[];
+  bookmark_tags: TagLinkRow[];
 };
+
+/** Live links to live tags, A to Z. */
+function toTagRefs(links: TagLinkRow[]): TagRef[] {
+  return links
+    .flatMap((l) =>
+      !l.removed_at && l.tags && !l.tags.deleted_at
+        ? [{ id: l.tags.id, name: l.tags.name, ai: l.added_by === "ai" || undefined }]
+        : [],
+    )
+    .sort((x, y) => x.name.localeCompare(y.name));
+}
 
 /** A row with its links, as the list shows it: only live links to live categories. */
 function toLinkedBookmark(row: LinkedRow): LibraryBookmark {
@@ -111,6 +146,7 @@ function toLinkedBookmark(row: LinkedRow): LibraryBookmark {
   return {
     ...toLibraryBookmark(row),
     categories: refs.sort((x, y) => x.name.localeCompare(y.name)),
+    tags: toTagRefs(row.bookmark_tags),
   };
 }
 
@@ -195,7 +231,36 @@ async function loadList(
 
   // Not a real category id (a mistyped address): nothing to load, and the
   // page shows "not found" because no category has this id.
-  if (place.kind === "category" && !UUID.test(place.id)) return [];
+  if ((place.kind === "category" || place.kind === "tag") && !UUID.test(place.id)) return [];
+
+  if (place.kind === "tag") {
+    // Everything with the tag (spec 4.3), newest first; a search keeps to it.
+    const tagged = supabase
+      .from("bookmarks")
+      .select(`${WITH_LINKS}, tagged:bookmark_tags!inner(tag_id, removed_at)`)
+      .is("deleted_at", null)
+      .eq("status", "active")
+      .eq("tagged.tag_id", place.id)
+      .is("tagged.removed_at", null)
+      .order("saved_at", { ascending: false })
+      .limit(PAGE_SIZE);
+    const { data, error } = await tagged;
+    if (error) throw new Error(`Couldn't load the tag: ${error.message}`);
+    const list = data.map((row) => toLinkedBookmark(row as unknown as LinkedRow));
+    if (!q) return list;
+    const found = await supabase
+      .rpc("search_bookmarks", { query: q, max_results: PAGE_SIZE })
+      .select("id")
+      .in(
+        "id",
+        list.map((b) => b.id),
+      );
+    if (found.error) throw new Error(`Couldn't search: ${found.error.message}`);
+    const order = found.data.map((b) => b.id);
+    return list
+      .filter((b) => order.includes(b.id))
+      .sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
+  }
 
   // With filters or another sort, the database's filter function finds the
   // list (search words included). Without, the lists below stay as they were.
@@ -249,11 +314,10 @@ async function loadList(
                 .order("saved_at", { ascending: false })
                 .limit(PAGE_SIZE);
     if (error) throw new Error(`Couldn't load the library: ${error.message}`);
-    return (data ?? []).map((row) =>
-      "bookmark_categories" in row
-        ? toLinkedBookmark(row as unknown as LinkedRow)
-        : toLibraryBookmark(row as ListedRow),
-    );
+    // Inbox rows come without links: their tags are added after.
+    if (place.kind === "inbox")
+      return withTags((data ?? []).map((r) => toLibraryBookmark(r as ListedRow)));
+    return (data ?? []).map((row) => toLinkedBookmark(row as unknown as LinkedRow));
   }
 
   // Ranked full-text search, limited to the person's own bookmarks by Row
@@ -279,7 +343,7 @@ async function loadList(
     const keep = new Set((inside.data ?? []).map((b) => b.id));
     found = data.filter((b) => keep.has(b.id));
   }
-  return withCategories(found.map(toLibraryBookmark));
+  return withTags(await withCategories(found.map(toLibraryBookmark)));
 }
 
 /** The test bookmarks of a place, archived ones included (the filters decide). */
@@ -287,6 +351,7 @@ export async function testPlace(place: Place): Promise<LibraryBookmark[]> {
   let sample = (await changedTestLibrary()).filter((b) => !b.trashed);
   if (place.kind === "inbox") sample = sample.filter((b) => !b.categories.length);
   if (place.kind === "favorites") sample = sample.filter((b) => b.favorite);
+  if (place.kind === "tag") sample = sample.filter((b) => b.tags.some((t) => t.id === place.id));
   if (place.kind === "category") {
     const inside = testSubtree(place.id);
     sample = sample.filter((b) => b.categories.some((c) => c.id && inside.has(c.id)));
@@ -432,4 +497,67 @@ async function withCategories(list: LibraryBookmark[]): Promise<LibraryBookmark[
     ...b,
     categories: (byBookmark.get(b.id) ?? []).sort((x, y) => x.name.localeCompare(y.name)),
   }));
+}
+
+/** Adds each bookmark's live tags (spec 4.3). */
+async function withTags(list: LibraryBookmark[]): Promise<LibraryBookmark[]> {
+  const supabase = await createSupabase();
+  if (!supabase || !list.length) return list;
+  const { data, error } = await supabase
+    .from("bookmark_tags")
+    .select("bookmark_id, removed_at, added_by, tags!tag_id(id, name, deleted_at)")
+    .in(
+      "bookmark_id",
+      list.map((b) => b.id),
+    )
+    .is("removed_at", null);
+  if (error) throw new Error(`Couldn't load tags: ${error.message}`);
+  return list.map((b) => ({
+    ...b,
+    tags: toTagRefs(data.filter((l) => l.bookmark_id === b.id)),
+  }));
+}
+
+/**
+ * Every live tag, A to Z, with how many live bookmarks have it (spec 4.3),
+ * for adding tags and for an open tag's title and ⋯ menu.
+ */
+export async function loadTags(): Promise<LibraryTag[]> {
+  const supabase = await createSupabase();
+  if (!supabase) {
+    if (process.env.SHOEBOX_TEST_LIBRARY !== "1") return [];
+    const all = new Map<string, LibraryTag>();
+    for (const b of await live())
+      for (const t of b.tags) {
+        const tag = all.get(t.id) ?? { id: t.id, name: t.name, aliases: [], count: 0 };
+        tag.count += 1;
+        all.set(t.id, tag);
+      }
+    return [...all.values()].sort((x, y) => x.name.localeCompare(y.name));
+  }
+  const [tags, counts] = await Promise.all([
+    supabase.from("tags").select("id, name, aliases").is("deleted_at", null),
+    supabase.rpc("tag_counts"),
+  ]);
+  if (tags.error) throw new Error(`Couldn't load tags: ${tags.error.message}`);
+  if (counts.error) throw new Error(`Couldn't count tags: ${counts.error.message}`);
+  const n = new Map(counts.data.map((c) => [c.tag_id, c.bookmarks]));
+  return tags.data
+    .map((t) => ({ ...t, count: n.get(t.id) ?? 0 }))
+    .sort((x, y) => x.name.localeCompare(y.name));
+}
+
+/** One live tag's name, or null if there is none with this id (spec 4.3). */
+export async function loadTagName(id: string): Promise<string | null> {
+  const supabase = await createSupabase();
+  if (!supabase) return (await loadTags()).find((t) => t.id === id)?.name ?? null;
+  if (!UUID.test(id)) return null;
+  const { data, error } = await supabase
+    .from("tags")
+    .select("name")
+    .eq("id", id)
+    .is("deleted_at", null)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't load the tag: ${error.message}`);
+  return data?.name ?? null;
 }
