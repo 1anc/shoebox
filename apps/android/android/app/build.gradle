@@ -66,9 +66,13 @@ android {
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }
-    // Without the key (a local build, or a suggestion from outside), release builds are unsigned.
-    productFlavors.preview.signingConfig = signingConfigs.findByName("shoebox")
-    productFlavors.live.signingConfig = signingConfigs.findByName("shoebox")
+    // Without the key (a local build, the unit tests, or a suggestion from outside), release
+    // builds are unsigned. Setting a missing key (null) is refused by Gradle, so only set it here.
+    def shoeboxKey = signingConfigs.findByName("shoebox")
+    if (shoeboxKey != null) {
+        productFlavors.preview.signingConfig = shoeboxKey
+        productFlavors.live.signingConfig = shoeboxKey
+    }
     testOptions {
         unitTests.returnDefaultValues = true
     }
