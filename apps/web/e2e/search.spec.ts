@@ -47,3 +47,25 @@ test("the list narrows at once, before the server answers", async ({ page }) => 
   await expect(page.getByRole("button", { name: /sourdough starter/ })).toBeVisible();
   await expect(page.getByRole("img", { name: "Searching" })).toBeVisible();
 });
+
+test("a result shows why it matched when its title doesn't (spec 5.1)", async ({ page }) => {
+  await page.goto("/?q=nas");
+  await expect(page.getByText("1 bookmark for “nas”")).toBeVisible();
+  const snippet = page.getByTestId("match-snippet");
+  await expect(snippet).toContainText("In the description:");
+  await expect(snippet.locator("mark")).toHaveText("NAS");
+
+  // A title match needs no snippet.
+  await page.goto("/?q=sourdough");
+  await expect(page.getByText("1 bookmark for “sourdough”")).toBeVisible();
+  await expect(page.getByTestId("match-snippet")).toHaveCount(0);
+});
+
+test("the Details tab shows the description (spec 6.1)", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /My homelab rack/ }).click();
+  await page.getByRole("tab", { name: /Details/ }).click();
+  await expect(page.getByTestId("details-description")).toHaveText(
+    "A 12U rack with a quiet NAS, a UPS and three mini PCs.",
+  );
+});

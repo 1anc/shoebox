@@ -899,6 +899,14 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      search_snippets: {
+        Args: { ids: string[]; query: string };
+        Returns: {
+          field: string;
+          id: string;
+          snippet: string;
+        }[];
+      };
       set_job_worker: { Args: { bypass?: string; url: string }; Returns: undefined };
       snapshot_candidates: {
         Args: Record<PropertyKey, never>;

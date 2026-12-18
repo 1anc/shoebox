@@ -26,6 +26,7 @@ export const testLibrary: LibraryBookmark[] = [
     url: "https://www.reddit.com/r/homelab/comments/1abcd/",
     site: "r/homelab",
     type: "reddit",
+    description: "A 12U rack with a quiet NAS, a UPS and three mini PCs.",
     savedAt: "2026-12-11T19:05:00Z",
     categories: [{ id: "homelab", name: "Homelab", icon: "server" }],
     tags: [{ name: "power", ai: true }],

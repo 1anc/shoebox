@@ -391,6 +391,7 @@ Each screen and tab appears once the feature behind it is built.
   - The owner saves English and German pages. Each bookmark's language is detected, and word matching handles plurals and word forms in both languages. Other languages are matched word for word.
   - A result the owner is about to tap never jumps out from under their finger.
 - Each result shows why it matched, with the matched words highlighted in a snippet, for example "in a comment by u/…" or "in your note".
+  - Built so far (2026-12-18): when the title doesn't contain all the searched words, a line under the result says where they were found, "In your note", "In the description" (the page's summary, for example Raindrop's excerpt) or "In the link", followed by a short snippet with the words in bold. Comments and page text join when their search does.
 - Tapping the empty box shows recent searches and saved searches. The last 20 searches are kept on each device only.
 - When nothing matches, the app suggests removing the narrowest filter. Never a dead end.
 
@@ -455,7 +456,7 @@ Each screen and tab appears once the feature behind it is built.
     - The Android app's built-in browser can show any site.
   - **Reader**: clean text and pictures in the app's own style, with a text-size (Aa) button. For Reddit (Must, Phase 2) it shows the saved post, the full comment tree and "Links mentioned" (section 3). For other pages it is the clean reader view (Should, Phase 4; brought forward by the owner, Issue #106): the article found on the page, read in the background after the details, with "Getting the Reader text" while that runs and "No Reader text for this page" when the page has no article.
   - **Saved copy** (Must, Phase 4): the snapshot, showing the page as it looked when saved (section 8.3). Reddit gets one too.
-  - **Details** (Must, Phase 1): the title and one meta line, status banners (needs details, reminder), categories, tags, the note and the Save history. A small dot on the tab means the bookmark has a note.
+  - **Details** (Must, Phase 1): the title and one meta line, the description (the page's summary, when it has one), status banners (needs details, reminder), categories, tags, the note and the Save history. A small dot on the tab means the bookmark has a note.
 - A tab whose feature isn't built yet is hidden. Text notes have no page, so they show Details only.
 - A bookmark always opens on Page, except that a search hit inside a Reddit comment opens Reader at that comment.
 - `VIEW-1` A site that refuses to be shown inside the web app shows the fallback on the Page tab straight away, not an empty frame.

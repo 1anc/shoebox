@@ -60,6 +60,7 @@ async function seed() {
       title: "Apple pie",
       type: "article",
       site_name: "Example Blog",
+      description: "A flaky crust with cinnamon and a little lemon zest.",
       is_favorite: true,
       saved_at: "2021-03-01T12:00:00Z",
     },
@@ -193,6 +194,20 @@ test("filters and sort work on the preview", async ({ page }) => {
     // Ending the search brings back the Library's own sort.
     await page.getByRole("button", { name: "Clear search" }).click();
     await expect(page.getByRole("button", { name: "Sort: Last opened" })).toBeVisible();
+  });
+
+  await test.step("a result shows why it matched; Details shows the description (spec 5.1, 6.1)", async () => {
+    await page.getByRole("textbox", { name: "Search the library" }).fill("cinnamon");
+    await expect(page.getByText("1 bookmark for “cinnamon”, best match first")).toBeVisible();
+    const snippet = page.getByTestId("match-snippet");
+    await expect(snippet).toContainText("In the description:");
+    await expect(snippet.locator("mark")).toHaveText("cinnamon");
+    await shot(page, "filters-match-snippet");
+    await page.getByRole("button", { name: /Apple pie/ }).click();
+    await page.getByRole("tab", { name: /Details/ }).click();
+    await expect(page.getByTestId("details-description")).toHaveText(
+      "A flaky crust with cinnamon and a little lemon zest.",
+    );
   });
 });
 

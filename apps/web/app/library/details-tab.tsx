@@ -44,6 +44,11 @@ export function DetailsTab({
           )}
           <span suppressHydrationWarning>Saved {timeAgo(b.savedAt)}</span>
         </div>
+        {b.description ? (
+          <p data-testid="details-description" className="type-small text-ink-2">
+            {b.description}
+          </p>
+        ) : null}
       </div>
       {b.needsDetails ? <NeedsDetails bookmark={b} /> : null}
       <Section title="Categories">
