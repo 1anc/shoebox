@@ -4,6 +4,7 @@ import { Clock, Croissant, Inbox, MapPin, Star } from "lucide-react";
 import { useState } from "react";
 import { CategoryLabel } from "@shoebox/ui/shoebox/category-label";
 import { Chip } from "@shoebox/ui/shoebox/chip";
+import { SuggestionChip } from "@shoebox/ui/shoebox/suggestion-chip";
 import { SearchField } from "@shoebox/ui/shoebox/search-field";
 import { SegmentedControl } from "@shoebox/ui/shoebox/segmented-control";
 import { Tag } from "@shoebox/ui/shoebox/tag";
@@ -81,6 +82,28 @@ export function ShoeboxComponents() {
             variant="new"
             selected={picked.includes("new")}
             onClick={() => toggle(picked, setPicked, "new")}
+          />
+        </div>
+      </div>
+
+      <div className="flex flex-col gap-space-2">
+        <span className={label}>AI suggestion chips (Review)</span>
+        <div className="flex flex-wrap items-center gap-space-2">
+          <SuggestionChip label="Bread" icon={Croissant} onApprove={() => {}} onSkip={() => {}} />
+          <SuggestionChip label="Sourdough" isNew onApprove={() => {}} onSkip={() => {}} />
+          <SuggestionChip
+            label="Japan"
+            icon={MapPin}
+            state="approved"
+            onApprove={() => {}}
+            onSkip={() => {}}
+          />
+          <SuggestionChip
+            label="Travel"
+            icon={MapPin}
+            state="skipped"
+            onApprove={() => {}}
+            onSkip={() => {}}
           />
         </div>
       </div>

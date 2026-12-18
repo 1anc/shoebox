@@ -1,12 +1,12 @@
 "use client";
 
-import { Folder, Library, type LucideIcon } from "lucide-react";
+import { Folder, Library, ListChecks, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 
 /** The phone's tabs. A place that is a category, or the Categories page, belongs to Categories. */
-export type Tab = "library" | "categories";
+export type Tab = "library" | "categories" | "review";
 
 /** Places that are part of the Library: the Inbox and the Quick filters (spec 1b). */
 const LIBRARY_PLACES = new Set(["inbox", "favorites", "archive", "reminders", "trash"]);
@@ -14,13 +14,14 @@ const LIBRARY_PLACES = new Set(["inbox", "favorites", "archive", "reminders", "t
 /**
  * Which tab a place shows under: the Library, the Inbox and the Quick
  * filters under Library; the Categories page and every category under
- * Categories.
+ * Categories; Review under its own tab.
  */
 export function tabOf(place: string | null): Tab {
+  if (place === "review") return "review";
   return place === null || LIBRARY_PLACES.has(place) ? "library" : "categories";
 }
 
-// Rediscover (Phase 5), Review (Phase 3) and Insights (Phase 6) join here
+// Rediscover (Phase 5) and Insights (Phase 6) join here
 // once they are built (spec 1b: a tab appears with its feature).
 const TABS: { tab: Tab; label: string; href: string; icon: LucideIcon; place: string | null }[] = [
   { tab: "library", label: "Library", href: "/", icon: Library, place: null },
@@ -31,6 +32,7 @@ const TABS: { tab: Tab; label: string; href: string; icon: LucideIcon; place: st
     icon: Folder,
     place: "categories",
   },
+  { tab: "review", label: "Review", href: "/review", icon: ListChecks, place: "review" },
 ];
 
 /**
@@ -40,9 +42,12 @@ const TABS: { tab: Tab; label: string; href: string; icon: LucideIcon; place: st
  */
 export function TabBar({
   current,
+  reviewCount = 0,
   onGo,
 }: {
   current: Tab;
+  /** Suggestions waiting in Review, shown as a badge on its tab (spec 1b). */
+  reviewCount?: number;
   /** A tab was tapped: the place it opens. */
   onGo: (place: string | null) => void;
 }) {
@@ -69,7 +74,17 @@ export function TabBar({
             "aria-[current=page]:bg-accent aria-[current=page]:text-accent-foreground",
           )}
         >
-          <Icon icon={t.icon} size="lg" />
+          <span className="relative">
+            <Icon icon={t.icon} size="lg" />
+            {t.tab === "review" && reviewCount > 0 ? (
+              <span
+                aria-label={`${reviewCount} waiting`}
+                className="type-meta numbers-tabular absolute -top-space-1 -right-space-3 min-w-space-4 rounded-full bg-ai-soft px-space-1 text-center font-semibold text-ai"
+              >
+                {reviewCount > 99 ? "99+" : reviewCount}
+              </span>
+            ) : null}
+          </span>
           {t.label}
         </Link>
       ))}

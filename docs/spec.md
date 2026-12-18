@@ -341,6 +341,7 @@ Each screen and tab appears once the feature behind it is built.
 - Suggestions never apply themselves. They wait in a Review list. The owner approves or skips each one, singly or in bulk.
 - AI is asked once per bookmark, so a skipped suggestion never comes back. It returns at most 3 existing categories, never one the bookmark is already in, and drops weak guesses. A "+ new" category that already exists becomes a suggestion of that category.
 - Approving a "+ new" suggestion that other bookmarks also got creates the category once; their suggestions then point at it.
+- Review is in the desktop sidebar under Browse and is a tab on the phone, each showing the number of waiting suggestions. Each approval or skip shows an Undo notice; Undo of a "+ new" approval also puts the new category in Trash if nothing else is in it. "Approve all" approves every waiting suggestion at once.
 - If AI isn't set up yet, is rate-limited, or today's AI budget is used up, the bookmark simply waits and is asked later. Saving is never affected.
 - For the Raindrop import:
   - each Raindrop collection becomes a category, and bookmarks stay where they were
