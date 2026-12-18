@@ -1,0 +1,114 @@
+name: Snapshots
+
+# Spec 8.3. Saves a copy of each newly saved page to Cloudflare R2, in batches.
+# The work is done by jobs/snapshots (run.ts, capture.ts).
+# - Every 4 hours: copies for live. It first asks the database how many are
+#   due and stops at once when none are, so an idle run costs almost nothing.
+# - Pull requests that change the snapshot code: the browser tests (SNAP-1),
+#   then a small real batch against staging when the R2 secrets are there.
+# - By hand (Actions tab › Snapshots › Run workflow): a batch for staging or live.
+#
+# Repository secrets (docs/snapshots.md has the setup steps): R2_ACCOUNT_ID
+# (shared with the backup), R2_FILES_ACCESS_KEY_ID, R2_FILES_SECRET_ACCESS_KEY,
+# STAGING_SECRET_KEY (already used by the preview check) and LIVE_SECRET_KEY.
+on:
+  schedule:
+    - cron: "41 */4 * * *"
+  workflow_dispatch:
+    inputs:
+      database:
+        description: "Which database"
+        type: choice
+        options: [staging, live]
+        default: staging
+      max_pages:
+        description: "Most pages to copy in this run"
+        default: "40"
+  pull_request:
+    paths:
+      - "jobs/snapshots/**"
+      - "packages/core/src/archive.ts"
+      - "packages/core/src/storage.ts"
+      - ".github/workflows/snapshots.yml"
+
+concurrency:
+  group: snapshots-${{ inputs.database || (github.event_name == 'schedule' && 'live') || 'staging' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  STAGING_PROJECT_ID: syoxeiavgbusdtgttuqy
+  LIVE_PROJECT_ID: qvvuqjdlaybkxuegdazm
+
+jobs:
+  batch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    # Pull requests from forks never get the secrets.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    steps:
+      - name: Pick the database
+        id: pick
+        env:
+          CHOSEN: ${{ inputs.database }}
+          EVENT: ${{ github.event_name }}
+          STAGING_KEY: ${{ secrets.STAGING_SECRET_KEY }}
+          LIVE_KEY: ${{ secrets.LIVE_SECRET_KEY }}
+          R2_KEY: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
+        run: |
+          db=staging
+          if [ "$EVENT" = "schedule" ] || [ "$CHOSEN" = "live" ]; then db=live; fi
+          echo "db=$db" >> "$GITHUB_OUTPUT"
+          if [ "$db" = live ]; then ref=$LIVE_PROJECT_ID; key=$LIVE_KEY; else ref=$STAGING_PROJECT_ID; key=$STAGING_KEY; fi
+          echo "url=https://$ref.supabase.co" >> "$GITHUB_OUTPUT"
+          if [ -z "$key" ] || [ -z "$R2_KEY" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::The $db database key or the R2 file key isn't set up yet (docs/snapshots.md), so no copies are made."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Anything due?
+        id: due
+        if: steps.pick.outputs.ready == 'true'
+        env:
+          SUPABASE_URL: ${{ steps.pick.outputs.url }}
+          SUPABASE_SECRET_KEY: ${{ steps.pick.outputs.db == 'live' && secrets.LIVE_SECRET_KEY || secrets.STAGING_SECRET_KEY }}
+        run: |
+          due=$(curl -sS --fail-with-body -X POST "$SUPABASE_URL/rest/v1/rpc/snapshots_due" \
+            -H "apikey: $SUPABASE_SECRET_KEY" -H "Content-Type: application/json" -d '{}')
+          echo "Copies due: $due"
+          echo "count=$due" >> "$GITHUB_OUTPUT"
+
+      # The browser tests run on every pull request, even when nothing is due.
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request' || steps.due.outputs.count != '0'
+      - uses: pnpm/action-setup@v4
+        if: github.event_name == 'pull_request' || steps.due.outputs.count != '0'
+      - uses: actions/setup-node@v4
+        if: github.event_name == 'pull_request' || steps.due.outputs.count != '0'
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install
+        if: github.event_name == 'pull_request' || steps.due.outputs.count != '0'
+        run: |
+          pnpm install --frozen-lockfile --filter @shoebox/job-snapshots...
+          pnpm --filter @shoebox/job-snapshots exec playwright install --with-deps chromium
+      - name: Browser tests (SNAP-1)
+        if: github.event_name == 'pull_request'
+        run: pnpm --filter @shoebox/job-snapshots test:browser
+
+      - name: Copy pages (${{ steps.pick.outputs.db }})
+        if: steps.pick.outputs.ready == 'true' && steps.due.outputs.count != '0'
+        env:
+          SUPABASE_URL: ${{ steps.pick.outputs.url }}
+          SUPABASE_SECRET_KEY: ${{ steps.pick.outputs.db == 'live' && secrets.LIVE_SECRET_KEY || secrets.STAGING_SECRET_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_FILES_BUCKET: shoebox-files-${{ steps.pick.outputs.db }}
+          R2_FILES_ACCESS_KEY_ID: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
+          R2_FILES_SECRET_ACCESS_KEY: ${{ secrets.R2_FILES_SECRET_ACCESS_KEY }}
+          MAX_PAGES: ${{ github.event_name == 'pull_request' && '5' || inputs.max_pages || '40' }}
+        run: pnpm --filter @shoebox/job-snapshots start

@@ -1,0 +1,12 @@
+pnpm-lock.yaml
+design/prototype/
+docs/
+*.md
+.next/
+# Copied shadcn/ui files stay exactly as copied
+packages/ui/src/components/
+# Hand-aligned comments in the tokens file
+packages/ui/src/styles/tokens.css
+apps/web/preview-check/results/
+# Test fixtures copy real export formats byte for byte
+tests/fixtures/

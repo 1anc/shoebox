@@ -1,0 +1,119 @@
+name: CI
+
+# Runs on every pull request and on main. Merging is blocked if any step fails.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Formatting
+        run: pnpm format:check
+      - name: Linter
+        run: pnpm lint
+      - name: Type check
+        run: pnpm typecheck
+      - name: Tests
+        run: pnpm test
+      - name: Build
+        run: pnpm build
+      - name: Browser tests (with accessibility scan)
+        run: |
+          pnpm --filter web exec playwright install --with-deps chromium
+          pnpm --filter web test:e2e
+
+  privacy:
+    # No personal details of the owner in the code or in commit authors. The
+    # blocked words live in the PRIVACY_BLOCKLIST secret, never in the code.
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: No personal details
+        env:
+          PRIVACY_BLOCKLIST: ${{ secrets.PRIVACY_BLOCKLIST }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: node scripts/privacy-check.mjs $BASE
+
+  decision-log:
+    # Decision files are named right, and no pull request edits the two pages
+    # made from them (scripts/decision-log.mjs).
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Decision files
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE: ${{ github.base_ref }}
+        run: |
+          if [ "$EVENT" = "pull_request" ]; then
+            node scripts/decision-log.mjs --check-pr "origin/$BASE"
+          else
+            node scripts/decision-log.mjs --check
+          fi
+      - name: Decision log script tests
+        run: node --test scripts/decision-log.test.mjs
+
+  database:
+    # Runs every migration on an empty Postgres, then the privacy checks
+    # (MU-1: one person can never see another's rows).
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 15
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Privacy checks
+        run: supabase/tests/run.sh
+      - name: Sign-in settings match supabase/config.jsonc
+        run: node --test supabase/tests/*.test.mjs
+      - name: Generated database types are up to date
+        run: |
+          pnpm --filter @shoebox/db gen
+          git diff --exit-code packages/db/src/database.ts || {
+            echo "::error::packages/db/src/database.ts is out of date. Run pnpm --filter @shoebox/db gen and commit it."
+            exit 1
+          }

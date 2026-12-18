@@ -1,0 +1,171 @@
+package app.shoebox;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.graphics.Color;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import androidx.webkit.WebViewAssetLoader;
+import java.io.IOException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * The save sheet (spec 2.1), shown by ShareActivity once the share is kept
+ * on the phone. Its page is bundled in the app (src/sheet.tsx, built into
+ * assets/public/sheet.html) and opens in a plain web view, which loads only
+ * that page. Categories come from the phone's copy (CategoryCache), so the
+ * sheet works offline; only "+ Create" needs a connection.
+ */
+final class SaveSheet {
+    /** What happens when the sheet closes. */
+    interface Listener {
+        /** Done, Back, a tap above the sheet, or leaving it: the save stays. */
+        void onKeep();
+
+        /** The × button: the save is taken back (SAVE-6). */
+        void onCancel();
+    }
+
+    private static final String HOST = "appassets.androidplatform.net";
+    private static final ExecutorService NETWORK = Executors.newSingleThreadExecutor();
+
+    private final Activity activity;
+    private final String clientSaveId;
+    private final JSONObject start;
+    private final Listener listener;
+    private final WebView view;
+    private JSONObject picks = new JSONObject();
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    SaveSheet(Activity activity, String clientSaveId, String title, boolean isNote, Listener listener) {
+        this.activity = activity;
+        this.clientSaveId = clientSaveId;
+        this.listener = listener;
+        JSONObject cached = CategoryCache.load(activity);
+        try {
+            start = new JSONObject()
+                    .put("kind", isNote ? "note" : "link")
+                    .put("title", title)
+                    .put("connected", Session.load(activity) != null)
+                    .put("categories", cached.optJSONArray("categories"))
+                    .put("suggested", cached.optJSONArray("suggested"));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+
+        WebViewAssetLoader assets = new WebViewAssetLoader.Builder()
+                .setDomain(HOST)
+                .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(activity))
+                .build();
+        view = new WebView(activity);
+        view.setBackgroundColor(Color.TRANSPARENT);
+        WebSettings settings = view.getSettings();
+        settings.setJavaScriptEnabled(true);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        view.setWebViewClient(new WebViewClient() {
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest request) {
+                return assets.shouldInterceptRequest(request.getUrl());
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest request) {
+                // The sheet never leaves its own page.
+                return true;
+            }
+        });
+        view.addJavascriptInterface(new Bridge(), "ShoeboxSheet");
+        view.loadUrl("https://" + HOST + "/assets/public/sheet.html");
+    }
+
+    WebView view() {
+        return view;
+    }
+
+    /** Keeps what was picked, to send after the save. Nothing to keep when nothing was picked. */
+    void keepPicks() {
+        JSONArray ids = picks.optJSONArray("categoryIds");
+        String note = picks.optString("note", "").trim();
+        if ((ids == null || ids.length() == 0) && note.isEmpty()) return;
+        SaveQueue.get(activity).setSheet(clientSaveId, ids == null ? "[]" : ids.toString(), note);
+        UploadWorker.start(activity);
+    }
+
+    void destroy() {
+        view.removeJavascriptInterface("ShoeboxSheet");
+        view.destroy();
+    }
+
+    /** What the sheet's page may ask (src/sheet-bridge.ts). */
+    final class Bridge {
+        @JavascriptInterface
+        public String start() {
+            return start.toString();
+        }
+
+        @JavascriptInterface
+        public void update(String json) {
+            try {
+                picks = new JSONObject(json);
+            } catch (JSONException ignored) {
+                // Keeps the last good picks.
+            }
+        }
+
+        @JavascriptInterface
+        public void done() {
+            activity.runOnUiThread(listener::onKeep);
+        }
+
+        @JavascriptInterface
+        public void cancel() {
+            activity.runOnUiThread(listener::onCancel);
+        }
+
+        @JavascriptInterface
+        public void create(String name, String parentId, String requestId) {
+            String parent = parentId == null || parentId.isEmpty() ? null : parentId;
+            NETWORK.execute(() -> {
+                String result;
+                try {
+                    Api.Reply reply = Api.call(activity, "/api/phone/categories",
+                            new JSONObject().put("name", name).put("parentId", parent == null ? JSONObject.NULL : parent));
+                    if (reply.ok()) {
+                        String id = reply.body.optString("id");
+                        CategoryCache.add(activity, id, name.trim(), parent);
+                        result = new JSONObject().put("id", id).toString();
+                    } else {
+                        result = new JSONObject().put("error",
+                                reply.body.optString("error", "Couldn't create the category. Try again.")).toString();
+                    }
+                } catch (IOException e) {
+                    result = "{\"error\":\"Creating a category needs a connection. Pick one of yours, or try again online.\"}";
+                } catch (JSONException | Api.SignedOut e) {
+                    result = "{\"error\":\"Couldn't create the category. Open Shoebox to check you're connected.\"}";
+                }
+                String script = "window.shoeboxCreated(" + JSONObject.quote(requestId) + ","
+                        + JSONObject.quote(result) + ")";
+                activity.runOnUiThread(() -> view.evaluateJavascript(script, null));
+            });
+        }
+    }
+
+    /** The bookmark's line on the sheet: the shared title, or the link, or the start of the text. */
+    static String titleOf(String text, String subject) {
+        if (subject != null && !subject.trim().isEmpty()) return subject.trim();
+        java.util.regex.Matcher link = java.util.regex.Pattern.compile("https?://\\S+").matcher(text);
+        if (link.find()) return link.group();
+        String first = text.trim().split("\n", 2)[0];
+        return first.length() > 120 ? first.substring(0, 120) + "…" : first;
+    }
+
+}

@@ -1,0 +1,117 @@
+import type { LibraryBookmark } from "./types";
+
+/**
+ * Made-up bookmarks for the browser tests, which run without Supabase. They
+ * show only when SHOEBOX_TEST_LIBRARY is "1" (set in playwright.config.ts)
+ * and the copy has no Supabase, so never in previews or live.
+ */
+export const testLibrary: LibraryBookmark[] = [
+  {
+    id: "levain",
+    title: "How to keep a sourdough starter alive when you bake once a week",
+    url: "https://www.theperfectloaf.com/keeping-a-starter/",
+    site: "theperfectloaf.com",
+    type: "article",
+    savedAt: "2026-12-12T08:30:00Z",
+    savedVia: "extension",
+    categories: [{ id: "bread", name: "Bread", icon: "croissant" }],
+    tags: [{ name: "sourdough" }, { name: "recipe", ai: true }],
+    note: "Try the fridge method in January.",
+    favorite: true,
+    canFrame: false,
+  },
+  {
+    id: "homelab",
+    title: "My homelab rack after two years: power draw, noise and what I'd change",
+    url: "https://www.reddit.com/r/homelab/comments/1abcd/",
+    site: "r/homelab",
+    type: "reddit",
+    savedAt: "2026-12-11T19:05:00Z",
+    categories: [{ id: "homelab", name: "Homelab", icon: "server" }],
+    tags: [{ name: "power", ai: true }],
+    canFrame: false,
+  },
+  {
+    id: "nature",
+    title: "Sleep spindles and memory: a decade of findings",
+    url: "https://www.nature.com/articles/example",
+    site: "nature.com",
+    type: "article",
+    // Shows the "Needs details" label and banner in the browser tests.
+    needsDetails: true,
+    savedAt: "2026-12-10T11:00:00Z",
+    categories: [
+      { name: "Science", icon: "flask-conical" },
+      { name: "Sleep", icon: "bed" },
+    ],
+    tags: [],
+    canFrame: true,
+  },
+  {
+    id: "cafes",
+    title: "Quiet cafés in Belleville for working",
+    url: "https://www.allaboutberlin.com/guides/cafes",
+    site: "allaboutberlin.com",
+    type: "article",
+    savedAt: "2026-12-08T15:20:00Z",
+    categories: [{ name: "Paris", icon: "landmark" }],
+    tags: [{ name: "cafe" }],
+    canFrame: false,
+  },
+  {
+    id: "note-gift",
+    title: "Gift ideas for Mum",
+    url: "",
+    site: "",
+    type: "note",
+    savedAt: "2026-12-05T21:10:00Z",
+    categories: [],
+    tags: [],
+    note: "Gift ideas for Mum\nThe blue merino scarf from the market.",
+    canFrame: false,
+  },
+  {
+    id: "mobility",
+    title: "10-minute hip mobility routine",
+    url: "https://www.youtube.com/watch?v=example",
+    site: "youtube.com",
+    type: "video",
+    savedAt: "2026-11-29T07:45:00Z",
+    categories: [{ name: "Fitness", icon: "dumbbell" }],
+    tags: [],
+    canFrame: false,
+  },
+];
+
+/**
+ * Test categories moved to Trash while the browser tests run, so the screens
+ * react the way they do with a real database. Kept only in the server's
+ * memory; empty again after a restart.
+ */
+export const testTrashed = new Set<string>();
+
+type TestChange = { favorite?: boolean; archived?: boolean; trashed?: boolean };
+
+/**
+ * Changes made to test bookmarks while the browser tests run (star, archive,
+ * Trash), so the screens react the way they do with a real database. Kept
+ * only in the server's memory. Tests that change things set their own
+ * `shoebox-test` cookie, so tests running side by side don't see each
+ * other's changes.
+ */
+const testScopes = new Map<string, Map<string, TestChange>>();
+
+/** The changes of the test that sent this request. */
+export async function testChanges(): Promise<Map<string, TestChange>> {
+  const { cookies } = await import("next/headers");
+  const scope = (await cookies()).get("shoebox-test")?.value ?? "";
+  let changes = testScopes.get(scope);
+  if (!changes) testScopes.set(scope, (changes = new Map()));
+  return changes;
+}
+
+/** The test library with this test's changes applied. */
+export async function changedTestLibrary(): Promise<(LibraryBookmark & TestChange)[]> {
+  const changes = await testChanges();
+  return testLibrary.map((b) => ({ ...b, ...changes.get(b.id) }));
+}

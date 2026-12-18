@@ -1,0 +1,53 @@
+# Builds the Phase 0 test app (an APK file to install on the owner's phone).
+# Runs only when the test app changes, to save GitHub minutes. Deleted after Phase 0.
+name: Phase 0 test app
+
+on:
+  push:
+    paths:
+      - "phase0/android-test/**"
+      - ".github/workflows/phase0-android.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write # to attach the APK to a pre-release
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: phase0/android-test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: phase0/android-test/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: npm ci
+      - run: npm test
+      - run: npm run sync
+      - name: Build the APK
+        working-directory: phase0/android-test/android
+        run: ./gradlew --no-daemon assembleRelease
+      - run: cp android/app/build/outputs/apk/release/app-release.apk shoebox-test-${{ github.run_number }}.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shoebox-test-${{ github.run_number }}
+          path: phase0/android-test/shoebox-test-${{ github.run_number }}.apk
+          retention-days: 30
+      - name: Attach the APK to a pre-release, so it can be downloaded on the phone
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "phase0-build-${{ github.run_number }}" "shoebox-test-${{ github.run_number }}.apk"
+          --prerelease --target "${{ github.sha }}"
+          --title "Phase 0 test app, build ${{ github.run_number }}"
+          --notes "Throwaway Phase 0 test app built from ${{ github.ref_name }}. Install on the phone; see the Phase 0 pull request for steps."

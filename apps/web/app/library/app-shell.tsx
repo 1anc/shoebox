@@ -1,0 +1,290 @@
+"use client";
+
+import { Archive, ArrowLeft, Plus, Star } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+import { countFilters, noFilters, type Filters, type Sort } from "@shoebox/core/search/filters";
+import { Button } from "@shoebox/ui/components/button";
+import { EmptyState } from "@shoebox/ui/empty-state";
+import { cn } from "@shoebox/ui/lib/utils";
+import { bookmarkOpened } from "./actions";
+import { BookmarkPanel } from "./bookmark-panel";
+import { BookmarkRow } from "./bookmark-row";
+import { LibrarySearch } from "./library-search";
+import { NewDialog } from "./new-dialog";
+import { quickFilter } from "./quick-filter";
+import { CategoryMoreButton } from "./category-manager";
+import { rememberCategorySort } from "./filter-actions";
+import { sortCookieName } from "./filter-counts";
+import { FilterRow } from "./filter-row";
+import { FiltersPanel } from "./filters-panel";
+import { useFrame } from "./frame";
+import type { Place } from "./load";
+import { SortMenu } from "./sort-menu";
+import { tabOf } from "./tab-bar";
+import type { LibraryBookmark } from "./types";
+import { usePanelOpen } from "./use-panel-open";
+import { useListAddress } from "./use-list-address";
+import { useRefreshWhileProcessing } from "./use-refresh-while-processing";
+
+/**
+ * The app's frame (spec 1b): sidebar on the left, the library in the middle,
+ * the bookmark on the right. On a narrow screen the bookmark covers the list.
+ */
+export function AppShell({
+  bookmarks,
+  place = null,
+  query = "",
+  filters: serverFilters = noFilters,
+  sort: serverSort = "newest",
+}: {
+  bookmarks: LibraryBookmark[];
+  /** The open category, the Inbox, Favorites or Archive; null for the whole Library. */
+  place?: { id: string; name: string } | null;
+  query?: string;
+  /** The filters and sort in the address (spec 5.2, 5.3). */
+  filters?: Filters;
+  sort?: Sort;
+}) {
+  const where: Place = !place
+    ? { kind: "library" }
+    : place.id === "inbox" || place.id === "favorites" || place.id === "archive"
+      ? { kind: place.id }
+      : { kind: "category", id: place.id };
+  const address = useListAddress({ filters: serverFilters, sort: serverSort, q: query });
+  const filtering = countFilters(address.filters) > 0;
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  // What is in the search box right now. Until the server's results for it
+  // arrive, the list narrows what is already on screen (quickFilter).
+  const [typed, setTyped] = useState(query);
+  const instant = typed.trim() !== query;
+  const shown = instant ? quickFilter(bookmarks, typed) : bookmarks;
+  const shownFor = instant ? typed.trim() : query;
+  const [activeId, setActiveId] = useState<string | null>(null);
+  const [panelOpen, setPanelOpen] = usePanelOpen();
+  const [newOpen, setNewOpen] = useState(false);
+  // A new key per opening gives "+ New" a fresh, empty box (Issue #69).
+  const [newKey, setNewKey] = useState(0);
+  function openNew() {
+    setNewKey((k) => k + 1);
+    setNewOpen(true);
+  }
+  // The sidebar lives in the frame around this list (frame.tsx).
+  const { categories, pending: going, newRequests, tabTaps, previous } = useFrame();
+  const pending = going || address.pending;
+  const openCategory = place ? categories.find((c) => c.id === place.id) : undefined;
+  const inCategoriesTab = place !== null && tabOf(place.id) === "categories";
+  // The sidebar's "+ New" was pressed: open the box here.
+  const [seenRequests, setSeenRequests] = useState(newRequests);
+  if (seenRequests !== newRequests) {
+    setSeenRequests(newRequests);
+    openNew();
+  }
+  // A phone tab was tapped: leave the bookmark screen for the list.
+  const [seenTaps, setSeenTaps] = useState(tabTaps);
+  if (seenTaps !== tabTaps) {
+    setSeenTaps(tabTaps);
+    setActiveId(null);
+  }
+  const router = useRouter();
+  const active = bookmarks.find((b) => b.id === activeId) ?? null;
+  const showPanel = panelOpen && active !== null;
+  useRefreshWhileProcessing(bookmarks.filter((b) => b.processing).map((b) => b.id));
+
+  /**
+   * Shows a bookmark in the panel. `count`: The owner opened it, so it counts as an
+   * open (spec 6.2). A bookmark that shows itself right after being saved
+   * doesn't count, or every new save would look "opened".
+   */
+  function open(id: string, count = true) {
+    setActiveId(id);
+    setPanelOpen(true);
+    if (count) {
+      void bookmarkOpened(id).catch(() => {
+        // Counting an open must never get in the way of reading.
+      });
+    }
+  }
+
+  function saved(id: string, openedExisting = false) {
+    router.refresh();
+    open(id, openedExisting);
+  }
+
+  return (
+    <div
+      className={cn(
+        "min-h-dvh lg:grid lg:h-dvh lg:grid-cols-[minmax(0,1fr)]",
+        showPanel && "lg:grid-cols-[minmax(0,1fr)_var(--detail-w)]",
+      )}
+    >
+      <main
+        aria-busy={pending || undefined}
+        className={cn(
+          "overflow-y-auto pb-space-12 transition-opacity",
+          pending && "opacity-50 delay-100",
+        )}
+      >
+        <header className="flex h-bar items-center gap-space-1 px-gutter">
+          {place ? (
+            <Button
+              variant="ghost"
+              size="icon"
+              asChild
+              className={cn("-ml-space-2", inCategoriesTab && "hidden lg:inline-flex")}
+            >
+              <Link href="/" aria-label="Back to the Library">
+                <ArrowLeft />
+              </Link>
+            </Button>
+          ) : null}
+          {inCategoriesTab ? (
+            // On the phone a category lives in the Categories tab (spec 1b),
+            // so Back returns to the tree, where the owner left it.
+            <Button variant="ghost" size="icon" asChild className="-ml-space-2 lg:hidden">
+              <Link
+                href="/categories"
+                aria-label="Back to Categories"
+                onClick={(e) => {
+                  if (previous !== "categories" || e.metaKey || e.ctrlKey || e.button !== 0) return;
+                  // Straight from the tree: go back, so it keeps its scroll.
+                  e.preventDefault();
+                  router.back();
+                }}
+              >
+                <ArrowLeft />
+              </Link>
+            </Button>
+          ) : null}
+          <h1 className="type-page min-w-0 flex-1 truncate">{place ? place.name : "Library"}</h1>
+          {openCategory ? <CategoryMoreButton category={openCategory} /> : null}
+        </header>
+        <div className="px-gutter pb-space-3">
+          <LibrarySearch
+            onType={setTyped}
+            filters={address.filters}
+            onSearch={(q) => address.go({ q })}
+            onShortcut={(next, rest) => address.go({ filters: next, q: rest })}
+          />
+          <FilterRow
+            filters={address.filters}
+            categories={categories}
+            onChange={(next) => address.go({ filters: next })}
+            onOpenPanel={() => setFiltersOpen(true)}
+            inFavorites={where.kind === "favorites"}
+          />
+        </div>
+        <div className="flex min-h-control items-center gap-space-2 px-gutter pb-space-2">
+          <p className="type-meta flex-1 text-ink-3" aria-live="polite">
+            {shown.length} {shown.length === 1 ? "bookmark" : "bookmarks"}
+            {shownFor ? ` for “${shownFor}”` : ""}
+            {shownFor && address.sort === "best" ? ", best match first" : ""}
+          </p>
+          <SortMenu
+            sort={address.sort}
+            searching={!!shownFor}
+            onSort={(next) => {
+              address.go({ sort: next, shuffle: next === "random" });
+              // A sort picked for a search is for that search only.
+              if (shownFor) return;
+              // A category remembers its sort in the database. Other places
+              // keep it in a cookie set right here: setting it from the
+              // server would make Next.js draw the whole page a second time.
+              if (where.kind === "category") void rememberCategorySort(where.id, next);
+              else
+                document.cookie = `${sortCookieName(where.kind)}=${next}; path=/; max-age=31536000; samesite=lax`;
+            }}
+          />
+        </div>
+        <FiltersPanel
+          open={filtersOpen}
+          onOpenChange={setFiltersOpen}
+          place={where}
+          query={query}
+          filters={address.filters}
+          categories={categories}
+          onChange={(next) => address.go({ filters: next })}
+        />
+        {shown.length ? (
+          <ul aria-label="Bookmarks">
+            {shown.map((b) => (
+              <li key={b.id} className="[&+&]:shadow-[inset_0_var(--border-w)_0_var(--line)]">
+                <BookmarkRow
+                  bookmark={b}
+                  active={showPanel && b.id === activeId}
+                  onOpen={() => open(b.id)}
+                />
+              </li>
+            ))}
+          </ul>
+        ) : instant ? null : filtering ? (
+          <EmptyState
+            drawing="search"
+            title="No bookmarks match these filters"
+            text={query ? "Try fewer words, or remove a filter." : "Remove a filter to see more."}
+            action={
+              <Button variant="secondary" onClick={() => address.go({ filters: noFilters })}>
+                Clear all filters
+              </Button>
+            }
+          />
+        ) : query ? (
+          <EmptyState
+            drawing="search"
+            title="Nothing found"
+            text="Try fewer or shorter words. Search looks at titles, descriptions, notes and links."
+          />
+        ) : place?.id === "favorites" ? (
+          <EmptyState
+            icon={Star}
+            title="No favorites yet"
+            text="Press the star on a bookmark to find it here."
+          />
+        ) : place?.id === "archive" ? (
+          <EmptyState
+            icon={Archive}
+            title="Archive is empty"
+            text="Archived bookmarks leave the Library but stay here and in search."
+          />
+        ) : place?.id === "inbox" ? (
+          <EmptyState
+            drawing="inbox"
+            title="Inbox is clear"
+            text="Every bookmark has a category."
+          />
+        ) : place ? (
+          <EmptyState
+            drawing="inbox"
+            title="Nothing here yet"
+            text="Add bookmarks to this category from their Details tab."
+          />
+        ) : (
+          <EmptyState
+            drawing="inbox"
+            title="Nothing saved yet"
+            text="Press + New to save a link or write a note."
+          />
+        )}
+      </main>
+      {/* On a phone the sidebar is hidden, so "+ New" floats above the tab bar (spec 1b). */}
+      <Button
+        size="icon"
+        aria-label="New: save a link or write a note"
+        onClick={openNew}
+        className="fixed right-space-4 bottom-[calc(var(--tabbar-h)+var(--space-4))] z-(--z-tabbar) size-tap rounded-md shadow-sm lg:hidden [&_svg]:size-icon-lg"
+      >
+        <Plus />
+      </Button>
+      <NewDialog key={newKey} open={newOpen} onOpenChange={setNewOpen} onSaved={saved} />
+      {showPanel && active ? (
+        <BookmarkPanel
+          key={active.id}
+          bookmark={active}
+          categories={categories}
+          onClose={() => setPanelOpen(false)}
+        />
+      ) : null}
+    </div>
+  );
+}

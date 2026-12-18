@@ -1,0 +1,4 @@
+**2026-12-18: Lists are timed on a library as big as the owner's (Issue #13, FILT-1).**
+- On the preview with the owner's imported library, a sort hit the database's 8-second limit and the list stayed faded. A sort used to load the page twice: once for the new address, and again because the server set the sort cookie, which makes Next.js redraw the whole page, sidebar counts included. The browser now sets that cookie itself; only a category's sort goes to the server.
+- When the list can't load, an error screen with "Try again" replaces it, instead of a list that stays faded.
+- A preview check seeds about 9,000 bookmarks in about 160 categories (mostly Reddit, like a real library) and times every sort, filter and count as the test user. Any query over 1.5 seconds fails it. The server also logs any list that takes over 1 second.

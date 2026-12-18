@@ -1,0 +1,6 @@
+**2026-12-15: The Vivaldi extension gets its own sign-in, made by the web app, and talks only to Shoebox's own address.**
+- The owner opens `/extension/connect` in Shoebox (where they are already signed in) and presses Connect. The server makes a new, separate sign-in for them and the page hands it to the extension. The extension then calls Shoebox's `/api/extension/*` with it, and Row Level Security limits those calls to their own rows, as in the web app.
+- Why a separate sign-in and not a copy of the web app's: Supabase lets each refresh token be used once. If the web app and the extension shared one, the second to use it would sign both out.
+- Making it needs the admin key, used for one thing only: a one-time sign-in token for the signed-in person's own email, used at once on the server and never sent anywhere. It reads no tables.
+- Saving from the extension goes through the same `saveItem` as "+ New" (`apps/web/lib/capture/save.ts`), so both follow the same rules (clean links, duplicates, notes added never replaced, the job queue).
+- Rejected: calling Supabase straight from the extension (the extension would need its own copy of the saving rules and couldn't start the background worker at once), and the web app's cookies (previews and Vivaldi's cookie rules make this unreliable).

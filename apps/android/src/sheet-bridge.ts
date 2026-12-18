@@ -1,0 +1,69 @@
+/**
+ * The save sheet's line to the phone side (android/.../SaveSheet.java),
+ * which puts `ShoeboxSheet` on the page. The sheet is a plain web view, not
+ * the Capacitor app, so it opens fast over the app the owner shared from.
+ */
+
+export type SheetCategory = { id: string; name: string; parent_id: string | null; icon: string };
+
+export type SheetStart = {
+  /** "link" for a bookmark, "note" for text with no link (spec 2.5). */
+  kind: "link" | "note";
+  /** The title, or the link while the title is unknown. */
+  title: string;
+  /** False until the app is connected: the save waits on the phone (spec 10). */
+  connected: boolean;
+  categories: SheetCategory[];
+  suggested: string[];
+};
+
+export type SheetPicks = { categoryIds: string[]; note: string };
+
+type NativeSheet = {
+  start(): string;
+  update(picks: string): void;
+  done(): void;
+  cancel(): void;
+  create(name: string, parentId: string, requestId: string): void;
+};
+
+declare global {
+  interface Window {
+    ShoeboxSheet?: NativeSheet;
+    shoeboxCreated?: (requestId: string, result: string) => void;
+  }
+}
+
+const waiting = new Map<string, (result: { id: string } | { error: string }) => void>();
+
+export const sheet = {
+  start(): SheetStart | null {
+    const raw = window.ShoeboxSheet?.start();
+    return raw ? (JSON.parse(raw) as SheetStart) : null;
+  },
+  /** Kept on the phone at every change, so Back or a swipe keeps what's picked (SAVE-3). */
+  update(picks: SheetPicks) {
+    window.ShoeboxSheet?.update(JSON.stringify(picks));
+  },
+  done() {
+    window.ShoeboxSheet?.done();
+  },
+  cancel() {
+    window.ShoeboxSheet?.cancel();
+  },
+  /** "+ Create": needs a connection, since Shoebox gives the category its id. */
+  create(name: string, parentId: string | null): Promise<{ id: string } | { error: string }> {
+    const native = window.ShoeboxSheet;
+    if (!native) return Promise.resolve({ error: "Can't create categories here." });
+    const requestId = Math.random().toString(36).slice(2);
+    return new Promise((resolve) => {
+      waiting.set(requestId, resolve);
+      native.create(name, parentId ?? "", requestId);
+    });
+  },
+};
+
+window.shoeboxCreated = (requestId, result) => {
+  waiting.get(requestId)?.(JSON.parse(result) as { id: string } | { error: string });
+  waiting.delete(requestId);
+};

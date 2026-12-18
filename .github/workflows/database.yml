@@ -1,0 +1,137 @@
+name: Database
+
+# Applies new migrations from supabase/migrations to the real databases.
+# - Pull requests that change migrations update staging, so the preview works.
+# - Merging to main updates live.
+# Needs the repository secrets SUPABASE_ACCESS_TOKEN, STAGING_DB_PASSWORD and
+# LIVE_DB_PASSWORD. Project ids are not secret and live in the env below.
+on:
+  pull_request:
+    paths: ["supabase/**", ".github/workflows/database.yml"]
+  push:
+    branches: [main]
+    paths: ["supabase/**", ".github/workflows/database.yml"]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Which database to update"
+        type: choice
+        options: [staging, live]
+        default: staging
+
+concurrency:
+  group: database-${{ github.event_name == 'push' && 'live' || 'staging' }}
+  cancel-in-progress: false
+
+env:
+  STAGING_PROJECT_ID: syoxeiavgbusdtgttuqy
+  LIVE_PROJECT_ID: qvvuqjdlaybkxuegdazm
+
+jobs:
+  # Spec 8.2: a backup of live is taken before any migration runs on live.
+  # If it fails, live is not changed.
+  backup-first:
+    if: github.event_name == 'push' || inputs.target == 'live'
+    uses: ./.github/workflows/backup.yml
+    secrets: inherit
+    permissions:
+      contents: read
+      issues: write
+
+  migrate:
+    needs: backup-first
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Runs after the backup, or without it for staging. Pull requests from forks
+    # never get the secrets.
+    if: >-
+      !cancelled() && contains(fromJSON('["success", "skipped"]'), needs.backup-first.result) &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Pick the database
+        id: target
+        run: |
+          if [ "${{ github.event_name }}" = "push" ] || [ "${{ inputs.target }}" = "live" ]; then
+            echo "name=live" >> "$GITHUB_OUTPUT"
+            echo "ref=$LIVE_PROJECT_ID" >> "$GITHUB_OUTPUT"
+          else
+            echo "name=staging" >> "$GITHUB_OUTPUT"
+            echo "ref=$STAGING_PROJECT_ID" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Stop if not set up yet
+        id: ready
+        env:
+          TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        run: |
+          if [ -z "$TOKEN" ] || [ -z "${{ steps.target.outputs.ref }}" ]; then
+            echo "::warning::Supabase is not connected yet, so the ${{ steps.target.outputs.name }} database was not updated."
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      # Several pull requests can be open at once, and each one's migrations
+      # reach staging. Staging then holds migrations this branch doesn't have,
+      # and "supabase db push" refuses to run. So for staging, the new migration
+      # files of the other open pull requests are added here first (never
+      # committed). Staging ends up with main plus every open pull request.
+      - name: Bring in other open pull requests' migrations (staging only)
+        if: steps.ready.outputs.go == 'true' && steps.target.outputs.name == 'staging'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git fetch --no-tags -q origin main
+          # Main moves on after a pull request's last push, and a re-run keeps
+          # the old checkout. Take main's migrations as they are now first.
+          for f in $(git ls-tree --name-only origin/main supabase/migrations/); do
+            [ -e "$f" ] && continue
+            git show "origin/main:$f" > "$f"
+            echo "Added $f from main"
+          done
+          for n in $(gh api "repos/${{ github.repository }}/pulls?state=open&per_page=100" --jq '.[].number'); do
+            git fetch --no-tags -q origin "pull/$n/head" || continue
+            for f in $(git diff --name-only --diff-filter=A origin/main...FETCH_HEAD -- supabase/migrations); do
+              [ -e "$f" ] && continue
+              # Supabase tells migrations apart by the number at the start of
+              # the name. Two pull requests using the same number is that pull
+              # request's own problem to fix; it shouldn't fail everyone's run.
+              version="$(basename "$f" | cut -d_ -f1)"
+              if compgen -G "supabase/migrations/${version}_*" > /dev/null; then
+                echo "::warning::Skipped $f from pull request #$n: another migration already uses the number $version. That pull request needs a new number."
+                continue
+              fi
+              git show "FETCH_HEAD:$f" > "$f"
+              echo "Added $f from pull request #$n"
+            done
+          done
+      - uses: supabase/setup-cli@v1
+        if: steps.ready.outputs.go == 'true'
+        with:
+          version: 3.6.0
+      - name: Apply migrations to ${{ steps.target.outputs.name }}
+        if: steps.ready.outputs.go == 'true'
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ steps.target.outputs.name == 'live' && secrets.LIVE_DB_PASSWORD || secrets.STAGING_DB_PASSWORD }}
+        run: |
+          supabase telemetry disable
+          # GitHub's machines have no IPv6, so this goes through Supabase's
+          # connection pooler, which "supabase link" looks up. The access token
+          # needs the "pooling config: read" permission for that.
+          supabase link --project-ref "${{ steps.target.outputs.ref }}"
+          # --include-all: a migration with an earlier date can arrive after a
+          # later one (two pull requests merged in the other order).
+          supabase db push --yes --remote --include-all
+      - name: Apply sign-in settings to ${{ steps.target.outputs.name }}
+        # Runs even if the migrations failed: the two don't depend on each other.
+        if: ${{ !cancelled() && steps.ready.outputs.go == 'true' }}
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+        # Sends the sign-in part of supabase/config.jsonc (sign-in rules, the
+        # sign-in email) to the project. The token needs "Auth config: read and write".
+        run: node supabase/push-auth-settings.mjs "${{ steps.target.outputs.ref }}"

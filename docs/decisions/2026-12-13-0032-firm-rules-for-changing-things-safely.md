@@ -1,0 +1,3 @@
+**2026-12-13: Firm rules for changing things safely.** CLAUDE.md gets a "Changing things safely" section with 7 rules: stay inside module boundaries, tests (including the search golden set) guard behaviour before it changes, one change per small PR checked on the preview, database changes only through data-keeping migrations, mid-phase ideas go to the backlog as `idea` Issues (except urgent bugs or what the owner brings forward), replacements go behind a feature switch, and decisions are logged. Architecture adds pattern 13, one feature-switch helper.
+
+Why: The owner wants to improve parts of the app (for example search) during and after the phases without breaking other parts or needing big rewrites.

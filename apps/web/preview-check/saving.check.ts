@@ -1,0 +1,159 @@
+import { join } from "node:path";
+import { devices, expect, test, type Page } from "@playwright/test";
+import { bookmarkActivity, resetTestUser, signInPath } from "./test-user";
+
+/**
+ * The saving slice on a real preview (Issue #5): sign in, "+ New" for a link,
+ * a video, a note and a repeat, and details arriving without a reload. Also
+ * opens and the Save history (Issue #16).
+ * Screenshots go to results/screens for Claude and the owner to look at.
+ */
+
+const DETAILS_WAIT = 60_000;
+const ARTICLE = "https://en.wikipedia.org/wiki/Bread";
+const VIDEO = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+const REDDIT = "https://www.reddit.com/r/Sourdough/";
+const REDDIT_POST = "https://www.reddit.com/r/Sourdough/comments/1abc23/my_first_loaf/";
+
+const shot = (page: Page, name: string) =>
+  page.screenshot({
+    path: join(import.meta.dirname, "results/screens", `${name}.png`),
+    fullPage: true,
+  });
+
+async function saveNew(page: Page, text: string) {
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "New" }).click();
+  const dialog = page.getByRole("dialog", { name: "New" });
+  const box = dialog.getByRole("textbox", { name: "Link or note" });
+  // Bug #69: every opening starts empty.
+  await expect(box).toHaveValue("");
+  await box.fill(text);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden({ timeout: 15_000 });
+}
+
+const rows = (page: Page) => page.getByRole("list", { name: "Bookmarks" }).getByRole("listitem");
+
+test("saving works end to end on the preview", async ({ page, browser }) => {
+  const ownerId = await resetTestUser();
+
+  await test.step("sign in with a one-time link", async () => {
+    await page.goto(await signInPath());
+    await expect(page.getByRole("heading", { name: "Library" })).toBeVisible();
+    await expect(page.getByText("Nothing saved yet")).toBeVisible();
+  });
+
+  await test.step("a link gets its title without a reload", async () => {
+    await saveNew(page, `${ARTICLE}?utm_source=preview-check`);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText(/Bread.*Wikipedia/, { timeout: DETAILS_WAIT });
+  });
+
+  await test.step("saving it again makes no copy, and adds the new note (#73)", async () => {
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("button", { name: "New" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "New" });
+    await dialog
+      .getByRole("textbox", { name: "Link or note" })
+      .fill(`${ARTICLE}?utm_source=newsletter\nSecond look at the crumb`);
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog.getByRole("status")).toHaveText(
+      "Already in your library. Your note was added to it.",
+    );
+    await dialog.getByRole("button", { name: "Open it" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(rows(page)).toHaveCount(1);
+  });
+
+  await test.step("the repeat is in the Save history, and the open was counted (#16)", async () => {
+    // "Open it" opened the bookmark: SAVE-8 and spec 6.2.
+    const panel = page.getByRole("region", { name: "Bookmark" });
+    await panel.getByRole("tab", { name: /Details/ }).click();
+    const history = panel.getByRole("list", { name: "Save history" });
+    await expect(history.getByRole("listitem")).toHaveCount(2);
+    await expect(history.getByRole("listitem").first()).toContainText("Web app · first save");
+    await expect(history.getByRole("listitem").nth(1)).toContainText("Web app");
+    await shot(page, "save-history");
+    // The open is counted in the background, so give it a moment.
+    await expect.poll(async () => (await bookmarkActivity(ownerId, "%Bread%")).open_count).toBe(1);
+    const before = await bookmarkActivity(ownerId, "%Bread%");
+    expect(before.open_count).toBe(1);
+    expect(before.last_opened_at).not.toBeNull();
+    expect(before.events.map((e) => `${e.event} ${e.device}`)).toEqual(["saved web", "opened web"]);
+
+    // Closing and opening it again counts a second open.
+    await panel.getByRole("button", { name: "Close" }).click();
+    await rows(page).first().getByRole("button").first().click();
+    await expect(panel).toBeVisible();
+    await expect.poll(async () => (await bookmarkActivity(ownerId, "%Bread%")).open_count).toBe(2);
+    const after = await bookmarkActivity(ownerId, "%Bread%");
+    expect(after.saved_at).toBe(before.saved_at);
+    await panel.getByRole("button", { name: "Close" }).click();
+  });
+
+  await test.step("a YouTube video gets its title (#70)", async () => {
+    await saveNew(page, VIDEO);
+    await expect(rows(page)).toHaveCount(2);
+    await expect(rows(page).filter({ hasText: "Never Gonna Give You Up" })).toHaveCount(1, {
+      timeout: DETAILS_WAIT,
+    });
+  });
+
+  await test.step("a note becomes a note titled by its first line", async () => {
+    await saveNew(page, "Preview check note\nSecond line of the note");
+    const note = rows(page).filter({ hasText: "Preview check note" });
+    await expect(note).toHaveCount(1);
+    // Bug #71: a note has nothing to fetch.
+    await expect(note).not.toContainText("Getting details");
+  });
+
+  await test.step("search finds titles, notes and links (#5)", async () => {
+    const search = page.getByRole("textbox", { name: "Search the library" });
+    await search.fill("brea");
+    await expect(page.getByText("1 bookmark for “brea”")).toBeVisible();
+    await search.fill("crumb");
+    await expect(page.getByText("1 bookmark for “crumb”")).toBeVisible();
+    await search.fill("zzzqqq");
+    await expect(page.getByText("Nothing found", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Clear search" }).click();
+    await expect(page.getByText("3 bookmarks")).toBeVisible();
+  });
+
+  await test.step("Reddit links get a real title, never just “Reddit” (#72)", async () => {
+    await saveNew(page, REDDIT);
+    // A subreddit is named from its address, even when Reddit blocks servers.
+    await expect(
+      rows(page).filter({ has: page.getByText("r/Sourdough", { exact: true }) }),
+    ).toHaveCount(1, { timeout: DETAILS_WAIT });
+
+    await saveNew(page, REDDIT_POST);
+    // A post gets Reddit's own title when the server may ask Reddit's oEmbed
+    // address (it could on 2026-12-15), or else the title words from its
+    // address. Which title it got is reported. The newest save is on top.
+    await expect(rows(page)).toHaveCount(5);
+    const post = rows(page).first();
+    await expect(post).not.toContainText("Getting details", { timeout: DETAILS_WAIT });
+    await expect(post).toContainText("r/Sourdough");
+    const title = (await post.innerText()).split("\n")[0] ?? "";
+    expect(title).not.toBe("Reddit");
+    expect(title).not.toMatch(/^reddit\.com/);
+    test.info().annotations.push({ type: "reddit", description: `post title: ${title}` });
+    console.log(`Reddit post title: ${title}`);
+  });
+
+  await test.step("screenshots", async () => {
+    await page.reload();
+    await shot(page, "desktop-library");
+    const phone = await browser.newContext({
+      ...devices["Pixel 7"],
+      storageState: await page.context().storageState(),
+      extraHTTPHeaders: test.info().project.use.extraHTTPHeaders,
+    });
+    const phonePage = await phone.newPage();
+    await phonePage.goto("/");
+    await shot(phonePage, "phone-library");
+    await phone.close();
+  });
+});

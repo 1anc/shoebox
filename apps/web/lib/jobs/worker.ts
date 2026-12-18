@@ -1,0 +1,71 @@
+import { asOwner, type AdminClient } from "@shoebox/db/as-owner";
+import type { Row } from "@shoebox/db";
+import { fetchDetailsJob } from "@shoebox/core/enrich/fetch-details-job";
+import { readPageJob } from "@shoebox/core/enrich/read-page-job";
+import { importBatchJob } from "@shoebox/core/import/import-batch-job";
+import { jobTypes, nextRetry, type JobType } from "@shoebox/core/jobs";
+import { createAdmin } from "./admin";
+import { registerLiveWorker } from "./clock";
+
+type Job = Row<"jobs">;
+type OwnerDb = ReturnType<typeof asOwner>;
+
+/** What each job type does. Its retry rules are in packages/core/src/jobs.ts. */
+const handlers: Record<JobType, (db: OwnerDb, job: Job) => Promise<void>> = {
+  fetch_details: (db, job) => fetchDetailsJob(db, job.bookmark_id ?? ""),
+  read_page: (db, job) => readPageJob(db, job.bookmark_id ?? ""),
+  import_batch: (db, job) => importBatchJob(db, importIdOf(job)),
+};
+
+function importIdOf(job: Job): string {
+  const payload = job.payload as { import_id?: unknown } | null;
+  return typeof payload?.import_id === "string" ? payload.import_id : "";
+}
+
+/** Jobs claimed per round, and the time left for starting another round. */
+const BATCH = 5;
+const BUDGET_MS = 45_000;
+
+/**
+ * The minute worker (architecture pattern 1): claims due jobs, runs them,
+ * and stops well before the Vercel function's time limit. Returns how many
+ * jobs it ran.
+ */
+export async function runDueJobs(admin: AdminClient | null = createAdmin()): Promise<number> {
+  if (!admin) return 0;
+  await registerLiveWorker(admin);
+  const started = Date.now();
+  let ran = 0;
+  while (Date.now() - started < BUDGET_MS) {
+    const { data: jobs, error } = await admin.rpc("claim_jobs", { max_jobs: BATCH });
+    if (error) throw new Error(`Couldn't claim jobs: ${error.message}`);
+    if (!jobs.length) break;
+    await Promise.all(jobs.map((job) => runOne(admin, job)));
+    ran += jobs.length;
+  }
+  return ran;
+}
+
+async function runOne(admin: AdminClient, job: Job): Promise<void> {
+  const db = asOwner(admin, job.owner_id);
+  try {
+    await handlers[job.type](db, job);
+    await db.update("jobs", { status: "done", last_error: null }).eq("id", job.id);
+  } catch (err) {
+    const message = (err instanceof Error ? err.message : String(err)).slice(0, 500);
+    const retryAt = nextRetry(job.type, job.attempts, new Date());
+    await db
+      .update("jobs", {
+        status: retryAt ? "queued" : "failed",
+        run_after: retryAt?.toISOString(),
+        last_error: message,
+      })
+      .eq("id", job.id);
+    const needsDetailsAfter = jobTypes[job.type].needsDetailsAfter;
+    if (job.bookmark_id && needsDetailsAfter && job.attempts >= needsDetailsAfter) {
+      await db.update("bookmarks", { processing_state: "needs_details" }).eq("id", job.bookmark_id);
+    }
+    // Logs keep links and error messages, never note text (architecture pattern 12).
+    console.error(`Job ${job.type} ${job.id} failed (try ${job.attempts}): ${message}`);
+  }
+}

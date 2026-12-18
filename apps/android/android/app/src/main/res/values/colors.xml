@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Colours for the app's few native parts, copied from packages/ui/src/styles/tokens.css
+     (light). The notice is the ink colour with surface-coloured text, like the web Undo notice. -->
+<resources>
+    <color name="colorPrimary">#006D4B</color>      <!-- accent -->
+    <color name="colorPrimaryDark">#0A0A0A</color>  <!-- ink -->
+    <color name="colorAccent">#006D4B</color>       <!-- accent -->
+    <color name="surface">#FFFFFF</color>           <!-- surface -->
+    <color name="notice_background">#0A0A0A</color> <!-- ink -->
+    <color name="notice_text">#FFFFFF</color>       <!-- surface -->
+</resources>

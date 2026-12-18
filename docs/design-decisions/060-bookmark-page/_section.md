@@ -1,0 +1,22 @@
+## Bookmark page (details view)
+
+- 2026-12-13: On desktop, the bookmark panel on the right of the library has a close (×) button at the left end of its top bar, away from the Star and ⋯ buttons so it is not clicked by accident (the owner asked). Closed, the library list fills the full width until a bookmark is clicked again. The app remembers whether the panel was left open or closed.
+- 2026-12-13: Tabs under the top bar: **Page · Reader · Saved copy · Details**.
+  - **Page**: the live site shown inside the app. This is the default, for Reddit too.
+  - **Reader**: clean text and pictures in the app's own style, with a text-size (Aa) button. For Reddit: our saved post, the full nested comments and "Links mentioned".
+  - **Saved copy**: the snapshot, showing the page as it looked when saved. Reddit gets one too.
+  - **Details**: title and meta, status banners (needs details, reminder), categories, tags, note, save history.
+- 2026-12-13: Reader is its own tab. A switch inside Saved copy was considered and rejected.
+- 2026-12-13: A bookmark always opens on Page (for now). A search match inside a Reddit comment opens Reader at that comment.
+- 2026-12-13: A small dot on the Details tab means the bookmark has a note.
+- 2026-12-15: The Save history sits at the bottom of the Details tab, as in the prototype: one row per save with a device icon, the date and time ("15 Dec, 08:12", with the year for other years) and where it came from ("Phone", "Vivaldi extension", "Web app", "Imported"), the first marked "first save". Open: Claude's call while the owner was asleep, following the prototype; the owner to confirm.
+- 2026-12-15 (Claude's choice, the owner can change it): Reader's Aa button opens a small popover with Small · Medium · Large, not a bottom sheet as in the prototype, because it is one control. The size is kept on each device. A thin bar above the text says "From the page as read on <date>".
+- 2026-12-15 (Claude's choice): Reader shows the bookmark's own title (which the owner may have edited), then one meta line: site · author · date · N min read. Text sits in a column about 70 characters wide. Pictures load from the site for now.
+- 2026-12-15 (Claude's choice): Every link bookmark shows the Reader tab. While the page is being read it says "Getting the Reader text"; a page with no article says "No Reader text for this page" and points to the Page tab.
+- 2026-12-13: Text notes have no page, so they show Details only.
+- 2026-12-13: If a site doesn't allow being shown inside the web app, Page shows "can't be shown here", with buttons for Saved copy and Open in new tab. The Android app's built-in browser can show any site.
+- 2026-12-13: The top bar has Back, Open original, Star and ⋯. "Open saved copy" was removed from the ⋯ menu because it's now a tab.
+- 2026-12-18: A favorite's star is a filled (solid) star everywhere, in the list rows as well as the bookmark's top bar, so it reads as "on" (the owner asked; the list showed an outline star).
+- 2026-12-13: One meta line, tag pills with the × inside, and "Add a note" collapsed until it's used.
+- 2026-12-13: One notes field per bookmark (no separate "why I saved it" field).
+- 2026-12-14: If a note was changed on two devices before they synced, the note keeps both texts, oldest first, each under a small grey stamp such as "Phone · Today 08:12, offline". No banner and no "pick a version" panel (the owner chose this over a banner with a picker, an automatic merge, and "newest wins").

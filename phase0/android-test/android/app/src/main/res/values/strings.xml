@@ -1,0 +1,9 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Shoebox test</string>
+    <string name="title_activity_main">Shoebox test</string>
+    <string name="package_name">app.shoebox.phase0</string>
+    <string name="custom_url_scheme">app.shoebox.phase0</string>
+    <string name="share_fast">Shoebox fast</string>
+    <string name="share_web">Shoebox web</string>
+</resources>

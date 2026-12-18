@@ -1,0 +1,280 @@
+/* =====================================================================
+   The design system's entry point. Every app imports this one file.
+
+   It loads Tailwind, the fonts and tokens.css, then hands the tokens to
+   Tailwind so that utility classes (bg-primary, rounded-md, text-sm ...)
+   and the copied shadcn/ui components draw every value from tokens.css.
+
+   Tailwind's own colour palette, fonts, sizes, radii and shadows are
+   switched off (`initial`), so a class like bg-red-500 does nothing.
+   Only the names listed below exist.
+   ===================================================================== */
+
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/hanken-grotesk/wght.css";
+@import "@fontsource-variable/literata/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "./tokens.css";
+
+/* Tailwind looks for class names in the design system's own files too. */
+@source "../";
+
+/* dark: follows the system setting, and data-theme on <html> can force it,
+   the same way tokens.css switches its light-dark() colours. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:not([data-theme="light"], [data-theme="light"] *)) {
+      @slot;
+    }
+  }
+}
+
+@theme inline {
+  /* ---------- Colours ---------- */
+  --color-*: initial;
+  /* shadcn's names (used inside the copied components) */
+  --color-background: var(--bg);
+  --color-foreground: var(--ink);
+  --color-card: var(--surface);
+  --color-card-foreground: var(--ink);
+  --color-popover: var(--surface-raised);
+  --color-popover-foreground: var(--ink);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--on-accent);
+  --color-secondary: var(--surface-2);
+  --color-secondary-foreground: var(--ink);
+  --color-muted: var(--surface-2);
+  --color-muted-foreground: var(--ink-3);
+  --color-accent: var(--accent-soft);
+  --color-accent-foreground: var(--accent-ink);
+  --color-destructive: var(--danger);
+  --color-border: var(--line);
+  --color-input: var(--line-strong);
+  --color-ring: var(--focus-ring);
+  --color-white: var(--white);
+  --color-black: var(--black);
+  /* Our own names */
+  --color-surface: var(--surface);
+  --color-surface-2: var(--surface-2);
+  --color-surface-sunken: var(--surface-sunken);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ink-disabled: var(--ink-disabled);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-field: var(--field-bg);
+  --color-ai: var(--ai);
+  --color-ai-soft: var(--ai-soft);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-reddit: var(--source-reddit);
+  --color-highlight: var(--highlight);
+  --color-scrim: var(--scrim);
+  --color-series-1: var(--series-1);
+  --color-series-2: var(--series-2);
+  --color-series-3: var(--series-3);
+  --color-series-4: var(--series-4);
+  --color-series-5: var(--series-5);
+  --color-series-6: var(--series-6);
+  --color-series-7: var(--series-7);
+  --color-series-8: var(--series-8);
+  --color-series-other: var(--series-other);
+  --color-cover-1: var(--cover-1);
+  --color-cover-2: var(--cover-2);
+  --color-cover-3: var(--cover-3);
+  --color-cover-4: var(--cover-4);
+  --color-cover-5: var(--cover-5);
+  --color-cover-6: var(--cover-6);
+  --color-cover-ink: var(--cover-ink);
+
+  /* ---------- Fonts ---------- */
+  --font-*: initial;
+  --font-sans: var(--font-sans);
+  --font-display: var(--font-display);
+  --font-reader: var(--font-reader);
+  --font-mono: var(--font-mono);
+
+  /* ---------- Text sizes ----------
+     Only for the shadcn components, which use Tailwind's size names.
+     Tailwind's names point at the matching token. Our screens use the
+     type-* roles below instead, never a size. */
+  --text-*: initial;
+  --text-xs: var(--text-xs); /* 12 */
+  --text-sm: var(--text-md); /* 14 */
+  --text-base: var(--text-body); /* 15 phone, 14 desktop */
+  --text-lg: var(--text-xl); /* 18 */
+  --text-xl: var(--text-2xl); /* 20 */
+  --text-2xl: var(--text-3xl); /* 24 */
+
+  /* ---------- Weights: three only ---------- */
+  --font-weight-*: initial;
+  --font-weight-normal: var(--weight-regular);
+  --font-weight-medium: var(--weight-medium);
+  --font-weight-semibold: var(--weight-semibold);
+
+  /* ---------- Radii: Tailwind's names, shadcn's proportions ---------- */
+  --radius-*: initial;
+  --radius-xs: var(--radius-2xs); /* 2 */
+  --radius-sm: var(--radius-xs); /* 6 */
+  --radius-md: var(--radius-md); /* 8: buttons, inputs */
+  --radius-lg: var(--radius); /* 10: menus, dialogs */
+  --radius-xl: var(--radius-lg); /* 14: cards */
+  --radius-2xl: var(--radius-xl); /* 18 */
+
+  /* ---------- Shadows ---------- */
+  --shadow-*: initial;
+  --shadow-xs: var(--shadow-1);
+  --shadow-sm: var(--shadow-2);
+  --shadow-md: var(--shadow-4);
+  --shadow-lg: var(--shadow-5);
+  --shadow-sheet: var(--shadow-3);
+
+  /* ---------- Spacing ----------
+     Tailwind's numbered steps (p-2, h-9) stay on the 4px grid, so the
+     shadcn components keep their sizes (h-9 = 36px = --control).
+     Our own layout uses the density-scaled steps: p-space-3, gap-space-2. */
+  --spacing-space-1: var(--space-1);
+  --spacing-space-2: var(--space-2);
+  --spacing-space-3: var(--space-3);
+  --spacing-space-4: var(--space-4);
+  --spacing-space-5: var(--space-5);
+  --spacing-space-6: var(--space-6);
+  --spacing-space-8: var(--space-8);
+  --spacing-space-10: var(--space-10);
+  --spacing-space-12: var(--space-12);
+  --spacing-space-16: var(--space-16);
+  --spacing-gutter: var(--gutter);
+  --spacing-tap: var(--tap);
+  --spacing-control: var(--control);
+  --spacing-control-sm: var(--control-sm);
+  --spacing-chip: var(--chip-h);
+  --spacing-chip-sm: var(--chip-h-sm);
+  --spacing-row: var(--row-min);
+  --spacing-bar: var(--bar-h);
+  --spacing-tab: var(--tab-h);
+  --spacing-tabbar: var(--tabbar-h);
+  --spacing-tab-w: var(--tab-w);
+  --spacing-thumb: var(--thumb);
+  --spacing-sidebar: var(--sidebar-w);
+  --spacing-detail: var(--detail-w);
+  --spacing-icon-xs: var(--icon-xs);
+  --spacing-icon-sm: var(--icon-sm);
+  --spacing-icon-md: var(--icon-md);
+  --spacing-icon-lg: var(--icon-lg);
+  --spacing-icon-xl: var(--icon-xl);
+  --container-content: var(--content-max);
+  --container-reader: var(--reader-max);
+
+  /* ---------- Motion ---------- */
+  --ease-*: initial;
+  --ease-out: var(--ease-out);
+  --ease-in-out: var(--ease-in-out);
+  --ease-spring: var(--ease-spring);
+}
+
+/* ---------- Type roles: the only way our screens set text ---------- */
+@utility type-display {
+  font: var(--type-display);
+  letter-spacing: var(--tracking-display);
+}
+@utility type-page {
+  font: var(--type-page);
+  letter-spacing: var(--tracking-display);
+}
+@utility type-heading {
+  font: var(--type-heading);
+  letter-spacing: var(--tracking-display);
+}
+@utility type-title {
+  font: var(--type-title);
+  letter-spacing: var(--tracking-title);
+}
+@utility type-body {
+  font: var(--type-body);
+}
+@utility type-control {
+  font: var(--type-control);
+}
+@utility type-small {
+  font: var(--type-small);
+}
+@utility type-section {
+  font: var(--type-section);
+}
+@utility type-meta {
+  font: var(--type-meta);
+}
+@utility type-label {
+  font: var(--type-label);
+}
+@utility type-reader {
+  font: var(--type-reader);
+}
+@utility type-reader-s {
+  font: var(--type-reader-s);
+}
+@utility type-reader-l {
+  font: var(--type-reader-l);
+}
+/* Counts in a column: equal-width digits */
+@utility numbers-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    background: var(--bg);
+    color: var(--ink);
+    font: var(--type-body);
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Every Lucide icon, including those inside shadcn components, keeps the
+     same thin line whatever its size. */
+  svg.lucide {
+    stroke-width: var(--icon-stroke);
+  }
+  svg.lucide * {
+    vector-effect: non-scaling-stroke;
+  }
+}
+
+@layer components {
+  /* 12px icons beside 12px text (category labels) use a thinner line. */
+  svg.lucide.icon-thin {
+    stroke-width: var(--icon-stroke-thin);
+  }
+  /* Empty-state drawings: colours come from the --ill-* tokens. */
+  svg.ill {
+    width: 100%;
+    height: auto;
+  }
+  svg.ill * {
+    vector-effect: non-scaling-stroke;
+  }
+  svg.ill .f {
+    fill: var(--ill-fill);
+  }
+  svg.ill .bg {
+    fill: var(--bg);
+  }
+  svg.ill .s {
+    stroke: var(--ill-soft);
+  }
+  svg.ill .a {
+    stroke: var(--ill-accent);
+  }
+  svg.ill .af {
+    fill: var(--ill-accent);
+    stroke: none;
+  }
+}

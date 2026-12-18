@@ -1,0 +1,159 @@
+"use client";
+
+import { PullToRefresh } from "@shoebox/ui/shoebox/pull-to-refresh";
+import { usePathname } from "next/navigation";
+import {
+  createContext,
+  useContext,
+  useEffect,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
+import { CategoriesPage, type CategoriesView } from "./categories-page";
+import { CategoryManager } from "./category-manager";
+import { TIME_ZONE_COOKIE } from "./filter-counts";
+import { Sidebar } from "./sidebar";
+import { TabBar, tabOf } from "./tab-bar";
+import type { LibraryCategory, PlaceCounts } from "./types";
+import { UndoProvider } from "./undo";
+import { useRefreshOnReturn } from "./use-refresh-on-return";
+
+type FrameValue = {
+  categories: LibraryCategory[];
+  /** True from a click in the sidebar until the new place's list arrives. */
+  pending: boolean;
+  /** Goes up by one each time the sidebar's "+ New" is pressed. */
+  newRequests: number;
+  /** Goes up by one each time a phone tab is tapped. */
+  tabTaps: number;
+  /** The place on screen before this one, or undefined on the first page. */
+  previous: string | null | undefined;
+  /** Marks a place as clicked, until its page arrives (as the sidebar does). */
+  go: (place: string | null) => void;
+  /** The Categories page's search, sort and "Show empty", kept while the owner opens a category. */
+  categoriesView: CategoriesView;
+  setCategoriesView: Dispatch<SetStateAction<CategoriesView>>;
+};
+
+const FIRST_VIEW: CategoriesView = { find: "", sort: "az", showEmpty: false };
+
+const FrameContext = createContext<FrameValue>({
+  categories: [],
+  pending: false,
+  newRequests: 0,
+  tabTaps: 0,
+  previous: undefined,
+  go: () => {},
+  categoriesView: FIRST_VIEW,
+  setCategoriesView: () => {},
+});
+
+/** What the list screens share with the frame around them. */
+export function useFrame() {
+  return useContext(FrameContext);
+}
+
+/** Places with their own address, besides categories (spec 1b: Inbox, Quick filters, the Categories page). */
+const PLACES = ["inbox", "favorites", "archive", "categories"];
+
+/** The place an address shows: a category id, "inbox", "favorites", "archive", "categories", or null for the Library. */
+function placeOf(path: string): string | null {
+  const named = path.slice(1);
+  if (PLACES.includes(named)) return named;
+  const m = /^\/c\/([^/]+)/.exec(path);
+  return m ? decodeURIComponent(m[1]!) : null;
+}
+
+/**
+ * The part of the app that stays on screen while you move between the
+ * Library, the Inbox and categories (spec 1b): the sidebar, and on the phone
+ * the tab bar. Only the list reloads, so a click fetches one list and
+ * nothing else.
+ */
+export function Frame({
+  categories,
+  counts,
+  children,
+}: {
+  categories: LibraryCategory[];
+  counts: PlaceCounts;
+  children: ReactNode;
+}) {
+  const here = placeOf(usePathname());
+  // The place just clicked, until its list arrives: the sidebar marks it at
+  // once and the list fades, so the click shows straight away.
+  const [going, setGoing] = useState<string | null | undefined>(undefined);
+  // Once a new place is on screen (by a click, Back or the browser's back
+  // button), the click is done.
+  const [shown, setShown] = useState(here);
+  const [previous, setPrevious] = useState<string | null | undefined>(undefined);
+  if (shown !== here) {
+    setPrevious(shown);
+    setShown(here);
+    setGoing(undefined);
+  }
+  const pending = going !== undefined && going !== here;
+  const activeId = pending ? (going ?? null) : here;
+  const [newRequests, setNewRequests] = useState(0);
+  const [tabTaps, setTabTaps] = useState(0);
+  const [categoriesView, setCategoriesView] = useState(FIRST_VIEW);
+  // New saves from the phone or the extension show up without a restart.
+  const { refresh, refreshing } = useRefreshOnReturn();
+  // Date filters count days where the owner is ("Today" starts at their midnight),
+  // so the server learns the browser's time zone (spec 5.2).
+  useEffect(() => {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    document.cookie = `${TIME_ZONE_COOKIE}=${tz}; path=/; max-age=31536000; samesite=lax`;
+  }, []);
+
+  return (
+    <FrameContext.Provider
+      value={{
+        categories,
+        pending,
+        newRequests,
+        tabTaps,
+        previous,
+        go: setGoing,
+        categoriesView,
+        setCategoriesView,
+      }}
+    >
+      <UndoProvider>
+        <PullToRefresh onRefresh={refresh} refreshing={refreshing} />
+        <CategoryManager categories={categories}>
+          <div className="min-h-dvh lg:grid lg:h-dvh lg:grid-cols-[var(--sidebar-w)_minmax(0,1fr)]">
+            <Sidebar
+              counts={counts}
+              categories={categories}
+              activeId={activeId}
+              onNew={() => setNewRequests((n) => n + 1)}
+              onGo={setGoing}
+            />
+            {/* On the phone, the end of every list stays clear of the tab bar. */}
+            <div className="min-w-0 pb-tabbar lg:h-dvh lg:pb-0">
+              {/* The Categories page needs only what the frame already has, so
+                  it shows the moment it's tapped, without waiting for the
+                  server (the owner found the first tap slow). The server's copy
+                  replaces it when it arrives. */}
+              {pending && going === "categories" ? (
+                <CategoriesPage lastUsed={{}} early />
+              ) : (
+                children
+              )}
+            </div>
+          </div>
+          <TabBar
+            current={tabOf(activeId)}
+            onGo={(place) => {
+              setTabTaps((n) => n + 1);
+              setGoing(place);
+            }}
+          />
+        </CategoryManager>
+      </UndoProvider>
+    </FrameContext.Provider>
+  );
+}
