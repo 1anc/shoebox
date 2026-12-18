@@ -45,7 +45,8 @@ final class SaveSheet {
     private JSONObject picks = new JSONObject();
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
-    SaveSheet(Activity activity, String clientSaveId, String title, boolean isNote, Listener listener) {
+    SaveSheet(Activity activity, String clientSaveId, String text, String subject, boolean isNote,
+            Listener listener) {
         this.activity = activity;
         this.clientSaveId = clientSaveId;
         this.listener = listener;
@@ -53,7 +54,9 @@ final class SaveSheet {
         try {
             start = new JSONObject()
                     .put("kind", isNote ? "note" : "link")
-                    .put("title", title)
+                    .put("title", titleOf(text, subject))
+                    .put("text", text)
+                    .put("subject", subject == null ? "" : subject)
                     .put("connected", Session.load(activity) != null)
                     .put("categories", cached.optJSONArray("categories"))
                     .put("suggested", cached.optJSONArray("suggested"));
@@ -96,8 +99,14 @@ final class SaveSheet {
         JSONArray ids = picks.optJSONArray("categoryIds");
         String note = picks.optString("note", "").trim();
         if ((ids == null || ids.length() == 0) && note.isEmpty()) return;
-        SaveQueue.get(activity).setSheet(clientSaveId, ids == null ? "[]" : ids.toString(), note);
+        SaveQueue.get(activity).setSheet(clientSaveId, ids == null ? "[]" : ids.toString(), note,
+                picks.optString("savedOn", ""));
         UploadWorker.start(activity);
+    }
+
+    /** The sheet found the link already saved (SAVE-4): the notice says "Saved again". */
+    boolean already() {
+        return picks.optBoolean("already", false);
     }
 
     void destroy() {
@@ -110,6 +119,11 @@ final class SaveSheet {
         @JavascriptInterface
         public String start() {
             return start.toString();
+        }
+
+        @JavascriptInterface
+        public String lookup(String key) {
+            return LinkCache.get(activity).lookup(key);
         }
 
         @JavascriptInterface

@@ -36,11 +36,14 @@ final class SaveQueue extends SQLiteOpenHelper {
         final String clientSaveId;
         final String categoryIds;
         final String note;
+        /** Set when the link was already saved: today's date for the note's dated line. */
+        final String savedOn;
 
-        Sheet(String clientSaveId, String categoryIds, String note) {
+        Sheet(String clientSaveId, String categoryIds, String note, String savedOn) {
             this.clientSaveId = clientSaveId;
             this.categoryIds = categoryIds;
             this.note = note;
+            this.savedOn = savedOn;
         }
     }
 
@@ -66,7 +69,7 @@ final class SaveQueue extends SQLiteOpenHelper {
     }
 
     private SaveQueue(Context context) {
-        super(context, "saves.db", null, 2);
+        super(context, "saves.db", null, 3);
     }
 
     @Override
@@ -83,11 +86,18 @@ final class SaveQueue extends SQLiteOpenHelper {
                 + "created_at INTEGER NOT NULL,"
                 + "updated_at INTEGER NOT NULL)");
         addSheetColumns(db);
+        addSavedOnColumn(db);
     }
 
     @Override
     public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) addSheetColumns(db);
+        if (oldVersion < 3) addSavedOnColumn(db);
+    }
+
+    /** Version 3: the date of a repeat save, for the dated line in the note (spec 2.1). */
+    private static void addSavedOnColumn(SQLiteDatabase db) {
+        db.execSQL("ALTER TABLE saves ADD COLUMN sheet_saved_on TEXT");
     }
 
     /** Version 2: the save sheet's picks. */
@@ -166,8 +176,9 @@ final class SaveQueue extends SQLiteOpenHelper {
      * Keeps what the owner picked on the save sheet (a JSON list of category ids and
      * the note), to send once the save itself has reached Shoebox.
      */
-    void setSheet(String id, String categoryIdsJson, String note) {
+    void setSheet(String id, String categoryIdsJson, String note, String savedOn) {
         ContentValues row = new ContentValues();
+        row.put("sheet_saved_on", savedOn == null ? "" : savedOn);
         row.put("sheet_state", SHEET_WAITING);
         row.put("sheet_categories", categoryIdsJson);
         row.put("sheet_note", note);
@@ -179,11 +190,11 @@ final class SaveQueue extends SQLiteOpenHelper {
     List<Sheet> sheetsToSend() {
         List<Sheet> list = new ArrayList<>();
         try (Cursor c = getReadableDatabase().query("saves",
-                new String[] {"client_save_id", "sheet_categories", "sheet_note"},
+                new String[] {"client_save_id", "sheet_categories", "sheet_note", "sheet_saved_on"},
                 "sheet_state = ? AND state = ?", new String[] {SHEET_WAITING, SENT},
                 null, null, "created_at")) {
             while (c.moveToNext()) {
-                list.add(new Sheet(c.getString(0), c.getString(1), c.getString(2)));
+                list.add(new Sheet(c.getString(0), c.getString(1), c.getString(2), c.getString(3)));
             }
         }
         return list;

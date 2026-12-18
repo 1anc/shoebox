@@ -12,6 +12,7 @@
   "dependencies": {
     "@capacitor/android": "9.2.0",
     "@capacitor/core": "9.2.0",
+    "@shoebox/core": "workspace:*",
     "@shoebox/ui": "workspace:*",
     "lucide-react": "^1.91.0",
     "react": "^19.3.1",

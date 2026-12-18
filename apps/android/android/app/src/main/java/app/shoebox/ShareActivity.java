@@ -58,15 +58,16 @@ public final class ShareActivity extends Activity {
         clientSaveId = SaveQueue.get(this).add(text, subject);
         UploadWorker.start(this);
         isNote = !LINK.matcher(text).find();
-        showSheet(SaveSheet.titleOf(text, subject));
+        showSheet(text, subject);
     }
 
-    private void showSheet(String title) {
-        sheet = new SaveSheet(this, clientSaveId, title, isNote, new SaveSheet.Listener() {
+    private void showSheet(String text, String subject) {
+        sheet = new SaveSheet(this, clientSaveId, text, subject, isNote, new SaveSheet.Listener() {
             @Override
             public void onKeep() {
+                int message = savedText();
                 closeSheet(true);
-                showNotice(savedText());
+                showNotice(message);
             }
 
             @Override
@@ -101,6 +102,7 @@ public final class ShareActivity extends Activity {
 
     private int savedText() {
         if (Session.load(this) == null) return R.string.saved_not_connected;
+        if (sheet != null && sheet.already()) return R.string.saved_again;
         return isNote ? R.string.saved_note : R.string.saved_link;
     }
 
@@ -127,8 +129,9 @@ public final class ShareActivity extends Activity {
 
     /** Back keeps the save and what was picked (SAVE-3). */
     private void backFromSheet() {
+        int message = savedText();
         closeSheet(true);
-        showNotice(savedText());
+        showNotice(message);
     }
 
     @Override

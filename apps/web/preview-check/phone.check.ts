@@ -133,6 +133,50 @@ test("the phone app connects, saves, undoes and stays signed in", async ({ page,
     expect((await call(page.request, "/api/phone/sheet", picks, s().accessToken)).status).toBe(200);
   });
 
+  await test.step("sharing a saved link again: Already saved, sheet picks, Undo (SAVE-4, SAVE-8)", async () => {
+    const auth = { authorization: `Bearer ${s().accessToken}` };
+    const list = await page.request.get("/api/phone/links", { headers: auth });
+    expect(list.status()).toBe(200);
+    const { version, links } = await list.json();
+    const bread = links.find((l: { key: string }) => l.key === "en.wikipedia.org/wiki/Bread");
+    expect(bread).toMatchObject({ saves: 1, note: expect.stringContaining("From the sheet") });
+    expect(bread.categories).toHaveLength(1);
+    // Nothing changed: only the version comes back.
+    const same = await page.request.get(`/api/phone/links?have=${version}`, { headers: auth });
+    expect(await same.json()).toEqual({ ok: true, version, same: true });
+
+    const again = crypto.randomUUID();
+    const share = { clientSaveId: again, text: "https://en.wikipedia.org/wiki/Bread", subject: "" };
+    const saved = await call(page.request, "/api/phone/save", share, s().accessToken);
+    expect(saved.body).toMatchObject({ already: true, id: bread.id });
+    const picks = {
+      clientSaveId: again,
+      categoryIds: [],
+      note: "Second look",
+      savedOn: "18 Dec 2026",
+    };
+    const sheet = await call(page.request, "/api/phone/sheet", picks, s().accessToken);
+    expect(sheet.body).toMatchObject({ ok: true, id: bread.id });
+    const after = (
+      await (await page.request.get("/api/phone/links", { headers: auth })).json()
+    ).links.find((l: { id: string }) => l.id === bread.id);
+    expect(after.saves).toBe(2);
+    expect(after.note).toMatch(/From the sheet[\s\S]*\n\nSaved again on 18 Dec 2026\nSecond look$/);
+
+    // Undo takes this save out of the Save history; the bookmark stays.
+    const undone = await call(
+      page.request,
+      "/api/phone/undo",
+      { clientSaveId: again },
+      s().accessToken,
+    );
+    expect(undone.body).toMatchObject({ ok: true, undone: 1 });
+    const back = (
+      await (await page.request.get("/api/phone/links", { headers: auth })).json()
+    ).links.find((l: { id: string }) => l.id === bread.id);
+    expect(back.saves).toBe(1);
+  });
+
   await test.step("calls without the app's sign-in are refused", async () => {
     const refused = await call(page.request, "/api/phone/save", { clientSaveId: "x", text: "a" });
     expect(refused.status).toBe(401);

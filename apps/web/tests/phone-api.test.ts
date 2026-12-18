@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as categories, POST as createCategory } from "../app/api/phone/categories/route";
+import { GET as links } from "../app/api/phone/links/route";
 import { POST as save } from "../app/api/phone/save/route";
 import { POST as sheet } from "../app/api/phone/sheet/route";
 import { POST as session } from "../app/api/phone/session/route";
@@ -45,6 +46,7 @@ describe("the Android app's calls (spec 2.1)", () => {
       webSignIn(post("/api/phone/web-sign-in", {})),
       sheet(post("/api/phone/sheet", { clientSaveId: "a", categoryIds: [] })),
       categories(new Request("https://shoebox.test/api/phone/categories")),
+      links(new Request("https://shoebox.test/api/phone/links")),
       createCategory(post("/api/phone/categories", { name: "Bread" })),
     ]) {
       const response = await call;
