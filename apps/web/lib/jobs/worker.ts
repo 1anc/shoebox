@@ -4,6 +4,9 @@ import { fetchDetailsJob } from "@shoebox/core/enrich/fetch-details-job";
 import { readPageJob } from "@shoebox/core/enrich/read-page-job";
 import { importBatchJob } from "@shoebox/core/import/import-batch-job";
 import { jobTypes, nextRetry, type JobType } from "@shoebox/core/jobs";
+import { aiSettings } from "@shoebox/core/ai";
+import { dailyBudgetFrom, ownerBudget } from "@shoebox/core/ai/budget";
+import { suggestCategoriesJob } from "@shoebox/core/organize/suggest-categories-job";
 import { createAdmin } from "./admin";
 import { registerLiveWorker } from "./clock";
 
@@ -15,6 +18,11 @@ const handlers: Record<JobType, (db: OwnerDb, job: Job) => Promise<void>> = {
   fetch_details: (db, job) => fetchDetailsJob(db, job.bookmark_id ?? ""),
   read_page: (db, job) => readPageJob(db, job.bookmark_id ?? ""),
   import_batch: (db, job) => importBatchJob(db, importIdOf(job)),
+  suggest_categories: (db, job) =>
+    suggestCategoriesJob(db, job.bookmark_id ?? "", {
+      settings: aiSettings(),
+      budget: ownerBudget(db, dailyBudgetFrom()),
+    }),
 };
 
 function importIdOf(job: Job): string {

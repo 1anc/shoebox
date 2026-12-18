@@ -340,6 +340,9 @@ Each screen and tab appears once the feature behind it is built.
   - the best existing categories
   - up to 2 proposed new categories, shown with a "+ new" label
 - Suggestions never apply themselves. They wait in a Review list. The owner approves or skips each one, singly or in bulk.
+- AI is asked once per bookmark, so a skipped suggestion never comes back. It returns at most 3 existing categories, never one the bookmark is already in, and drops weak guesses. A "+ new" category that already exists becomes a suggestion of that category.
+- Approving a "+ new" suggestion that other bookmarks also got creates the category once; their suggestions then point at it.
+- If AI isn't set up yet, is rate-limited, or today's AI budget is used up, the bookmark simply waits and is asked later. Saving is never affected.
 - For the Raindrop import:
   - each Raindrop collection becomes a category, and bookmarks stay where they were
   - imported bookmarks get no one-by-one suggestions, so Review isn't flooded

@@ -38,6 +38,13 @@ export const jobTypes: Record<JobType, JobSpec> = {
     runner: "minute",
     retryDelays: [MINUTE, 10 * MINUTE, HOUR, DAY],
   },
+  // Spec 4.4: AI category suggestions after the details arrive. Rate limits
+  // and the daily budget don't count as failures: the job queues itself
+  // again for later. These retries are for real errors, such as a bad answer.
+  suggest_categories: {
+    runner: "minute",
+    retryDelays: [10 * MINUTE, HOUR, DAY],
+  },
 };
 
 /**
