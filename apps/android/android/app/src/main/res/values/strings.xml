@@ -1,0 +1,17 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Shoebox</string>
+    <string name="title_activity_main">Shoebox</string>
+    <string name="package_name">app.shoebox</string>
+    <string name="custom_url_scheme">app.shoebox</string>
+    <!-- The share menu shows the app's name. -->
+    <string name="share_label">Shoebox</string>
+    <string name="undo">Undo</string>
+    <string name="saved_link">Saved to library</string>
+    <string name="saved_note">Saved as a note</string>
+    <string name="saved_not_connected">Saved on this phone. Open Shoebox to connect it.</string>
+    <string name="undone">Save undone</string>
+    <string name="not_saved">Not saved</string>
+    <string name="nothing_to_save">Nothing to save</string>
+    <string name="connect_untrusted">That connect link isn\'t from Shoebox, so it was ignored.</string>
+</resources>

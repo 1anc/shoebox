@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Dark-mode colours, copied from packages/ui/src/styles/tokens.css (dark). -->
+<resources>
+    <color name="colorPrimary">#51B48D</color>      <!-- accent -->
+    <color name="colorPrimaryDark">#FAFAFA</color>  <!-- ink -->
+    <color name="colorAccent">#51B48D</color>       <!-- accent -->
+    <color name="surface">#171717</color>           <!-- surface -->
+    <color name="notice_background">#FAFAFA</color> <!-- ink -->
+    <color name="notice_text">#171717</color>       <!-- surface -->
+</resources>

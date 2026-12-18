@@ -1,0 +1,185 @@
+"use client";
+
+import {
+  Archive,
+  Calendar,
+  CircleAlert,
+  Globe,
+  MessageSquare,
+  SlidersHorizontal,
+  Star,
+  StickyNote,
+  type LucideIcon,
+} from "lucide-react";
+import {
+  contentTypes,
+  countFilters,
+  dateLabel,
+  noFilters,
+  type ContentType,
+  type Filters,
+} from "@shoebox/core/search/filters";
+import { Chip } from "@shoebox/ui/shoebox/chip";
+import { typeIcon, type BookmarkType } from "@shoebox/ui/shoebox/type-icon";
+import { categoryIcon } from "./category-icon";
+import type { LibraryCategory } from "./types";
+
+/** The icon for a content type ("other" shows as a plain link). */
+export function contentTypeIcon(t: ContentType): LucideIcon {
+  return typeIcon[(t === "other" ? "link" : t) as BookmarkType];
+}
+
+type ActiveChip = { key: string; label: string; icon: LucideIcon; without: Filters };
+
+/** Every filter that is on, as a chip that removes it (spec 5.2). */
+export function activeChips(f: Filters, categories: LibraryCategory[]): ActiveChip[] {
+  const out: ActiveChip[] = [];
+  for (const id of f.categories) {
+    const c = categories.find((x) => x.id === id);
+    out.push({
+      key: `cat-${id}`,
+      label: c?.name ?? "Category",
+      icon: categoryIcon(c?.icon),
+      without: { ...f, categories: f.categories.filter((x) => x !== id) },
+    });
+  }
+  for (const t of f.types) {
+    out.push({
+      key: `type-${t}`,
+      label: contentTypes.find((c) => c.value === t)?.label ?? t,
+      icon: contentTypeIcon(t),
+      without: { ...f, types: f.types.filter((x) => x !== t) },
+    });
+  }
+  for (const s of f.sites) {
+    out.push({
+      key: `site-${s}`,
+      label: s,
+      icon: s.startsWith("r/") ? MessageSquare : Globe,
+      without: { ...f, sites: f.sites.filter((x) => x !== s) },
+    });
+  }
+  if (f.date) {
+    out.push({
+      key: "date",
+      label: dateLabel(f.date),
+      icon: Calendar,
+      without: { ...f, date: null },
+    });
+  }
+  if (f.favorite) {
+    out.push({
+      key: "favorite",
+      label: "Favorites",
+      icon: Star,
+      without: { ...f, favorite: false },
+    });
+  }
+  if (f.notes) {
+    out.push({
+      key: "notes",
+      label: "Has notes",
+      icon: StickyNote,
+      without: { ...f, notes: false },
+    });
+  }
+  if (f.needs) {
+    out.push({
+      key: "needs",
+      label: "Needs details",
+      icon: CircleAlert,
+      without: { ...f, needs: false },
+    });
+  }
+  if (f.archived) {
+    out.push({
+      key: "archived",
+      label: "Archived",
+      icon: Archive,
+      without: { ...f, archived: false },
+    });
+  }
+  return out;
+}
+
+/** One-tap filters shown while none is on (the prototype's quick chips). */
+const quick: { label: string; icon: LucideIcon; on: Filters }[] = [
+  { label: "Favorites", icon: Star, on: { ...noFilters, favorite: true } },
+  { label: "Reddit", icon: MessageSquare, on: { ...noFilters, types: ["reddit"] } },
+  { label: "Has notes", icon: StickyNote, on: { ...noFilters, notes: true } },
+  { label: "Needs details", icon: CircleAlert, on: { ...noFilters, needs: true } },
+];
+
+/**
+ * The row under the search box (spec 5.2): the Filters button with how many
+ * are on, a chip per filter (tap to remove) and Clear all. Chips show no
+ * counts (design-decisions.md): the "16 bookmarks" line shows the effect.
+ */
+export function FilterRow({
+  filters,
+  categories,
+  onChange,
+  onOpenPanel,
+  inFavorites = false,
+}: {
+  filters: Filters;
+  categories: LibraryCategory[];
+  /** Inside Favorites every bookmark is one, so its quick chip is left out. */
+  inFavorites?: boolean;
+  onChange: (next: Filters) => void;
+  onOpenPanel: () => void;
+}) {
+  const chips = activeChips(filters, categories);
+  const on = countFilters(filters);
+  return (
+    <div
+      role="toolbar"
+      aria-label="Filters"
+      className="-mx-gutter flex items-center gap-space-2 overflow-x-auto px-gutter pt-space-3 pb-space-1 [scrollbar-width:none]"
+    >
+      <Chip
+        variant="quiet"
+        label="Filters"
+        icon={SlidersHorizontal}
+        count={on || undefined}
+        aria-label={on ? `Filters, ${on} on` : "Filters"}
+        aria-haspopup="dialog"
+        aria-pressed={undefined}
+        onClick={onOpenPanel}
+      />
+      {chips.length
+        ? chips.map((c) => (
+            <Chip
+              key={c.key}
+              variant="quiet"
+              selected
+              removable
+              label={c.label}
+              icon={c.icon}
+              aria-pressed={undefined}
+              aria-label={`Remove filter ${c.label}`}
+              onClick={() => onChange(c.without)}
+            />
+          ))
+        : quick
+            .filter((q) => !(inFavorites && q.on.favorite))
+            .map((q) => (
+              <Chip
+                key={q.label}
+                variant="quiet"
+                label={q.label}
+                icon={q.icon}
+                onClick={() => onChange(q.on)}
+              />
+            ))}
+      {chips.length ? (
+        <Chip
+          variant="quiet"
+          label="Clear all"
+          aria-pressed={undefined}
+          onClick={() => onChange(noFilters)}
+        />
+      ) : null}
+    </div>
+  );
+}

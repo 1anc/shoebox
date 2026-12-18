@@ -1,0 +1,47 @@
+name: Decision log
+
+# Rebuilds docs/decisions.md and docs/design-decisions.md from the one-file-
+# per-decision folders (docs/decisions/, docs/design-decisions/) and commits
+# them to main when they changed. Pull requests never edit those two pages, so
+# they can't clash there.
+# - Every night. Not after every merge: each commit to main is a Vercel
+#   deployment, and Hobby allows 100 a day (decisions folder, 2026-12-18).
+# - By hand (Actions tab › Decision log › Run workflow) for an up-to-date page now.
+on:
+  schedule:
+    - cron: "41 2 * * *" # every night, 02:41 UTC
+  workflow_dispatch:
+
+concurrency:
+  group: decision-log
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  rebuild:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the decision files
+        run: node scripts/decision-log.mjs --check
+      - name: Rebuild the two pages
+        run: node scripts/decision-log.mjs
+      - name: Commit them if they changed
+        run: |
+          if git diff --quiet -- docs/decisions.md docs/design-decisions.md; then
+            echo "The pages are already up to date."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/decisions.md docs/design-decisions.md
+          git commit -m "Rebuild the decision log pages"
+          git push origin HEAD:main

@@ -1,0 +1,72 @@
+# Phase 0 cloud tests, started by hand (Actions › Phase 0 cloud test › Run workflow).
+#   snapshot: RED-5, save a copy of each Reddit link with a headless browser and check the copy.
+#   frames:   which sites can be shown inside the web app's Page tab.
+# Results are attached to a pre-release named phase0-cloud-<run>. Deleted after Phase 0.
+name: Phase 0 cloud test
+
+on:
+  # A change to the test itself runs a quick self-check on two public Reddit pages.
+  push:
+    paths:
+      - "phase0/cloud-test/**"
+      - ".github/workflows/phase0-cloud.yml"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "snapshot or frames"
+        required: true
+        default: snapshot
+        type: choice
+        options: [snapshot, frames]
+      urls:
+        description: "Links, separated by spaces"
+        required: true
+        type: string
+
+permissions:
+  contents: write # to attach results to a pre-release
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: phase0/cloud-test
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: phase0/cloud-test/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - if: inputs.mode != 'frames'
+        run: npx playwright install --with-deps chromium
+      - name: Run
+        env:
+          MODE: ${{ inputs.mode || 'snapshot' }}
+          URLS: ${{ inputs.urls || 'https://www.reddit.com/r/AskReddit/top/?t=year https://www.reddit.com/r/espresso/' }}
+        run: node run.mjs "$MODE" "$URLS"
+      - name: Show the summary
+        if: always()
+        run: |
+          [ -f out/summary.md ] && cat out/summary.md >> "$GITHUB_STEP_SUMMARY"
+          [ -f out/summary.md ] && while IFS= read -r line; do echo "::notice::$line"; done < out/summary.md || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: phase0-cloud-${{ github.run_number }}
+          path: phase0/cloud-test/out/
+          retention-days: 30
+      - name: Attach results to a pre-release
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          ls out/* >/dev/null 2>&1 &&
+          gh release create "phase0-cloud-${{ github.run_number }}" out/*
+          --prerelease --target "${{ github.sha }}"
+          --title "Phase 0 cloud test ${{ github.run_number }} (${{ inputs.mode || 'self-check' }})"
+          --notes-file out/summary.md

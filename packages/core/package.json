@@ -1,0 +1,43 @@
+{
+  "name": "@shoebox/core",
+  "private": true,
+  "type": "module",
+  "exports": {
+    "./flags": "./src/flags.ts",
+    "./storage": "./src/storage.ts",
+    "./archive": "./src/archive.ts",
+    "./accounts": "./src/accounts.ts",
+    "./url": "./src/url.ts",
+    "./capture": "./src/capture.ts",
+    "./organize": "./src/organize.ts",
+    "./search/filters": "./src/search/filters.ts",
+    "./jobs": "./src/jobs.ts",
+    "./enrich/details": "./src/enrich/details.ts",
+    "./enrich/fetch-page": "./src/enrich/fetch-page.ts",
+    "./enrich/fetch-details-job": "./src/enrich/fetch-details-job.ts",
+    "./enrich/reddit": "./src/enrich/reddit.ts",
+    "./import/raindrop": "./src/import/raindrop.ts",
+    "./import/import-batch-job": "./src/import/import-batch-job.ts",
+    "./ai": "./src/ai/index.ts",
+    "./enrich/reader-doc": "./src/enrich/reader-doc.ts",
+    "./enrich/read-page-job": "./src/enrich/read-page-job.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  },
+  "dependencies": {
+    "@mozilla/readability": "0.6.0",
+    "@shoebox/db": "workspace:*",
+    "aws4fetch": "1.0.20",
+    "linkedom": "0.18.15"
+  }
+}

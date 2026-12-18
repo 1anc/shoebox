@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Shoebox logo for the Android adaptive icon, from design/logo/shoebox-logo-tomato-mint-square.svg
+     (same paths; apps/android/tests/icon.test.ts checks they match). Android shows the middle 72 of
+     108 units, so the 100-unit logo is scaled to 90% of 72 and centred (design/logo/README.md). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.648"
+        android:scaleY="0.648"
+        android:translateX="21.6"
+        android:translateY="21.6">
+        <path
+            android:fillColor="#FF4D3A"
+            android:pathData="M22 37.58Q22 31.58 28 31.58L72 31.58Q78 31.58 78 37.58L78 76.58Q78 82.58 72.71 79.75L50 67.58L27.29 79.75Q22 82.58 22 76.58Z" />
+        <path
+            android:fillColor="#127A5F"
+            android:pathData="M13.47 30.98Q12.84 25.02 18.81 24.39L78.48 18.12Q84.44 17.49 85.07 23.46L86.53 37.38Q87.16 43.35 81.19 43.97L21.52 50.25Q15.56 50.87 14.93 44.91Z" />
+        <group>
+            <clip-path android:pathData="M22 37.58Q22 31.58 28 31.58L72 31.58Q78 31.58 78 37.58L78 76.58Q78 82.58 72.71 79.75L50 67.58L27.29 79.75Q22 82.58 22 76.58Z" />
+            <path
+                android:fillColor="#5A2A1C"
+                android:pathData="M13.47 30.98Q12.84 25.02 18.81 24.39L78.48 18.12Q84.44 17.49 85.07 23.46L86.53 37.38Q87.16 43.35 81.19 43.97L21.52 50.25Q15.56 50.87 14.93 44.91Z" />
+        </group>
+    </group>
+</vector>

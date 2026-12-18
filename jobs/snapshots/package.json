@@ -1,0 +1,26 @@
+{
+  "name": "@shoebox/job-snapshots",
+  "private": true,
+  "type": "module",
+  "description": "The snapshot batch (spec 8.3), run by .github/workflows/snapshots.yml.",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run tests/unit",
+    "test:browser": "vitest run tests/browser",
+    "start": "node --import ./register.mjs run.ts"
+  },
+  "dependencies": {
+    "@shoebox/core": "workspace:*",
+    "@shoebox/db": "workspace:*",
+    "@supabase/supabase-js": "^2.120.0",
+    "playwright": "1.63.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.1",
+    "typescript": "^6.0.3",
+    "vitest": "^5.1.2"
+  }
+}

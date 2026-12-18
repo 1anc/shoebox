@@ -1,0 +1,81 @@
+name: Preview check
+
+# Real-browser tests against a Vercel preview, signed in as a test user in the
+# STAGING database (apps/web/preview-check). Started by Claude or the owner from the
+# Actions tab when a pull request is ready to try; not on every push, to save
+# GitHub minutes. Screenshots are attached to a pre-release named
+# preview-check-<run number>.
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "Preview address, for example https://bookmarking-app-git-....vercel.app"
+        required: true
+  # GitHub only lets a workflow be started by hand once it has run on some
+  # branch. A pull request that changes this file gives it that run (skipped).
+  pull_request:
+    paths: [.github/workflows/preview-check.yml]
+
+permissions:
+  contents: write
+
+# Every run signs in as the same staging test user and starts by clearing its
+# bookmarks, so two runs at once spoil each other. Runs wait their turn.
+# GitHub keeps only one waiting run: a third run cancels the one already
+# waiting, which then shows as "cancelled" and needs starting again.
+concurrency:
+  group: preview-check
+  cancel-in-progress: false
+
+jobs:
+  preview:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Stop if not set up yet, or if pointed at the live site
+        env:
+          URL: ${{ inputs.url }}
+          STAGING_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
+          VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
+        run: |
+          if [ -z "$STAGING_SECRET_KEY" ] || [ -z "$VERCEL_BYPASS_SECRET" ]; then
+            echo "::error::Add the STAGING_SECRET_KEY and VERCEL_BYPASS_SECRET secrets first."
+            exit 1
+          fi
+          case "$URL" in
+            https://*-ians-projects-e1955199.vercel.app*) ;;
+            *) echo "::error::Only Vercel previews (staging) can be checked."; exit 1 ;;
+          esac
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web exec playwright install --with-deps chromium
+      - name: Run the checks
+        working-directory: apps/web
+        env:
+          PREVIEW_URL: ${{ inputs.url }}
+          STAGING_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
+          VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
+          # Saved copies (snapshots.check.ts) put a test copy in the staging bucket.
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_FILES_ACCESS_KEY_ID: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
+          R2_FILES_SECRET_ACCESS_KEY: ${{ secrets.R2_FILES_SECRET_ACCESS_KEY }}
+        run: pnpm exec playwright test --config preview-check/playwright.config.ts
+      - name: Attach screenshots
+        if: ${{ !cancelled() }}
+        working-directory: apps/web
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          shopt -s nullglob
+          files=(preview-check/results/screens/*.png preview-check/results/output/*/*.png preview-check/results/report.json)
+          [ ${#files[@]} -eq 0 ] && exit 0
+          gh release create "preview-check-${{ github.run_number }}" "${files[@]}" \
+            --prerelease --target "${{ github.sha }}" \
+            --title "Preview check ${{ github.run_number }}" \
+            --notes "Screenshots from ${{ inputs.url }} (branch ${{ github.ref_name }})."

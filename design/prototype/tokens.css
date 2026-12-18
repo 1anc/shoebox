@@ -1,0 +1,317 @@
+/* =====================================================================
+   DESIGN TOKENS: the single source of every visual value in the app.
+   Look: shadcn/ui default ("neutral" theme) with our chosen fonts: Hanken
+   Grotesk for the UI, Literata for titles and the Reader. Values copied
+   from shadcn's own theme file (Dec 2026) so the real components match.
+
+   Rule: no other file may contain a raw colour, font size, spacing,
+   radius, shadow or duration. Components use var(--token) only.
+   Change a value here and every screen (web, Android, extension) follows.
+
+   Layers:
+   1. Knobs       a few master dials (brand hue, roundness, density)
+   2. Primitives  raw palettes and scales, derived from the knobs
+   3. Semantic    what things are FOR (--surface, --ink, --accent ...)
+                  Components only ever use this layer.
+   Light and dark live together via light-dark(); the system setting
+   decides, and data-theme on <html> can force one.
+   ===================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* ---------- 1. Knobs ---------- */
+  --brand-hue: 262;          /* 0-360: the accent colour family */
+  --brand-chroma: 0.19;      /* 0-0.3: how vivid the accent is */
+  --roundness: 1;            /* 0.5 = sharper, 1.5 = rounder */
+  --density: 0.8;            /* spacing dial: 0.7 = tight, 1 = roomy */
+  --neutral-hue: 85;         /* tint of the greys: 85 = warm, 255 = cool */
+  --neutral-tint: 0;         /* 0 = pure grey, 1 = slight tint, 2 = more */
+
+  /* ---------- 2. Primitives ---------- */
+  /* Neutrals: very slightly warm, so white never feels clinical */
+  --n-0: oklch(100% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-25: oklch(98.5% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-50: oklch(97% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-100: oklch(94.5% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-200: oklch(92.2% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-300: oklch(87% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-500: oklch(55.6% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-600: oklch(43.9% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-700: oklch(37.1% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-800: oklch(26.9% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-850: oklch(20.5% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-900: oklch(17.5% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+  --n-950: oklch(14.5% calc(0.005 * var(--neutral-tint)) var(--neutral-hue));
+
+  /* Brand, built from the knobs */
+  --brand-300: oklch(78% calc(var(--brand-chroma) * 0.7) var(--brand-hue));
+  --brand-400: oklch(70% var(--brand-chroma) var(--brand-hue));
+  --brand-450: oklch(60% var(--brand-chroma) var(--brand-hue));
+  --brand-500: oklch(54% var(--brand-chroma) var(--brand-hue));
+  --brand-600: oklch(47% var(--brand-chroma) var(--brand-hue));
+
+  /* Fixed hues for meaning */
+  --amber-500: oklch(74% 0.16 70);
+  --amber-600: oklch(58% 0.14 60);
+  --red-500: oklch(60% 0.2 27);
+  --red-400: oklch(70% 0.17 27);
+  --green-600: oklch(52% 0.13 150);
+  --green-400: oklch(74% 0.14 150);
+  --reddit: oklch(64% 0.22 38);
+  /* Chart colours (Insights). "Muted" set: six soft hues at similar
+     lightness, checked for colour blindness in light and dark (each mode
+     has its own steps). Series keep this order, a category keeps its
+     colour when the range changes, and anything past the named series is
+     grey "Other". The owner chose this set over a brighter one (13 Dec 2026). */
+  --series-1: light-dark(#4576b4, #5788c7);  /* slate blue */
+  --series-2: light-dark(#d1ac5a, #b7933f);  /* sand */
+  --series-3: light-dark(#8c5087, #9b5896);  /* plum */
+  --series-4: light-dark(#60ba8d, #50b584);  /* sage */
+  --series-5: light-dark(#bc634d, #be563d);  /* clay */
+  --series-6: light-dark(#2ba9c2, #21a3bc);  /* teal */
+  --series-7: light-dark(#685e9e, #857bbe);  /* violet */
+  --series-8: light-dark(#bb5757, #cf6968);  /* brick: only as the "archived" side of a split */
+  --series-other: light-dark(var(--n-300), var(--n-600));
+  --on-series: var(--n-0);                   /* text on a filled chart mark */
+  /* Chart geometry (Insights). Marks are thin, with a 2px gap between fills. */
+  --chart-h: 160px;        /* plot height of bar charts */
+  --chart-gap: 2px;        /* gap between bars and between stacked pieces */
+  --chart-bar: 12px;       /* thickness of horizontal bars */
+  --chart-key: 10px;       /* legend colour square */
+  --chart-mark-r: 3px;     /* rounded data ends */
+  --chart-line: 2px;       /* line chart stroke */
+  --chart-dot: 8px;        /* marker on a line at the tapped time */
+  --heading-icon-nudge: 2px; /* Literata's lowercase sits low: an icon beside a heading moves down this much to look centred */
+  --chart-spark-w: 64px;   /* small trend line in a row */
+  --chart-spark-h: 18px;
+  /* Sequential blue for heat maps: 0 = nothing, 6 = most */
+  --seq-0: light-dark(var(--n-100), var(--n-800));
+  --seq-1: light-dark(#e8eff9, #1c2f46);
+  --seq-2: light-dark(#c3d6ef, #2d496d);
+  --seq-3: light-dark(#96b7e1, #3e6596);
+  --seq-4: light-dark(#6c95c9, #5682bb);
+  --seq-5: light-dark(#4773ab, #7ba4d9);
+  --seq-6: light-dark(#2b5180, #b1cdf2);
+
+  /* Cover tints for bookmarks with no picture (6 calm families) */
+  --cover-1: light-dark(oklch(90% 0.025 262), oklch(34% 0.03 262));
+  --cover-2: light-dark(oklch(91% 0.025 70), oklch(35% 0.03 70));
+  --cover-3: light-dark(oklch(90% 0.025 160), oklch(33% 0.03 160));
+  --cover-4: light-dark(oklch(90% 0.025 20), oklch(34% 0.03 20));
+  --cover-5: light-dark(oklch(91% 0.025 220), oklch(34% 0.03 220));
+  --cover-6: light-dark(oklch(91% 0.025 320), oklch(34% 0.03 320));
+  --cover-ink: light-dark(oklch(35% 0.04 262), oklch(88% 0.03 262));
+
+  /* ---------- 3. Semantic: colour (shadcn name in brackets) ---------- */
+  --bg: light-dark(var(--n-0), var(--n-950));                 /* background */
+  --surface: light-dark(var(--n-0), var(--n-850));            /* card */
+  --surface-2: light-dark(var(--n-50), var(--n-800));         /* muted / secondary */
+  /* Empty-state illustrations: grey line drawings with one muted accent */
+  --ill-line: var(--ink-3);
+  --ill-soft: color-mix(in oklch, var(--ink-3) 45%, var(--bg));
+  --ill-fill: var(--surface-2);
+  --ill-accent: var(--series-1);
+  --surface-sunken: light-dark(var(--n-50), var(--n-950));
+  --surface-raised: light-dark(var(--n-0), var(--n-850));     /* popover */
+
+  --ink: light-dark(var(--n-950), var(--n-25));               /* foreground */
+  --ink-2: light-dark(var(--n-700), var(--n-200));
+  --ink-3: light-dark(var(--n-500), oklch(70.8% 0 0));        /* muted-foreground */
+  --ink-disabled: light-dark(var(--n-300), var(--n-700));
+
+  --line: light-dark(var(--n-200), oklch(100% 0 0 / 10%));   /* border */
+  --line-strong: light-dark(var(--n-200), oklch(100% 0 0 / 15%)); /* input */
+
+  /* Primary: shadcn's default is near-black (light) / near-white (dark).
+     Picking a colour on the Design system page switches to the brand hue. */
+  --accent: light-dark(var(--n-850), var(--n-200));            /* primary */
+  --accent-hover: light-dark(var(--n-700), var(--n-300));
+  --on-accent: light-dark(var(--n-25), var(--n-850));          /* primary-foreground */
+  --accent-soft: var(--surface-2);                             /* accent */
+  --accent-ink: var(--ink);                                    /* accent-foreground */
+
+  /* AI: anything Claude/Gemini suggested looks like this */
+  --ai: light-dark(var(--amber-600), var(--amber-500));
+  --ai-soft: color-mix(in oklch, var(--amber-500) 16%, var(--surface));
+
+  --success: light-dark(var(--green-600), var(--green-400));
+  --warning: light-dark(var(--amber-600), var(--amber-500));
+  --danger: light-dark(oklch(57.7% 0.245 27.3), oklch(70.4% 0.191 22.2)); /* destructive */
+  --danger-soft: color-mix(in oklch, var(--red-500) 12%, var(--surface));
+  --on-danger: var(--n-0);                                      /* text on the solid red confirm button */
+  --source-reddit: var(--reddit);
+  --highlight: color-mix(in oklch, var(--amber-500) 38%, transparent);
+
+  /* Fields (search, inputs): outlined, like shadcn's Input */
+  --field-bg: light-dark(transparent, oklch(100% 0 0 / 4.5%));
+  --field-line: var(--line-strong);
+
+  --scrim: light-dark(oklch(20% 0.01 85 / 0.38), oklch(5% 0 0 / 0.6));
+  --focus-ring: light-dark(oklch(70.8% 0 0), oklch(55.6% 0 0)); /* ring */
+
+  /* ---------- Type ---------- */
+  /* Fonts. The main font is used everywhere; the display font only for
+     page titles and headings, the reader font only for the Reader tab.
+     Final choice (2026-12-13): Hanken Grotesk + Literata. */
+  --font-sans: "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Literata", Georgia, serif;   /* page titles and headings */
+  --font-reader: var(--font-display);           /* Reader tab text */
+  --font-mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+
+  /* Size scale: whole pixels only (shadcn / Tailwind steps) */
+  --text-xs: 0.75rem;      /* 12: the smallest allowed */
+  --text-sm: 0.8125rem;    /* 13 */
+  --text-md: 0.875rem;     /* 14 */
+  --text-base: 0.9375rem;  /* 15 */
+  --text-lg: 1rem;         /* 16 */
+  --text-xl: 1.125rem;     /* 18 */
+  --text-2xl: 1.25rem;     /* 20 */
+  --text-3xl: 1.5rem;      /* 24 */
+  --text-4xl: 2rem;        /* 32 */
+  --text-body: var(--text-base);  /* 15 on phone, 14 on desktop (see bottom) */
+  /* Reader tab only: the three Aa sizes */
+  --text-reader-s: var(--text-base);  /* 15 */
+  --text-reader: 1.0625rem;           /* 17 */
+  --text-reader-l: 1.1875rem;         /* 19 */
+
+  /* Three weights only. No bold. */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-display: var(--weight-semibold); /* titles; a display font may lower it */
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.3;
+  --leading-normal: 1.5;
+  --leading-reader: 1.65;
+
+  --tracking-display: -0.01em;   /* big titles sit a little tighter */
+  --tracking-title: -0.005em;    /* item titles */
+
+  /* Small text sits on whole-pixel line heights so icons centre exactly. */
+  /* Type roles. Screens use ONLY these, never a raw size or line height.
+     A weight token may follow a role to make one piece stronger.
+     display   big numbers                          32 semibold
+     page      page titles in the top bar            20 semibold, display font
+     heading   bookmark title, sheet and card titles 18 semibold, display font
+     title     bookmark titles in lists              body size, medium
+     body      normal text, inputs, menu rows        15 phone / 14 desktop
+     control   buttons, chips, tabs, sidebar links   14 medium
+     small     snippets, helper text, comments       13
+     section   section headings ("Account", "Browse")13 semibold
+     meta      the grey info line                    12
+     label     tags, counts, tab bar labels          12 medium
+     reader    Reader tab text                       17, reader font */
+  --type-display: var(--weight-display) var(--text-4xl)/1.1 var(--font-display);
+  --type-page: var(--weight-display) var(--text-2xl)/var(--leading-tight) var(--font-display);
+  --type-heading: var(--weight-display) var(--text-xl)/var(--leading-snug) var(--font-display);
+  --type-title: var(--weight-medium) var(--text-body)/var(--leading-snug) var(--font-sans);
+  --type-body: var(--weight-regular) var(--text-body)/var(--leading-normal) var(--font-sans);
+  --type-control: var(--weight-medium) var(--text-md)/var(--leading-tight) var(--font-sans);
+  --type-small: var(--weight-regular) var(--text-sm)/1.125rem var(--font-sans);   /* 13 on an 18px line */
+  --type-section: var(--weight-semibold) var(--text-sm)/var(--leading-snug) var(--font-sans);
+  --type-meta: var(--weight-regular) var(--text-xs)/1rem var(--font-sans);    /* 12 on a 16px line */
+  --type-label: var(--weight-medium) var(--text-xs)/1rem var(--font-sans);
+  --type-reader: var(--weight-regular) var(--text-reader)/var(--leading-reader) var(--font-reader);
+
+  /* ---------- Space (4px grid, scaled by --density; comments show density 1) ---------- */
+  --space-0: 0;
+  --space-1: round(calc(0.25rem * var(--density)), 2px);  /* 4 */
+  --space-2: round(calc(0.5rem * var(--density)), 2px);   /* 8 */
+  --space-3: round(calc(0.75rem * var(--density)), 2px);  /* 12 */
+  --space-4: round(calc(1rem * var(--density)), 2px);     /* 16 */
+  --space-5: round(calc(1.25rem * var(--density)), 2px);  /* 20 */
+  --space-6: round(calc(1.5rem * var(--density)), 2px);   /* 24 */
+  --space-8: round(calc(2rem * var(--density)), 2px);     /* 32 */
+  --space-10: round(calc(2.5rem * var(--density)), 2px);  /* 40 */
+  --space-12: round(calc(3rem * var(--density)), 2px);    /* 48 */
+  --space-16: round(calc(4rem * var(--density)), 2px);    /* 64 */
+  --row-pad: var(--space-3);
+  --gutter: 16px;          /* ONE left/right page edge for every screen */
+
+  /* ---------- Sizes ---------- */
+  --tap: 48px;            /* minimum TOUCH area (spec: 48 dp); visuals can be smaller */
+  --control: 36px;        /* visible height of buttons, inputs, search (shadcn h-9) */
+  --control-sm: 32px;     /* small buttons, segmented options */
+  --chip-h: 32px;         /* choice chips = shadcn small toggle (h-8) */
+  --chip-h-sm: 28px;      /* the library's filter row: quieter, smaller */
+  --row-min: 44px;        /* menu and option rows */
+  --bar-h: 48px;          /* top bar */
+  --tab-h: 52px;          /* bottom tab bar item */
+  /* Icon sizes: the only five allowed. Never set an icon size by hand. */
+  --icon-xs: 12px;        /* inside tags */
+  --icon-sm: 14px;        /* grey meta lines, status labels, tiny buttons */
+  --icon-md: 16px;        /* default: buttons, menus, chips, sidebar, lists (shadcn size-4) */
+  --icon-lg: 20px;        /* top bar, phone tab bar, floating button, thumbnails */
+  --icon-xl: 40px;        /* empty states, big covers */
+  --meter-h: 6px;         /* Settings › Usage bars */
+  --ill-w: 120px;         /* empty-state illustrations (120 x 96 drawings) */
+  --icon-stroke: 1.5px;   /* same line thickness at every size... */
+  --icon-stroke-thin: 1.25px; /* ...except 12px icons beside 12px text (category labels) */
+  --thumb: calc(55px * var(--density));
+  --content-max: 760px;
+  --sidebar-w: 264px;
+  --detail-w: 460px;
+
+  /* ---------- Radii ---------- */
+  /* shadcn: --radius 10px; sm 6, md 8 (buttons, inputs), lg 10, xl 14 (cards) */
+  --radius-xs: calc(6px * var(--roundness));
+  --radius-sm: calc(8px * var(--roundness));
+  --radius-md: calc(8px * var(--roundness));
+  --radius-lg: calc(14px * var(--roundness));
+  --radius-xl: calc(18px * var(--roundness));
+  --radius-pill: 999px;
+  --radius-chip: var(--radius-md);     /* filter chips are toggles: rounded-md */
+  --radius-badge: var(--radius-pill);  /* tags and counts: shadcn Badge */
+
+  /* ---------- Borders ---------- */
+  --border-w: 1px;
+  --border-w-strong: 1.5px;
+
+  /* ---------- Shadows ---------- */
+  --shadow-1: 0 1px 2px 0 oklch(0% 0 0 / 0.05);                                      /* shadow-xs */
+  --shadow-2: 0 1px 3px 0 oklch(0% 0 0 / 0.1), 0 1px 2px -1px oklch(0% 0 0 / 0.1);   /* shadow-sm */
+  --shadow-3: 0 -10px 30px oklch(0% 0 0 / 0.12), 0 -1px 3px oklch(0% 0 0 / 0.06);    /* sheets */
+
+  /* ---------- Motion ---------- */
+  --dur-instant: 80ms;   /* tap feedback: spec says under 100 ms */
+  --dur-fast: 140ms;
+  --dur-base: 220ms;
+  --dur-slow: 320ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in-out: cubic-bezier(0.6, 0, 0.3, 1);
+  --ease-spring: cubic-bezier(0.3, 1.4, 0.5, 1);
+
+  /* ---------- Layers ---------- */
+  --z-sticky: 10;
+  --z-tabbar: 20;
+  --z-scrim: 40;
+  --z-sheet: 50;
+  --z-toast: 60;
+}
+
+:root[data-accent="brand"] {
+  --accent: light-dark(var(--brand-500), var(--brand-450));
+  --accent-hover: light-dark(var(--brand-600), var(--brand-500));
+  --on-accent: var(--n-0);
+  --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface));
+  --accent-ink: light-dark(var(--brand-600), var(--brand-300));
+}
+
+/* Desktop: denser body text (shadcn's own default size) */
+@media (min-width: 1024px) {
+  :root { --text-body: var(--text-md); }
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --dur-instant: 0ms;
+    --dur-fast: 0ms;
+    --dur-base: 0ms;
+    --dur-slow: 0ms;
+  }
+}

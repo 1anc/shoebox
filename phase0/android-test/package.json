@@ -1,0 +1,16 @@
+{
+  "name": "shoebox-phase0-android-test",
+  "private": true,
+  "version": "0.0.1",
+  "description": "Throwaway Phase 0 test app: share-to-save timing, Reddit capture on the phone, reminders. Deleted after Phase 0.",
+  "scripts": {
+    "sync": "node patch-send-intent.cjs && mkdir -p www/vendor && cp node_modules/@capacitor/core/dist/capacitor.js www/vendor/ && cap sync android",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@capacitor/android": "9.2.0",
+    "@capacitor/cli": "9.2.0",
+    "@capacitor/core": "9.2.0",
+    "@mindlib-capacitor/send-intent": "8.0.6"
+  }
+}

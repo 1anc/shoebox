@@ -1,0 +1,134 @@
+import { createClient } from "@supabase/supabase-js";
+
+/**
+ * The preview check's own account in the STAGING project. It never touches
+ * live: the workflow only has the staging secret key, and this file refuses
+ * any other project.
+ */
+export const TEST_EMAIL = "preview-check@shoebox.invalid";
+const STAGING_URL = "https://syoxeiavgbusdtgttuqy.supabase.co";
+
+export function admin() {
+  const key = process.env.STAGING_SECRET_KEY;
+  if (!key) throw new Error("STAGING_SECRET_KEY is not set");
+  return createClient(STAGING_URL, key, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+}
+
+/** Makes sure the test user exists and has no bookmarks or categories left from an earlier run. */
+export async function resetTestUser(): Promise<string> {
+  const db = admin();
+  const { data: list, error } = await db.auth.admin.listUsers({ perPage: 1000 });
+  if (error) throw new Error(`Couldn't list users: ${error.message}`);
+  let user = list.users.find((u) => u.email === TEST_EMAIL);
+  if (!user) {
+    const created = await db.auth.admin.createUser({ email: TEST_EMAIL, email_confirm: true });
+    if (created.error) throw new Error(`Couldn't create the test user: ${created.error.message}`);
+    user = created.data.user;
+  }
+  // Test data only, in staging: removed for good so runs start the same way.
+  for (const table of [
+    "jobs",
+    "activity_events",
+    "bookmark_categories",
+    "bookmarks",
+    "categories",
+    "imports",
+  ] as const) {
+    const removed = await db.from(table).delete().eq("owner_id", user.id);
+    if (removed.error) throw new Error(`Couldn't clear ${table}: ${removed.error.message}`);
+  }
+  return user.id;
+}
+
+/** A one-time sign-in address for the test user, made without sending an email. */
+export async function signInPath(): Promise<string> {
+  const { data, error } = await admin().auth.admin.generateLink({
+    type: "magiclink",
+    email: TEST_EMAIL,
+  });
+  if (error) throw new Error(`Couldn't make a sign-in link: ${error.message}`);
+  return `/auth/confirm?token_hash=${data.properties.hashed_token}&type=email`;
+}
+
+/** Adds categories for the test user straight into staging, parents first. */
+export async function seedCategories(
+  ownerId: string,
+  categories: { id: string; name: string; parent_id: string | null }[],
+): Promise<void> {
+  const { error } = await admin()
+    .from("categories")
+    .insert(categories.map((c) => ({ ...c, owner_id: ownerId })));
+  if (error) throw new Error(`Couldn't add test categories: ${error.message}`);
+}
+
+/** Adds bookmarks (and their category links) for the test user straight into staging (no background details needed). */
+export async function seedBookmarks(
+  ownerId: string,
+  bookmarks: {
+    id: string;
+    url: string;
+    title: string;
+    type?: "article" | "video" | "reddit" | "note" | "other";
+    site_name?: string;
+    note?: string;
+    saved_at?: string;
+    is_favorite?: boolean;
+    last_opened_at?: string;
+    categories?: string[];
+  }[],
+): Promise<void> {
+  const db = admin();
+  const { error } = await db.from("bookmarks").insert(
+    bookmarks.map((b) => ({
+      id: b.id,
+      url: b.url,
+      original_url: b.url,
+      title: b.title,
+      type: b.type ?? ("article" as const),
+      site_name: b.site_name ?? new URL(b.url).hostname.replace(/^www\./, ""),
+      ...(b.saved_at ? { saved_at: b.saved_at } : {}),
+      note: b.note ?? "",
+      is_favorite: b.is_favorite ?? false,
+      last_opened_at: b.last_opened_at ?? null,
+      normalized_url: b.url.replace(/^https?:\/\/(www\.)?/, ""),
+      saved_via: "web" as const,
+      processing_state: "done" as const,
+      owner_id: ownerId,
+    })),
+  );
+  if (error) throw new Error(`Couldn't add test bookmarks: ${error.message}`);
+  const links = bookmarks.flatMap((b) =>
+    (b.categories ?? []).map((category_id) => ({
+      bookmark_id: b.id,
+      category_id,
+      owner_id: ownerId,
+    })),
+  );
+  if (!links.length) return;
+  const linked = await db.from("bookmark_categories").insert(links);
+  if (linked.error) throw new Error(`Couldn't add test links: ${linked.error.message}`);
+}
+
+/**
+ * What staging recorded for the test user's bookmark with this title: its
+ * open count, when it was last opened, and its events (Issue #16).
+ */
+export async function bookmarkActivity(ownerId: string, titleLike: string) {
+  const db = admin();
+  const { data: b, error } = await db
+    .from("bookmarks")
+    .select("id, open_count, last_opened_at, saved_at")
+    .eq("owner_id", ownerId)
+    .ilike("title", titleLike)
+    .single();
+  if (error) throw new Error(`Couldn't read the bookmark: ${error.message}`);
+  const events = await db
+    .from("activity_events")
+    .select("event, device, at")
+    .eq("bookmark_id", b.id)
+    .order("at");
+  if (events.error) throw new Error(`Couldn't read its activity: ${events.error.message}`);
+  return { ...b, events: events.data };
+}

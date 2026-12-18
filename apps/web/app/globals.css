@@ -1,0 +1,4 @@
+/* The web app's styles: the design system, plus where Tailwind looks for class names. */
+@import "@shoebox/ui/globals.css";
+
+@source "./";

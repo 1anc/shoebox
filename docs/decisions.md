@@ -1,0 +1,678 @@
+<!-- Made by scripts/decision-log.mjs from docs/decisions/. Don't edit this page: add a file to docs/decisions/ instead (see docs/decisions/README.md). -->
+
+# Decision log
+
+Why things are the way they are. Each decision is its own small file in `docs/decisions/`, so two pull requests never edit the same lines. `docs/decisions.md` joins them all into one page, newest first. That page is made by `scripts/decision-log.mjs` every night (and on demand from the Actions tab), so never edit it by hand.
+
+How to add a decision:
+
+- Add a new file named `YYYY-MM-DD-HHMM-short-name.md`, using today's date and the current time in UTC, for example `2026-12-18-1730-search-ranking-switch.md`. The time only keeps decisions from the same day in order.
+- Start it with `**YYYY-MM-DD: The decision in one sentence.**`, the same date as the file name, then say why. Add the Issue and spec section where there is one.
+- Old entries are never edited. If a decision changes, add a new file that says which older one it replaces.
+- `node scripts/decision-log.mjs --check` checks the names; CI runs it too.
+
+Entries from before 2026-12-18 were moved here from the old single file. Their times (00:01, 00:02 and so on) are placeholders that keep their original order.
+
+---
+
+**2026-12-18: Shoebox moves to a new public repository, with personal details kept out.** GitHub's free monthly time for the checks was nearly used up ($10.66 of $12 on 2026-12-18), and public repositories don't use it up. The owner doesn't want to spend money on the project, and wants no personal details in public. So the code moves to a new public repository, `shoebox`, starting from one clean copy with no history. The old private repository is kept as the archive, with its history, issues and discussions.
+- The notes and code comments call the owner "the owner" (or "1anc", their GitHub name), never by name. They also name no email, phone model, home city or time zone, and give no facts about the owner's real library. Tests use made-up places (Paris, Norway) and the Europe/Paris time zone.
+- The phone app's signing key is no longer kept in the code. It lives only in GitHub's secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), and the test app and the live app both use it. The owner chose to keep today's key (option 1 of 2), so nothing on the phone has to be reinstalled. The other option was a new key, which means uninstalling once. The Phase 0 test key was removed too, so the Phase 0 app can't be built until a key is added.
+- Why a fresh copy instead of rewriting the old history: old pull requests, issues and their discussions would still show the details, and only GitHub Support can remove the hidden copies.
+
+---
+
+**2026-12-18: Each decision is its own file, and the full log pages are made from them every night.** Almost every pull request added an entry to the top of `docs/decisions.md` or under a screen in `docs/design-decisions.md`, so two open pull requests nearly always clashed there, and each needed one more update (and preview) before the owner could merge the next. Now a technical decision is a new file in `docs/decisions/` (`YYYY-MM-DD-HHMM-short-name.md`, UTC time), and a UI decision is a new file with one bullet in its screen's folder in `docs/design-decisions/`. `scripts/decision-log.mjs` joins them into the same two pages, which keep their names, so every existing link still works. CI fails a pull request that edits those pages.
+- The pages are rebuilt every night by the "Decision log" workflow (or by hand from the Actions tab), not after every merge. Why: each commit to main is a Vercel deployment, and Hobby allows 100 a day; one rebuild a day costs at most one. The catch: decisions merged since last night are only in the folders until then.
+- The existing entries were moved over unchanged. Their file times are placeholders that keep the old order. One 2026-12-18 entry that sat among the 2026-12-15 ones now sits with the other 2026-12-18 entries. The design decisions made before today stay as they were, in one `_section.md` per screen, because they are grouped by topic rather than by date; new ones are added after them.
+- The owner chose this (option 1) over keeping decisions out of pull requests and adding them after each merge, merging docs-only pull requests in batches, and Claude merging approved pull requests.
+
+---
+
+**2026-12-18: The phone's save sheet is a bundled web page in a plain web view (Issue #18, spec 2.1).** The share is kept on the phone first, as before; then the sheet opens. It's built with React and the design system's category picker (the same one as the web app), bundled into the APK, and shown in a plain Android web view rather than a second Capacitor screen, so it opens fast and loads only its own page. The phone keeps a copy of the category list so search works offline. The picks are stored with the queued save and sent to `/api/phone/sheet` after the save itself; that call only adds categories, never removes them, and puts the sheet's text first in the note (SAVE-5). Why: one picker for every screen, no native copy of it to keep in step, and saving still never waits for the network.
+
+---
+
+**2026-12-18: Reader text is stored as plain blocks, not HTML (Issue #106, spec 6.1).** A `read_page` job, queued by `fetch_details` for web pages, fetches the whole page, finds the article with Mozilla Readability (the code behind Firefox's reader mode, run on the server with linkedom), and copies it into a small list of blocks: paragraphs, headings, lists, quotes, code, pictures and rules, with links, bold, italic and code inside them. Everything else is dropped. The blocks are saved in R2 as JSON with the plain text beside them, and `page_content` says where they are. Why blocks: the app draws them with its own components, so no page HTML or script can reach the screen, and no HTML-cleaning library is needed (pattern 11). Why a separate job: a slow or failing read never holds up the title. Reddit is skipped: its Reader is the saved post and comment tree (spec 3). The Reader for ordinary pages was planned for Phase 4; the owner brought it forward on Dec 15.
+
+---
+
+**2026-12-18: Search results can be sorted (Issue #13, spec 5.3).**
+- The owner asked to keep sorting while searching (it used to disappear). The sort menu gains "Best match" while searching, picked by default for each new search. `filter_bookmarks` now uses the search's order only when the sort is `best` (a new migration); any other sort re-orders the matches.
+- A sort picked during a search isn't remembered for the place, so the Library or a category keeps its own sort after the search.
+
+---
+
+**2026-12-18: Lists are timed on a library as big as the owner's (Issue #13, FILT-1).**
+- On the preview with the owner's imported library, a sort hit the database's 8-second limit and the list stayed faded. A sort used to load the page twice: once for the new address, and again because the server set the sort cookie, which makes Next.js redraw the whole page, sidebar counts included. The browser now sets that cookie itself; only a category's sort goes to the server.
+- When the list can't load, an error screen with "Try again" replaces it, instead of a list that stays faded.
+- A preview check seeds about 9,000 bookmarks in about 160 categories (mostly Reddit, like a real library) and times every sort, filter and count as the test user. Any query over 1.5 seconds fails it. The server also logs any list that takes over 1 second.
+
+---
+
+**2026-12-18: "Last opened" sort (Issue #13, spec 5.3).**
+- Sorts by `bookmarks.last_opened_at` (from open tracking, Issue #16), most recent first. Bookmarks never opened come after, newest saved first, so the sort never hides anything.
+- A new migration replaces `filter_bookmarks` and lets a category remember `opened` as its sort. Like the other non-default sorts, it goes through the filter function; the plain lists are unchanged.
+
+---
+
+**2026-12-18: An import that merges into a saved bookmark adds to its Save history (Issue #23, spec 8.1 and 2.1).**
+- When a Raindrop row matches a bookmark that is already saved, the bookmark keeps the earliest save as its own `saved_at` and `saved_via`, and the other save becomes a `saved` row in `activity_events`. If the Raindrop save is earlier, the bookmark now counts as saved by the import, and the app's own save becomes the history entry with its device. Why: this follows the owner's rule for duplicates from other sources (Issue #66: keep the earliest date, the others go to Save history) and the Save history design (first save = the bookmark itself).
+- The entry's `client_save_id` is `import:<import id>:<row>`, so Undo removes exactly what the import added and puts `saved_via` back. A save already known (same time on the bookmark or in its history) adds nothing, so importing the same file again leaves the history unchanged.
+- This is a new migration (`20261218021500_import_save_history.sql`) that replaces the batch and Undo functions, because the import migration had already run on staging.
+
+---
+
+**2026-12-18: Previews get a quick sign-in with no email (Issue #119, spec 10).** The owner found that each preview asked for the email sign-in again, which was slow, and Supabase's built-in sender allows only 2 sign-in emails an hour. Each preview has its own `*.vercel.app` address, and a sign-in can't be shared between those addresses, so a stable address wouldn't help without a paid domain.
+- On a Vercel preview (`VERCEL_ENV=preview`) with `PREVIEW_SIGN_IN_EMAIL` set, the sign-in screen offers a button. The server makes a one-time sign-in token for that email with the secret key and uses it at once, the same way the extension and phone sign-ins are made (architecture pattern 10). No email is sent, and the token never reaches the browser.
+- Why it's safe for live: the check is on `VERCEL_ENV`, which Vercel sets, so live refuses even if the email were set there by mistake (tests cover it). Previews only have staging's secret key. `PREVIEW_SIGN_IN_EMAIL` is set in Vercel's Preview environment only.
+- What it relies on: Vercel's Deployment Protection (Vercel Authentication on previews), so only the owner can reach a preview. If that is ever turned off, remove `PREVIEW_SIGN_IN_EMAIL` first, or anyone with a preview link could sign in to staging as the owner.
+- Rejected: setting up an email sender now (still one email per preview, and a new service; stays Issue #63), a test password on staging (separate sign-in settings for staging and live, and still typing per preview), turning off Vercel's protection (makes previews public).
+
+---
+
+**2026-12-18: Opens and the Save history (Issue #16, spec 2.1 and 6.2).**
+- The first entry of the Save history is the bookmark itself (`saved_at`, `saved_via`). Only repeat saves become `saved` rows in `activity_events`. Why: every bookmark already has its first save, so nothing is copied into a new table, imports need nothing extra, and a backup restore can't create doubles (a database trigger that wrote a first-save row on every new bookmark would have added rows during a restore and broken its row-count check).
+- Opening a bookmark goes through one database function, `record_open`, which updates `last_opened_at` and `open_count` and keeps an `opened` event together. It runs as the signed-in person, so Row Level Security applies, and it skips bookmarks in Trash.
+- In the web app, the owner opening a bookmark (clicking it in the list, or "Open it" after saving it again) is one open. A new save that shows itself in the panel right after saving doesn't count, or every save would look opened and "saved but not opened" would mean nothing. "Open original" from the page doesn't count again, so one look isn't counted twice. Every later open counts, with no time window. Why: simplest rule that gives honest numbers for "forgotten" (Rediscover) and "saved but not opened" (Insights). If counts look inflated in use, a time window can be added later.
+- A repeat save carries the device's save id, and the database keeps it once (SAVE-10), so a retried repeat save doesn't add a second entry.
+- The Inbox view is made again in the same migration, because a view's `b.*` doesn't pick up new columns by itself. Any later migration that adds bookmark columns the Inbox needs must do the same.
+
+---
+
+**2026-12-18: Early builds of the live Android app use the test key until the live key is set up.** The owner merged the app's first part to try it on their own library (Vercel previews are private, so the phone can't reach them). The live app ("Shoebox") is built by hand from `.github/workflows/android.yml` (choose "live"). Until its own signing key is in GitHub's secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), it is signed with the test key kept in the repo. Android only installs an update signed with the same key, so moving to the real key means uninstalling the early build once; open the app first so every save on the phone has uploaded. Why: The owner can start saving from their phone now, and the key can be made calmly later.
+
+---
+
+**2026-12-18: Staging takes the migrations of every open pull request.** Several threads now work in parallel, and each pull request's migrations reach the one staging database. A second pull request's `supabase db push` then refused to run, because staging held a migration that branch didn't have, so its preview lacked its tables. The staging run of `database.yml` now first copies in the new migration files of all other open pull requests (in the run only, never committed), and `db push` uses `--include-all`, so a migration with an earlier date that arrives later still runs, on staging and on live. Staging is therefore main plus every open pull request. If a pull request is closed without merging after its migration reached staging, that migration has to be marked reverted on staging by hand (`supabase migration repair --status reverted <version>`). Split out of PR 95 into its own pull request so it can be merged first; open pull requests then need main merged in.
+
+---
+
+**2026-12-18: A Reddit post's saved copy is made on the phone (spec 8.3).** The owner chose this after Phase 0 showed Reddit blocks GitHub's machines. The phone's invisible browser already has the whole page open, with comments loaded, when it captures the comments, so it saves that page too. Rejected: no saved copy for Reddit (Reader only), and keeping the cloud's single try (which would almost always fail).
+
+Why: it's the only place Reddit lets us in, and it costs almost nothing extra.
+
+---
+
+**2026-12-18: Phase 0 results (Issue #2, measured on the owner's foldable Android phone, Android 17).**
+- `SAVE-1` passes. A native share screen ("Shoebox fast") closes in 11–90 ms when the app is already running and 102–119 ms from a cold start. The Capacitor web-view share screen ("Shoebox web") takes 167–317 ms warm and 395 ms cold. Both are under 1 second, but native is 3–4 times faster, so the real app's share screen is native (as PR 107 already does).
+- `RED-1` passes: 10 of 11 different posts got the right title, subreddit, body and images (text, link, image, gallery and video posts). The one failure was a post read while Reddit was rate-limiting the phone after our own early test bursts.
+- `RED-2`: Reddit's JSON pages (403) and old.reddit.com (a "Welcome to Reddit" page) no longer work from the phone. The www.reddit.com page only includes the first 10 comments, and its "load more" requests only answer Reddit's own page. What works is an invisible browser on the phone that opens the post and taps every "load more": r/bald reached the 1,000-comment cap (1,028 of 4,935) in 29 seconds with 9 requests, 5 reply levels and no lost replies. Other threads got 169 of 211, 188 of 232 and 270 of 285 comments. One thread stopped early (30 of 543, r/travel) for an unknown reason. Replies behind "Continue this thread" links (separate pages) are not followed yet.
+- `RED-3` passes: links in comments are found (123 on the r/bald thread).
+- `RED-5` fails: Reddit answers GitHub's machines with "403 blocked" for www and old pages, including the owner's real post links. A Reddit saved copy has to come from the phone (or the Vivaldi extension).
+- Reddit rate-limits the phone (429) after about 25 fast requests and for a while afterwards. Capture must stay gentle: one page load plus the page's own loaders, never bursts, and stop at the first 429.
+- A Reddit share link (`/s/…`) sometimes returns a tiny page instead of the post. A retry a few minutes later worked.
+- A save made after more than 3 days without opening the app ran its background job 52 ms later. Background check-ins ran every 15–30 minutes for 4 days with battery set to "Unrestricted". All exact-alarm reminders (2 minutes, next day 09:00, 3 days 09:00) fired 0 seconds late, in the phone's local time zone.
+- Only nature.com, of the owner's most-saved sites, allows being shown inside the web app's Page tab (Issue #53).
+
+Why: these numbers decide how Phase 2 builds the share screen and Reddit capture (Issue #21), and they close the spec's open question about paid Reddit options, which aren't needed.
+
+---
+
+**2026-12-18: The cloud snapshot batch skips Reddit links (Issue #28, spec 8.3).** The owner decided that the phone makes a Reddit post's saved copy, from the page its hidden browser finished. Why: Reddit answers GitHub's machines with 403 errors (Phase 0). `snapshot_candidates()` leaves out bookmarks of type `reddit` and links on `reddit.com` or `redd.it`, so no GitHub minutes are spent on them and no failed rows pile up.
+
+---
+
+**2026-12-15: How the Android app is put together (Issues #17 and #18, spec 2.1 and 10).**
+- **Two parts in one app.** The app's own screens (start, connect, and next the save sheet) are a small React page in `apps/android/src`, built with Vite (already approved for the extension) and bundled into the APK, so they open offline and reuse the design system. The library is the Shoebox web app, opened in the same web view, so it needs a connection for now; the phone's offline copy of the library is later Phase 2 work. The owner is asked to confirm this order.
+- **Sharing doesn't wait for a web view.** A share lands on a small native Android screen that writes the save to the phone's own database (Android's built-in SQLite, no extra library) before any network call, then shows "Saved · Undo" and closes. Phase 0 measured about 120 ms from a cold start for this kind of screen, against about 400 ms for a web view. The full save sheet (categories, note, Cancel) is the next change; it opens over the same flow.
+- **No `send-intent` plugin.** The app receives shares itself (a few lines of Android code). Phase 0 found the plugin renamed and needing a patch to build with Capacitor 9, so it is one dependency fewer.
+- **Uploading.** An Android background job (WorkManager, named in the architecture) sends saves in order whenever there is a connection, with growing waits between tries, and keeps them across restarts and days without opening the app (SAVE-2). Each save gets its id on the phone (UUID v7), so a save sent twice is kept once (SAVE-10). Undo marks the save on the phone; the job then asks Shoebox to move it to Trash, or never sends it. Undo after sharing a link that was already saved changes nothing, because only the bookmark a save created can be taken back.
+- **Sign-in.** Like the extension, the app gets its own sign-in from the web app, so no email sender is needed yet (Issue #63; the owner is asked to confirm). The connect page makes a one-time token for the signed-in person's own email and opens the app with it (`shoebox://connect`). The app swaps it at `/api/phone/session` for its own session plus a second one-time token that signs in the web view. Separate sign-ins, because Supabase lets each refresh token be used once. The session is encrypted with a key from Android's secure key store. If the web view ever lands on the sign-in screen, the app signs it in again from its own session (`/api/phone/web-sign-in`).
+- **Only Shoebox's own addresses are trusted.** Any web page could open a `shoebox://` link, and a fake one could point the app at another server to collect saves. So the live app accepts only live Shoebox, and the test app only live and this project's Vercel previews (`Sites.java`, with tests).
+- **Two versions side by side.** "Shoebox" (live) and "Shoebox test" (`app.shoebox.preview`, a Vercel preview with the staging database) have different app ids and link schemes, so a test build never touches live data and never replaces the real app. Test builds are signed with a throwaway key kept in the repo, so each installs over the last. The live app's key goes in GitHub's encrypted secrets before its first build (architecture pattern 12).
+- Rejected: loading the library from a bundled copy now (needs the offline database first, much bigger); saving from the web view's JavaScript (slower start, and lost if the web view is killed mid-save); typing the emailed 6-digit code (needs a new email service, Issue #63).
+
+---
+
+**2026-12-15: Reddit titles on the server (bug #72, spec 3 route 3).** Reddit blocks or limits servers (Phase 0), and answered Vercel with a general page titled "Reddit", which became the bookmark's title. Now the details job handles Reddit links on their own (`packages/core/src/enrich/reddit.ts`):
+- It tries once and never fails the job, so Reddit isn't asked again ten times (spec 3: "the server tries once"). Order: a share link is followed to its post, then Reddit's oEmbed address for posts, then the page. General titles ("Reddit", "Reddit - Dive into anything", block pages) count as no title.
+- If Reddit says nothing useful, the title is made from the link: posts carry their title words in the address, lower case and sometimes cut short. The subreddit becomes the site name, so the list shows where a post is from. Such a post is marked "needs details", which the phone or Vivaldi capture fills in later (Phase 2).
+- Subreddit and user links are complete from the link alone ("r/Sourdough").
+- Tried on a preview (2026-12-15): Reddit's oEmbed address answered Vercel's server (200) with the post's title, while the subreddit page itself came back as a general page. So most posts should get their real title; the address is the fallback if Reddit starts refusing oEmbed too.
+- Why not wait for the phone capture: Reddit links saved on the web or before Phase 2 would keep showing a bare address or "Reddit". Rejected: retrying Reddit from the server on the normal schedule, which only adds blocked requests.
+
+---
+
+**2026-12-15: The job clock keeps its address and secret in the database (Issue #61, architecture pattern 1).**
+- Supabase Cron runs `job_clock_tick()` every minute. It calls the worker (`/api/jobs/run`, through `pg_net`) only when a job is due, so most minutes cost nothing.
+- The shared secret is made at random by the migration and kept in Supabase Vault. The app checks a call's secret by asking the database (admin key, `job_worker_secret_matches`). Why: no new secret for the owner to make and paste into Vercel and Supabase, and it can't leak from code or settings. Rejected: a `JOBS_SECRET` environment variable copied into both places by hand.
+- The live app writes its own address into Vault the first time its worker runs on a server (`VERCEL_PROJECT_PRODUCTION_URL`). Why: the migration can't tell live from staging, and nobody edits a database by hand. Staging has no fixed address, because previews come and go behind Vercel's sign-in wall; the preview check points staging's clock at the preview it checks, with Vercel's bypass code. Between checks, staging's clock calls the last checked preview, or nothing.
+- A job left "running" for 5 minutes is claimed again. Before, a worker cut off by Vercel's time limit left its job "running" for ever, never retried.
+
+---
+
+**2026-12-15: The AI client calls Gemini's REST API directly, and starts on Gemini 3.5 Flash-Lite (Issue #26, architecture pattern 2).**
+- Model: Google's deprecations page (checked 2026-12-15) says Gemini 2.5 models are now served only to people who used them recently, and recommends 3.5 Flash-Lite for new projects. Shoebox's key is new, so the default is `gemini-3.5-flash-lite`. It is one setting (`AI_MODEL`), so it can change without code. Whether this model is on the free tier for this key is checked in AI Studio when the key is made; Google publishes no free-tier numbers outside AI Studio.
+- No library: the client uses `fetch` and Gemini's JSON-only answers (`responseJsonSchema`). Every task still checks the answer itself, because a model can ignore the shape.
+- The Claude Haiku fallback isn't built yet. It would use Anthropic's official library, which needs the owner's OK, so it is added only when it is needed (the setting `AI_PROVIDER` already exists).
+- Rate limits: a wait of up to 20 seconds is waited out inside the call. A longer one, or a used-up daily budget, goes back to the job queue with the time to try again, so nothing fails because of a limit.
+
+---
+
+**2026-12-15: Filters and sort run in the database (Issue #13, spec 5.2 and 5.3).**
+- Two SQL functions in the `search` module do all the work: `filter_bookmarks` (the list) and `filter_counts` (the number next to every option, FILT-2). Both run as the signed-in person, so Row Level Security keeps each person to their own rows. They share one helper, `filter_rows`, so the list and the counts can't disagree.
+- A count shows what choosing that option would give: every other filter that is on still applies, but not the option's own group. So with Reddit chosen, "Videos 12" means 12 more if Videos is added (options in one group are "any of"; different groups must all match).
+- Filters live in the page address (`?type=video&date=week`), so a filtered list survives a reload, Back and sharing a link between the owner's devices. The address is read and written only by `packages/core/src/search/filters.ts`.
+- Dates count in the owner's own time zone ("Today" starts at their midnight). The browser tells the server its time zone in a cookie; until `profiles.time_zone` exists, that is the only source.
+- Each category remembers its sort in a new column, `categories.sort_order`. The Library and the Inbox remember theirs in a cookie on each device, because there is no settings table yet. Random keeps the same order until the owner picks Random again (a "shuffle" in the address), or for the day.
+- With no filters and the default sort, the list loads exactly as before; the filter function is used only once a filter or another sort is chosen. Why: the existing lists stay untouched in this change (CLAUDE.md, "never mix a refactor with a behaviour change"). A later PR can move them over.
+- Speed: on 9,000 made-up bookmarks with 160 categories, `filter_counts` takes about 95 ms and `filter_bookmarks` about 50 ms on a plain Postgres (FILT-1 asks for about 300 ms for the whole update).
+- Favorites and Archive (#11) are places like the Inbox, so filters and sort work inside them too (a second migration, 2026-12-18); inside Archive, only archived bookmarks show and the Archived switch is hidden.
+- Favorites is also a filter (`?favorite=1`), so starred bookmarks can be narrowed down anywhere; the owner asked for it on 2026-12-18. Adding it changes what `filter_rows` returns, so a third migration drops and makes the three functions again (they hold no data).
+- Not yet: Tags (#11), Unread, Reminders, Has highlights and "Last opened" sort (#16) join as their features land; "Manual order" comes with dragging. Typed `#tag` comes with tags.
+
+---
+
+**2026-12-15: How the Raindrop import runs (Issue #23, spec 8.0 and 8.1).**
+- The file is read in the browser with the shared rules in `packages/core/src/import/raindrop.ts`, so the dry run needs no upload and shows exactly what the real import will do (`IMP-4`). The CSV reader is a small one written here, rather than a new library.
+- The rows are uploaded into `import_items`, each with its original row and its planned outcome. The background worker then turns them into bookmarks with one database function, `import_raindrop_batch`, 1,000 rows per job. Doing the work in the database keeps each step to one call: a library of about 9,000 bookmarks took about 3 seconds on a test database, against several minutes for one call per bookmark.
+- The worker reaches that function only through the owner-scoped helper (`asOwner(...).rpc`, architecture pattern 10), and the function itself refuses an import that isn't that owner's. Signed-in people can't call it.
+- Until Supabase Cron runs the worker every minute (Issue #61), the worker is started when the import is queued and again by the import screen while it checks progress, so a closed page can leave an import waiting until the screen is opened again.
+- Undo is the owner's own action, so the bookmarks and categories an import made are removed for good (CLAUDE.md product rule 3). Merged bookmarks get back their title, description, note, saved date and Raindrop id. Imports are undone newest first, so "exactly as before" (`IMP-6`) holds.
+- Two Reddit links to the same post in different forms (`www.reddit.com/…/_/` and `old.reddit.com/…/slug/`) are still two links to the URL module, so about 60 of the owner's rows come in as separate bookmarks. Recognising Reddit posts belongs in the URL module and the duplicate finder (spec 8.5), not the import: Issue #99 (idea).
+
+---
+
+**2026-12-15: Favorites, Archive and Move to Trash for bookmarks (Issue #11, spec 4.5).**
+- A star is a column on the bookmark (`is_favorite`), not a category or tag, so starring never touches where a bookmark lives. Archive keeps `status = 'archived'` and Trash keeps `deleted_at`, both from the first migration. Archiving or trashing keeps every category link, tag and note, so Undo and Restore bring the bookmark back exactly as it was.
+- Favorites and Archive are places with their own address (`/favorites`, `/archive`), like the Inbox, listed under Quick filters in the sidebar with counts (spec 1b). Searching inside Archive searches archived bookmarks only; the Library's search leaves them out (spec 4.5). The Filters panel (Issue #13) adds the same options as filters separately.
+- One Undo notice for the whole frame (`apps/web/app/library/undo.tsx`), shared by category and bookmark changes, so two notices never sit on top of each other. A failed change shows its plain-English reason in the same place, without Undo.
+- In the browser tests, changes to the made-up bookmarks are kept in the test server's memory, separately for each test (a `shoebox-test` cookie), because tests run side by side.
+
+Why: spec 4.5 and rule 3 of CLAUDE.md (nothing is removed without the owner's action).
+
+---
+
+**2026-12-15: How a saved copy is made (Issue #28, spec 8.3).**
+- The batch runs every 4 hours on GitHub Actions (`snapshots.yml`). It first asks the database `snapshots_due()` with a plain web request, before installing anything, so an idle run takes seconds. Why: GitHub bills each run by the minute, and most runs find nothing new.
+- Each copy is made with Playwright's Chromium (approved for Phase 0 on 2026-12-14, already used for browser tests) and our own small inliner (`jobs/snapshots/serialize.ts`, `capture.ts`), not a tool such as SingleFile. Why: no new library or licence, and the rules that matter to us (no scripts, a size budget, no private-network requests) are easy to see and test. It keeps changes the page's scripts made, open shadow roots (web components, as on Reddit) and script-made styles.
+- Pictures, stylesheets and fonts go inside the file up to 3 MB per copy; pictures past that are left out. Why: R2's free 10 GB must hold copies of about 9,000 bookmarks plus other files. The owner approved 3 MB on 2026-12-18.
+- The copy carries its own Content-Security-Policy (no scripts, no outside requests) in a `<meta>` tag, because R2 can't send custom headers. The Saved copy tab adds a sandboxed frame around it.
+- The job's TypeScript runs directly on Node 22 (which strips types itself) with a 10-line resolve hook (`jobs/snapshots/register.mjs`) for the shared packages' imports. Why: no build step and no extra library.
+
+---
+
+**2026-12-15: The snapshots table is the snapshot batch's own to-do list (Issue #28, spec 8.3).** Each `snapshots` row waits, runs and ends done or failed, with its own tries and retry time, instead of a row in `jobs`. The batch claims rows through `claim_snapshots`, which first adds a waiting row for every live link that has no page copy yet (imported bookmarks are left out: their copies come from Raindrop first, Issue #29). Why: the data model already gives `snapshots` a status, tries and an error; a second row in `jobs` would hold the same facts twice; and the minute worker, which claims every due row in `jobs`, must never pick up headless-browser work. A failed copy is retried after about 4 hours, a day and 3 days, because the batch only runs every few hours anyway. A row left "running" for over an hour (a run that died) is claimed again. A `snapshots_due()` count lets the scheduled workflow stop at once when nothing is due, so an idle run costs almost no GitHub minutes.
+
+---
+
+**2026-12-15: How files are stored in R2 (architecture pattern 3).** Every file goes through `packages/core/storage`, under `<owner>/<area>/<bookmark>/<name>`, so each person's files sit under their own folder and can be exported or removed together. Each environment has its own bucket (`shoebox-files-staging` for previews and development, `shoebox-files-live` for production) and its own R2 key, which can't reach the backup bucket. Requests are signed (AWS Signature Version 4) by the small `aws4fetch` library (MIT, no other libraries), which the owner chose over hand-written signing code; tests check it against Amazon's published examples. The full AWS S3 library was not used: it is far bigger than the few calls we need. Links to files are short-lived signed links, because R2 stays private (pattern 12).
+
+---
+
+**2026-12-15: Category icons come from a generated list of Lucide icons (spec 4.2).** `packages/ui/scripts/icon-catalog.mjs` writes `packages/ui/src/shoebox/icon-catalog.ts`: about 580 Lucide icons suited to categories, each with a group and search words from Lucide's own tags (read from the `lucide-static` package of the same version, which is only downloaded to run the script, not installed). Why a curated list and not all ~2,200 icons: most of the rest are arrows, text and layout symbols or variants (crossed out, with a plus), which make poor category icons and clutter the picker. Why static imports: category icons show in the sidebar and on every bookmark row, so they must be there on first paint. The cost is about 130 KB (compressed) of JavaScript, downloaded once and then cached; if it ever feels slow, the picker's list can be loaded only when it opens. A database rule (`categories_icon_is_lucide_name`) refuses emoji and anything that isn't an icon name.
+
+---
+
+**2026-12-15: A migration that has run on staging is never edited, even before it merges.** Staging records each migration file by name and runs it once. The categories migration was changed after its PR had already updated staging, so staging missed two functions and the next preview failed to load. A follow-up migration (`20261215020000_category_functions_again.sql`) re-creates them with `create or replace`, which changes nothing on live. From now on, a change to an open PR's migration goes in a new migration file.
+
+---
+
+**2026-12-15: Nightly backups run on GitHub Actions, with tools already on GitHub's machines (Issue #15, spec 8.2).**
+- A scheduled workflow (`backup.yml`) exports the live database with `psql`, compresses it, encrypts it with GnuPG (AES-256) and uploads it to R2 with the AWS command-line tool. All of these come with GitHub's Ubuntu machines, so no new library or service is added. It reaches the database through Supabase's connection pooler, like `database.yml`.
+- This replaces the plan of running backups on the minute worker (architecture pattern 1). Why: the worker would need an S3 library and a second database key in Vercel, and a Vercel function has a short time limit. GitHub Actions already holds the database passwords. A run takes about a minute, so 30 nights cost about 30 of the roughly 2,000 free minutes a month.
+- The backup is one JSON file covering every table in the public schema, parents before children, with each row's `owner_id` and a list of owners (id and email). Tables added later are included without changing the backup. The `jobs` queue and generated columns (the search index) are left out.
+- A restore matches each owner by email, because ids differ between live and staging. It replaces only those people's rows, adds rows parents first, and checks every table's row count inside one transaction, so a failed restore changes nothing. A column in the backup that the database lacks stops the restore, so nothing is dropped quietly.
+- The backup reads every person's rows with the database password. It is the one admin-level read outside the owner-scoped helper (CLAUDE.md product rule 5, architecture pattern 10). It runs only in the backup workflow, never in the app, and it keeps every row's owner. Per-person backups for the shared hosted option (spec 10) are later work.
+- Until Settings › Background work exists (Issue #34), a failed scheduled run opens a GitHub Issue labelled `bug` and `sev:urgent`.
+- Each table's rows go in with one statement, so a table that points at itself (such as nested categories) works too: Postgres checks those links at the end of the statement. The backup test (`supabase/tests/backup.sh`) runs in CI on every pull request.
+
+---
+
+**2026-12-15: How categories are stored (Issue #9, spec 2.4 and 4.1).**
+- Two tables, `categories` and `bookmark_categories`, in the `organize` module. The database itself refuses a 4th level, a category inside itself, a duplicate name among siblings, a link between one person's bookmark and another person's category, and any hard delete. The screens use the same rules from `packages/core/src/organize.ts` only to decide what to offer.
+- Names are unique among siblings ignoring capitals and spaces at the ends, so "Food" and "food " can't sit side by side.
+- The Inbox is computed, never stored: the `inbox_bookmarks` view lists live bookmarks with no live link to a live category.
+- Moving a category to Trash keeps its bookmark links. Its bookmarks with no other live category show in the Inbox, and leave it again on restore. Everything trashed in one go shares one time, so a restore brings back exactly that group, and not a subcategory that was trashed on its own earlier.
+- Restoring a category whose parent is still in Trash puts it at the top level, rather than refusing.
+- Taking a bookmark out of a category marks the link (`deleted_at`); putting it back reuses the same row, so `added_by` history stays in one place.
+
+Why: spec 4.1 asks for restore with links and the Inbox rule in 2.4; doing the checks in the database means the phone, the extension and the import can't get them wrong.
+
+---
+
+**2026-12-15: The Vivaldi extension gets its own sign-in, made by the web app, and talks only to Shoebox's own address.**
+- The owner opens `/extension/connect` in Shoebox (where they are already signed in) and presses Connect. The server makes a new, separate sign-in for them and the page hands it to the extension. The extension then calls Shoebox's `/api/extension/*` with it, and Row Level Security limits those calls to their own rows, as in the web app.
+- Why a separate sign-in and not a copy of the web app's: Supabase lets each refresh token be used once. If the web app and the extension shared one, the second to use it would sign both out.
+- Making it needs the admin key, used for one thing only: a one-time sign-in token for the signed-in person's own email, used at once on the server and never sent anywhere. It reads no tables.
+- Saving from the extension goes through the same `saveItem` as "+ New" (`apps/web/lib/capture/save.ts`), so both follow the same rules (clean links, duplicates, notes added never replaced, the job queue).
+- Rejected: calling Supabase straight from the extension (the extension would need its own copy of the saving rules and couldn't start the background worker at once), and the web app's cookies (previews and Vivaldi's cookie rules make this unreliable).
+
+---
+
+**2026-12-14: A note edited on two devices keeps both texts, stamped, with no banner (replaces point 7 of the earlier offline-conflict entry, for notes only).**
+- When the same note is changed on two devices before they sync, both texts stay in the note, oldest first, each under a small grey "device · time" stamp. There's no "2 versions" banner and no picker.
+- Why: The owner chose this (option 2 of 3) after asking when the case happens. It never loses text and asks nothing of them. Rejected: newest wins with the older text in history (an edit could vanish unnoticed), and an automatic line merge with a banner only for real clashes (more work; could come later).
+- Other fields still use "latest change wins".
+
+---
+
+**2026-12-14: The `sampleLibrary` switch is removed (Issue #5).** The owner has tried saving on the preview, so the made-up bookmarks are no longer needed outside tests. A copy without Supabase now shows an empty library. The browser tests still need bookmarks to click on and they run without Supabase, so the same made-up bookmarks became test data (`apps/web/app/library/test-library.ts`), shown only when `SHOEBOX_TEST_LIBRARY` is `1`. Only `playwright.config.ts` sets it. This is test data, not a feature switch: previews and live never set it. The feature-switch helper stays, with no switches in it, ready for the next one.
+
+Why: the 2026-12-14 entries on the app shell and on "+ New" said the switch goes once the owner has tried saving (CLAUDE.md "Changing things safely", rule 6).
+
+---
+
+**2026-12-14: The app's server code runs in Frankfurt (`fra1`), next to the database.** Vercel ran it in Washington (`iad1`, its default), while both Supabase projects are in Frankfurt. Every page load and every search then crossed the Atlantic several times (checking who is signed in, then the query), which made search feel slow (the owner, trying PR 76). `apps/web/vercel.json` now sets the region. The free Hobby plan allows one region of our choice.
+
+Also, while the server searches, the list filters the bookmarks already on screen (`apps/web/app/library/quick-filter.ts`, plain "every word appears" matching). It is only a placeholder for the moment before the server answers, not a second search: search stays server-only (gap review D5), and the server's results always replace it.
+
+Why: spec 5 asks for results in about 300 ms; architecture "Where things run".
+
+---
+
+**2026-12-14: Library search for the thin slice (Issue #5).** Search uses the database's full-text search, as the signed-in person, so Row Level Security applies. The box sends the words 150 ms after the last keystroke, and they go into the address (`?q=`), so a search survives a reload. The full search screen (filters, snippets, ranking rules, the golden set) is section 5's own work.
+
+---
+
+**2026-12-14: Claude checks previews in a real browser before the owner tries them.** A GitHub workflow (`preview-check`) opens a Vercel preview, signs in as a test user in the staging database with a one-time link made by the staging secret key (no email), saves an article, a YouTube video, a repeat and a note, and checks that details arrive without a reload. Screenshots go to a pre-release. It runs on request when a PR is ready, not on every push, to save GitHub minutes. It can't check the sign-in email itself, and sites such as Reddit may treat GitHub's machines differently from the owner's phone, so those stay for the owner. The owner agreed (2026-12-14) after seeing these limits.
+
+---
+
+**2026-12-14: The first background job: fetching details (Issue #5, spec 2.3).**
+- Each job type is listed once in `packages/core/src/jobs.ts`, with its runner and retry timings (1 minute, 10 minutes, 1 hour, then daily for 7 days; "needs details" after the quick retries).
+- Right after a save, the app runs the worker in the same server call, after the answer has gone back to the browser (Next.js `after`), so saving never waits. Retries run whenever the worker next runs. The every-minute Supabase Cron call that also picks up retries is its own follow-up Issue.
+- The worker uses the admin key only to claim jobs; everything else goes through `asOwner` (`packages/db`), which adds the owner to every read and change and can't move a row to another owner.
+- Details are read from the page's `<head>` with a small built-in reader (OpenGraph, meta tags, `<title>`), with no new library. Readable page text (Reader, `page_content`) comes with its own feature.
+- The fetcher refuses private and local network addresses, also after each redirect, and stops after 20 seconds (architecture pattern 11).
+- YouTube and Vimeo are asked through oEmbed, their official "describe this link" address, because their pages don't give simple readers a title (Issue #70).
+- While a bookmark says "Getting details", the library reloads itself every 3 seconds for up to 90 seconds, so the title appears without a manual refresh.
+- Saving a link that is already saved adds any new note text below the old note and says "Already in your library" in the "+ New" box, with an "Open it" button (Issue #73, spec 2.1). The full "Already saved" banner and Save history come with the save sheet.
+
+Why: architecture patterns 1, 10 and 11, and product rule 1 (saving never waits).
+
+---
+
+**2026-12-14: "+ New" and the first real library (Issue #5, NAV-1).**
+- "+ New" writes the bookmark straight away as the signed-in person, then queues a `fetch_details` job. A link shows its address and "Getting details" until the job fills in the title.
+- The URL module (`packages/core/src/url.ts`, architecture pattern 5) holds the list of tracking codes, the duplicate key and the link finder. The rule for what "+ New" text becomes lives in the `capture` module (`packages/core/src/capture.ts`), so the share sheet and the extension reuse it.
+- Saving the same link twice opens the bookmark already saved instead of making a second one. The "Already saved" banner and the Save history come with the save sheet (Phase 2) and the extension.
+- The `sampleLibrary` switch now only applies when a copy has no Supabase (the browser tests, and previews before setup). It is removed once the owner has tried saving on the preview.
+
+Why: spec 1b and 2.1 ("+ New" follows the share sheet's rule), architecture patterns 1 and 5.
+
+---
+
+**2026-12-14: Sign-in uses a link only until Shoebox has its own email sender (Issue #63).** Supabase's free plan refuses changes to its sign-in email while the project uses Supabase's built-in email sender, and the built-in email holds only a link. The owner chose link-only for now over setting up a new email service. The link works only in the browser that asked for it (Supabase's PKCE check). The 6-digit code is needed for the phone app, so an email sender is set up before Phase 2; our email template is already written and switched off in `supabase/config.jsonc`. The sign-in settings script sends the sign-in rules on their own, so they apply either way.
+
+---
+
+**2026-12-14: How sign-in works (spec 10, Issue #5).**
+- The sign-in email holds a link and a 6-digit code. The web screen offers both: type the code, or open the link on the same device. The Android app will use the code.
+- Invite-only from day one: new sign-ups are switched off in Supabase, and signing in never creates an account. The owner adds people in the Supabase dashboard until invites are built (Phase 7).
+- Supabase's sign-in settings and the email's wording live in the repo (`supabase/config.jsonc`, `supabase/templates/`) and are sent to staging and live by the same GitHub workflow as migrations, so nobody changes them by hand and a self-hosted copy gets the same setup. A small script (`supabase/push-auth-settings.mjs`) sends only the sign-in part, through Supabase's Management API. `supabase config push` was tried first, but it reads every project setting before changing any, so its token would need read access to the whole project.
+- A Next.js proxy (`apps/web/proxy.ts`) keeps the sign-in fresh and sends signed-out visitors to the sign-in screen. Until Supabase is set up for a copy, it lets everything through, so previews without a database still show the sample library.
+- The rules of the sign-in screen (email and code checks, plain-English error messages) live in the `accounts` module (`packages/core/src/accounts.ts`), free of Next.js, so the Android app can reuse them.
+
+Why: spec 10 asks for an email link plus a code, invite-only sharing and settings kept out of the code. Keeping Supabase's settings in the repo follows the same rule as migrations.
+
+---
+
+**2026-12-14: How the database is set up and changed (Issues #4 and #5).**
+- Two free Supabase projects in Frankfurt: `shoebox-staging` for previews and tests, `shoebox-live` for the owner's real bookmarks. Previews and a developer's computer use staging; only the live site uses live.
+- Migrations reach the databases only through GitHub Actions: a pull request that changes `supabase/` updates staging, merging updates live. Staging may briefly hold a migration that is later changed before merge; that is fine because staging holds no real data.
+- The database privacy checks (`supabase/tests/`) run on a plain Postgres in CI, with a small stand-in for Supabase's sign-in schema. Claude's cloud sessions can't reach supabase.co, and this needs no extra library or paid service.
+- The first migration holds only `bookmarks` and `jobs`, with the columns the thin slice needs. Later migrations add the rest of the data model as each feature is built, which keeps each change small and reviewable.
+- The owner approved three new tools (2026-12-14): `@supabase/supabase-js` (talks to the database), `@supabase/ssr` (keeps a person signed in across pages in Next.js) and the Supabase CLI (applies migrations, generates the database types). All free and made by Supabase.
+- The database types (`packages/db`) are generated from the migrations on the same plain Postgres, so CI can check they're up to date without reaching Supabase. Fixed lists (bookmark type, job status, ...) are database enums so the types know every allowed value.
+- Supabase's CLI now keeps its settings in `supabase/config.jsonc` (version 3 changed from `config.toml`).
+- Search for the slice: a Postgres full-text index with the `simple` dictionary (no English-only word stemming, so German and English both work), each typed word matching as a prefix. The real ranking rules come with section 5.
+
+Why: The owner wants staging and live kept apart (spec 8.0, CLAUDE.md), every database change to be a reviewed migration, and the privacy rule (`MU-1`) tested from the first table.
+
+---
+
+**2026-12-14: Phase 0 test setup.**
+- The test app has two share targets, so their speed can be compared on the owner's phone: "Shoebox fast" (a tiny native Android screen, no web view) and "Shoebox web" (the Capacitor web view with the send-intent plugin, now published as `@mindlib-capacitor/send-intent`).
+- The phone's background job reads each Reddit post three ways (Reddit's JSON pages, old.reddit.com, www.reddit.com) and keeps the raw answers, so Phase 0 shows which way works from a phone.
+- The cloud snapshot test uses Playwright, a free headless-browser library (the owner approved). Phase 4's snapshot job is expected to use it too.
+- The test APK is signed with a throwaway key kept in the repo (`phase0-test-only.keystore`), so each new test build installs over the last one without losing test data. It is never used for the real app, whose key lives in GitHub's encrypted secrets.
+- Test builds are attached to GitHub pre-releases named `phase0-build-N`, so they can be downloaded on the phone.
+
+Why: Phase 0 must measure, not guess, before the real app is built.
+
+---
+
+**2026-12-14: The app shell is built before saving works, with made-up bookmarks in previews.** The library, sidebar and bookmark panel (#46) are built now with a sample library, behind the first feature switch, `sampleLibrary` (pattern 13, `packages/core/flags`). It is on in previews and on a developer's computer, and always off in live. It is removed when real bookmarks load (#5). Sidebar sections appear only once their features exist (spec 1b).
+
+Also: grey text (`--ink-3`) in light mode moved from shadcn's 55.6% to 52% lightness, because the accessibility scan found grey text on grey surfaces (the sidebar, a selected row) just under the 4.5:1 contrast small text needs.
+
+Why: The owner asked the coordinator to set the order of work, and the coordinator chose the shell next. The sample lets the owner click through the shell on the preview while the data side is built.
+
+---
+
+**2026-12-14: The AI colour is a little darker in light mode.** `--ai` in light mode moved from `--amber-600` to `oklch(52% 0.13 60)`.
+
+Why: the accessibility scan found that amber text on white (the AI's "New category" chip) was below the 4.5:1 contrast that small text needs. Dark mode is unchanged.
+
+---
+
+**2026-12-14: How the design system is wired (issue #45).**
+- `packages/ui/src/styles/tokens.css` is now the one source of every visual value. It started as a copy of the prototype's tokens.css, with a few additions the shadcn components need (font names of the bundled fonts, a 2px and a 10px radius, two shadows, white and black).
+- `globals.css` hands the tokens to Tailwind. Tailwind's own colour palette, fonts, text sizes, weights, radii and shadows are switched off, so only token-backed classes exist (`bg-red-500` does nothing).
+- shadcn's class names keep shadcn's proportions but take token values: `text-sm` is 14px, `rounded-md` is 8px, `rounded-lg` is 10px.
+- Tailwind's numbered spacing (`p-2`, `h-9`) stays on the plain 4px grid, so the shadcn components keep their sizes (`h-9` is the 36px control). Our own screens use the density-scaled steps (`p-space-3`), which follow the `--density` dial.
+- Text on our screens uses the type roles only (`type-body`, `type-meta`, ...).
+- The shadcn files are copied from the shadcn GitHub repo, because the shadcn website, where its install tool downloads from, isn't reachable from Claude's cloud sessions. The only change is the import paths, which is what the install tool does itself. The source commit is noted in `packages/ui/src/components/README.md`.
+- Lint: an ESLint rule blocks raw colours and sizes in class names and inline styles, and Stylelint does the same in CSS. Both skip tokens.css and the copied shadcn files.
+- Our own Shoebox components (chips, tags, the underlined tab bar, the segmented control with flex widths, the search field) come in their own follow-up pull request, so this one stays a plain base.
+
+Why: architecture pattern 7. One file controls the look, and the copied shadcn files never need editing.
+
+---
+
+**2026-12-14: The owner approved the Phase 1 tool list.**
+- Already in the plan: Next.js, React, TypeScript, Tailwind CSS, shadcn/ui with Radix, Lucide icons (`lucide-react`), and the fonts as Fontsource packages (bundled, so no calls to Google and they work offline).
+- New: pnpm workspaces for the one repo, shadcn's small helpers (clsx, tailwind-merge, class-variance-authority, tw-animate-css), ESLint, Stylelint with `stylelint-declaration-strict-value` (blocks raw colours and sizes outside the tokens), Prettier, Vitest, and Playwright with axe-core for browser and accessibility tests.
+- Left out: Storybook (the app gets its own Design system page instead) and Turborepo (not needed yet).
+- TypeScript stays on version 6 for now, because the linter's TypeScript support (typescript-eslint) doesn't work with TypeScript 7 yet. ESLint stays on version 9 for the same reason (Next.js's lint rules). Move up when they support the newer versions.
+
+Why: CLAUDE.md asks for the owner's OK before any new library. Everything on the list is free and open source.
+
+---
+
+**2026-12-13: Firm rules for changing things safely.** CLAUDE.md gets a "Changing things safely" section with 7 rules: stay inside module boundaries, tests (including the search golden set) guard behaviour before it changes, one change per small PR checked on the preview, database changes only through data-keeping migrations, mid-phase ideas go to the backlog as `idea` Issues (except urgent bugs or what the owner brings forward), replacements go behind a feature switch, and decisions are logged. Architecture adds pattern 13, one feature-switch helper.
+
+Why: The owner wants to improve parts of the app (for example search) during and after the phases without breaking other parts or needing big rewrites.
+
+---
+
+**2026-12-13: Phone sign-in uses the 6-digit code.** The owner confirmed the recommendation in the entry below: on the phone they type the code from the sign-in email.
+
+Why: the sign-in link would open the browser instead of the app.
+
+---
+
+**2026-12-13: Report a problem files GitHub Issues by itself.** Replaces the "copies diagnostic details" line in the entry below.
+- Report a problem › one line › Send files a `bug` Issue in the private repo with technical details (never notes or page text).
+- Errors that repeat 3 times in a day are filed automatically; repeats are merged into the open Issue.
+- On the phone, shaking opens Report a problem; a Settings › Phone switch turns it off. Shake detection is tested in Phase 2.
+
+Why: The owner wanted an easier way than copying and pasting, and asked for shake to report.
+
+---
+
+**2026-12-13: Security, Android and QA review answers.**
+- The owner's notes go to the AI by default, with a Settings switch to stop it.
+- The Vivaldi extension gets the current tab and reddit.com. Access to all sites is opt-in, only for auto-fill.
+- The owner's phone is a foldable Android phone on Android 17. The cover screen uses the phone layout, and unfolded uses two panes. Folding never loses state.
+- Settings › Phone checks battery use, notifications and exact alarms every time the app opens, with a Fix button.
+- Big Reddit captures run on any connection (no Wi-Fi-only switch).
+- "Report a problem" copies diagnostic details to paste to Claude.
+- Every hard-to-understand setting gets an (i) tip.
+- Recommended and written in, still to be confirmed by the owner: on the phone, sign in with the 6-digit code from the sign-in email.
+
+Why: The owner's answers to the extra reviews on 2026-12-13.
+
+---
+
+**2026-12-13: Search handles English and German.** Each bookmark's language is detected, and word forms are matched in both languages. Typos are handled by trigram matching.
+
+Why: The owner saves German pages too.
+
+---
+
+**2026-12-13: Gap review answers (spec and architecture v1.2).**
+1. Bulky text (page text, Reddit comment trees, text read from files) lives as files in R2. The database keeps titles, notes and search data. Why: the free database holds 500 MB.
+2. Imported snapshots come from Raindrop's copies first (plain downloads). Fresh snapshots run in batches that the owner starts from Settings › Background work › Snapshots. New saves are snapshotted every few hours. Why: a private repo gets about 2,000 GitHub minutes a month, and the owner wants control over big runs.
+3. Supabase Cron wakes the job worker every minute. Why: Vercel's free plan runs scheduled jobs once a day.
+4. Reminders and the morning item are scheduled on the phone. Server push is logged for later (Issue #47). Why: no new service for now. The owner accepted that server alerts show only in the app and desktop-set reminders can lag by up to 15 minutes.
+5. Search aims for about 300 ms and runs on the server only. Offline, the phone matches titles and categories. This replaces the 100 ms target and the local search index. Why: one search path is much simpler, and the owner is fine with a little more time.
+6. Phase 0 measures the share sheet's cold start. If it's over 1 second, the save sheet becomes a small native Android screen.
+7. Offline conflicts: the latest change wins per field. For notes, both versions are kept and the owner picks one.
+8. Imported bookmarks get grouped category suggestions in Review, not one per bookmark.
+9. Files in R2 keep one copy for now. The full export includes them.
+10. The logo gets a short design thread.
+11. Shared "title + link" text uses the title as the title, not as the note.
+12. Photos and files can be saved from Phase 2, and AI reads their text from Phase 3. Saving several shared links separately is for later (Issue #48).
+
+Why: The owner's answers to the gap review on 2026-12-13.
+
+---
+
+**2026-12-13: Four spec choices for v1.1, confirmed by the owner.**
+- Insights are a Should feature in Phase 6.
+- The filter chips under the search box show no counts. The Filters panel still shows a count for every option.
+- Categories are nested at most 3 levels deep.
+- The Page tab (the live site inside the app) is a Must in Phase 1.
+
+Why: Insights need months of use data. Chips without counts was the owner's design choice. The owner's library uses at most 3 levels. Page is where every bookmark opens.
+
+---
+
+**2026-12-13: Design-phase decisions added to the spec and architecture (v1.1).**
+- The app is called Shoebox.
+- The UI is built on shadcn/ui (Radix underneath), themed only through one tokens file. The copied component files are never edited.
+- Fonts: Hanken Grotesk and Literata. The accent colour is near-black, with no brand colour.
+- Empty states use our own line drawings. Charts are hand-made, with no chart library.
+- The clickable prototype in `design/prototype/` is the reference for screens. `docs/design-decisions.md` holds every UI decision.
+- Navigation: five phone tabs (Library, Categories, Rediscover, Review, Insights), a desktop sidebar with pinned categories, and one "+ New" button.
+- The bookmark page has four tabs: Page (the default), Reader, Saved copy and Details. The desktop panel can be closed.
+- The save sheet says "Saved to library" and has a Done button.
+- Insights get their own interactive screen.
+
+Why: The owner made these choices in the design threads on 2026-12-13. The spec and architecture had not caught up.
+
+---
+
+**2026-12-13: Open questions answered.**
+- Rediscover shows 5 items a day, adjustable.
+- Reminder presets: 20:00 / 09:00 / Saturday 10:00, adjustable.
+- The weekly digest is a push notification.
+- Sign-in is an email magic link.
+
+Why: The owner's answers.
+
+---
+
+**2026-12-13: Support both self-hosted and shared (multi-user) use from one codebase.**
+- Foundations in Phase 1: an owner on every row enforced by Row Level Security, keys in settings, and per-person AI keys.
+- A full account export and import (Phase 3) lets people move between the two.
+- Sharing features (invites, admin, a self-hosting guide and script) come in Phase 7, when the owner decides to share.
+- The data model grows to 26 tables (profiles, invites).
+
+Why: The owner may share the app with others. Data separation is cheap now and risky to retrofit.
+
+---
+
+**2026-12-13: Links are cleaned of known tracking parameters when saved. It uses a fixed list only; unknown parameters are kept, the link as shared is stored, and the result is checked to open the same page (if not, the original link is used).**
+
+Why: The owner wants clean links, without ever breaking one.
+
+---
+
+**2026-12-13: Imports follow 10 safety rules: dry run, staging first, backup, no silent drops (counts must add up), count checks, spot checks, originals kept, undo per import, resumable, tested on real data. A new import_items table brings the data model to 24 tables.**
+
+Why: The owner wants the import to be especially robust. It moves 9,000+ bookmarks they can't afford to lose.
+
+---
+
+**2026-12-13: Import LifeFeed's JSON export too (Phase 3), without duplicates. Existing links get a Save history entry instead.**
+
+Why: The owner saved links only in LifeFeed for a few days while testing it.
+
+---
+
+**2026-12-13: Trash is never emptied automatically. Only the owner empties it.**
+
+Why: The owner's choice. Nothing disappears without their action.
+
+---
+
+**2026-12-13: The save sheet has a category search with one-tap "+ Create" for new categories. The same picker is used everywhere.**
+
+Why: The owner must be able to pick any category, not only the suggestions, and to create new ones easily.
+
+---
+
+**2026-12-13: Failed detail fetching: 3 quick retries (1 minute, 10 minutes, 1 hour), then "needs details" with daily retries for 7 days, plus Retry now, auto-fix from Vivaldi, and a Needs details filter.**
+
+Why: sites are often down briefly, and the bookmark itself must never be lost.
+
+---
+
+**2026-12-13: Sharing an already-saved link opens the normal save sheet with an "Already saved" banner, replacing the "Open / Save anyway" choice.**
+- Existing categories are pre-ticked, and the existing note is visible.
+- New note text is appended under a dated line.
+- The rules from option A apply (swipe away, Back or Save records the re-save; Cancel records nothing).
+
+Why: consistent with option A. The owner wants to see their earlier note and when they saved before.
+
+---
+
+**2026-12-13: Re-saving a link keeps a Save history (date, time and device of each save), and note text from re-saves is appended under a dated line.**
+
+Why: The owner wants to see when they saved the same link before.
+
+---
+
+**2026-12-13: The note editor is Tiptap, with 8 buttons: bold, italic, strikethrough, link, bullet list, numbered list, checklist and heading.**
+
+Why: The owner wants it user-friendly and uncluttered. Notes are stored as Markdown so they stay exportable.
+
+---
+
+**2026-12-13: Text notes are allowed: an item with no link, using the existing note field, type "note". Must, Phase 2.**
+
+Why: The owner wants to save plain text, not only links. No new field is needed.
+
+---
+
+**2026-12-13: Save sheet: Save, swipe-away and Back all save; only a Cancel (X) button skips saving.**
+- Picking anything on the sheet (categories, note, reminder) counts as wanting to save, so no Save tap is needed.
+- A "Saved · Undo" notice follows every save.
+
+Why: The owner's choice (option A). A stray swipe never loses a link, and skipping a save is still one tap.
+
+---
+
+**2026-12-13: Parked three Later features: the Android home-screen widget, sharing a category as a public page, and Vivaldi address-bar search.**
+
+Why: The owner's call. Not needed for now.
+
+---
+
+**2026-12-13: Claude runs project management.**
+- Claude turns the roadmap into GitHub Issues, with one milestone per phase.
+- Claude files bugs, whether it finds them or the owner reports them, and triages them. Urgent bugs (data loss or saving broken) come first.
+- Claude writes the tests.
+- A check-in every Monday at 10:00 local time proposes the week's plan.
+- The owner approves specs, tries the previews, and merges.
+
+Why: The owner wants Claude to do the heavy lifting while they keep control of what ships.
+
+---
+
+**2026-12-13: This repository is the single source of truth.**
+- Only four hand-written docs: CLAUDE.md, docs/spec.md, docs/architecture.md and this log.
+- The data model comes from migrations, with generated types.
+- The backlog is GitHub Issues.
+- A change that alters behaviour must update the spec in the same pull request.
+
+Why: avoid stale or contradictory docs and spaghetti code. Replaces "docs/specs/phase-N.md and docs/backlog.md" from the planning doc.
+
+---
+
+**2026-12-13: A functional spec and an architecture map come before any code. Phase 1 starts with a thin end-to-end slice.**
+
+Why: avoid rewrites.
+
+---
+
+**2026-12-13: Remind me later, with presets, is a Must. It has a Reminders filter (upcoming, overdue, done).**
+
+Why: The owner wants to snooze items and see what they asked to be reminded about.
+
+---
+
+**2026-12-13: The morning notification and the weekly digest each have an on/off switch. Spaced review is parked.**
+
+Why: optional features shouldn't nag.
+
+---
+
+**2026-12-13: Search, filter and sort UX targets.**
+- Under 100 ms per keystroke, using a local index on the phone.
+- Tap-based filters, with chips showing counts.
+- Ranked by best match.
+- A golden set of the owner's real searches runs in CI.
+
+Why: search is a main reason for leaving Raindrop.
+
+---
+
+**2026-12-13: AI tags every bookmark automatically, under strict quality rules, tested on 100 bookmarks first.**
+
+Why: tags help discovery, and the owner won't tag by hand.
+
+---
+
+**2026-12-13: Categories get Lucide icons or emoji, searchable and browsable by group. AI suggests icons for the owner to approve.**
+
+Why: makes the right icon easy to find, and imported categories need icons.
+
+---
+
+**2026-12-13: One note field per bookmark. "What caught your eye?" fills its first line.**
+
+Why: fewer fields to think about.
+
+---
+
+**2026-12-13: Full-featured app.**
+- A 63-feature list, mapped to phases.
+- A 23-table data model, designed up front.
+
+Why: get the best of Raindrop and LifeFeed without later rework.
+
+---
+
+**2026-12-12: Import from Raindrop's exported CSV, with HTML as a fallback. Snapshots come across in this order:**
+1. Through Raindrop's API.
+2. As fresh copies.
+3. From the Wayback Machine.
+
+Why: Raindrop API access may be closed for imports.
+
+---
+
+**2026-12-12: Save as many Reddit comments as possible, nested, with links extracted and searchable.**
+
+Why: the comments hold the interesting discussion and links.
+
+---
+
+**2026-12-12: Reddit is captured on the owner's devices (the Vivaldi extension, then the Android background job), with the server as a fallback.**
+
+Why: Reddit closed server-side access in 2026 (anonymous .json blocked, RSS ended, no new API keys).
+
+---
+
+**2026-12-12: Saving never waits. The share sheet closes at once, and everything else runs in the background.**
+
+Why: keep browsing without interruption.
+
+---
+
+**2026-12-12: Raindrop collections become categories. AI only suggests extra categories and never moves bookmarks.**
+
+Why: The owner needs to keep knowing where things are saved.
+
+---
+
+**2026-12-12: Use the Gemini free tier for AI, with Claude Haiku as a paid fallback.**
+
+Why: keep the budget as close to $0 as possible.
+
+---
+
+**2026-12-12: The Android app wraps the web app with Capacitor and is installed directly as an APK.**
+
+Why: The owner uses Android, and this avoids store fees.
+
+---
+
+**2026-12-12: Single user (the owner only).**
+
+Why: simpler and cheaper.

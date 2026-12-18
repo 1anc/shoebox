@@ -1,0 +1,10 @@
+/* The app's own screens: the design system, plus where Tailwind looks for class names. */
+@import "@shoebox/ui/globals.css";
+
+@source "./";
+
+/* The save sheet's page shows the app the owner shared from above the sheet. */
+html:has(body.bg-transparent),
+body.bg-transparent {
+  background: transparent;
+}

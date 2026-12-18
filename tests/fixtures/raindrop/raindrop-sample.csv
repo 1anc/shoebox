@@ -1,0 +1,31 @@
+id,title,note,excerpt,url,folder,tags,created,cover,highlights,favorite
+1000000001,Chicken kebab machine,,"Posted in r/examplegifs by u/example_user • 5,200 points and 71 comments",https://www.reddit.com/r/examplegifs/comments/1aaaaa1/_/,Unsorted,,2026-10-25T06:04:27.824Z,https://share.redd.it/preview/post/1aaaaa1,,false
+1000000002,"Example ""quoted"" title, with a comma",,"First paragraph of the excerpt.
+Second line of the excerpt, with a comma.",https://example.com/articles/quoted-title?utm_source=newsletter&id=7,Apps,"ai, opensource",2024-03-02T08:15:00.000Z,https://example.com/cover.png,,true
+1000000003,A note-taking app,,,https://notes.example.org/,Apps / Notes/PKM alt,note taking,2023-05-16T21:40:10.500Z,,,false
+1000000004,Three-level category bookmark,,,https://travel.example.net/norway-ring-road,Travel / Trips / Norway,,2024-06-26T10:00:00.000Z,,,false
+1000000005,Show HN: An example open-source tool | Hacker News,,,https://news.ycombinator.com/item?id=40000001,Code,opensource,2024-10-17T22:11:50.123Z,,,false
+1000000006,Shared from the Reddit app,,,https://www.reddit.com/r/examplesub/s/AbCdEf1234,Unsorted,,2025-01-10T07:30:00.000Z,,,false
+1000000007,Chicken kebab machine (saved again),,,https://old.reddit.com/r/examplegifs/comments/1aaaaa1/chicken_kebab_machine/,Food,,2026-11-01T19:00:00.000Z,,,false
+1000000008,Exact duplicate A,,,https://duplicate.example.com/page,Apps,,2023-02-01T12:00:00.000Z,,,false
+1000000009,Exact duplicate B,,,https://duplicate.example.com/page,Shopping,,2023-02-02T12:00:00.000Z,,,false
+1000000010,Saved by an automation,,,https://www.reddit.com/r/examplesub/comments/1bbbbb2/_/,Reddit,"IFTTT, reddit exampleuser",2023-07-15T03:00:00.000Z,,,false
+1000000011,Tagged with a date,,,https://dated.example.com/,Work,October 17 2023,2023-10-17T09:00:00.000Z,,,false
+1000000012,Bookmark with a long note,"Ask this, word for word:
+
+""Is there a budget, or a range, for this role?""
+- point one
+- point two",,https://jobs.example.com/advice,Work,,2023-09-12T18:20:00.000Z,,,true
+1000000013,Thread with several highlights,,,https://www.reddit.com/r/exampletravel/comments/1ccccc3/best_city_for_wandering/,Travel,,2024-12-29T22:23:28.000Z,,"Highlight:City one
+
+A highlight that itself contains a blank line.
+
+Highlight:City two
+
+Highlight:Contains the word Highlight: inside the text",false
+1000000014,Health bookmark in the first Self / Health,,,https://health-one.example.com/,Self / Health,,2025-05-05T05:05:05.000Z,,,false
+1000000015,Health bookmark in the second Self / Health,,,https://health-two.example.com/,Self / Health,,2025-06-06T06:06:06.000Z,,,false
+1000000016,An example video,,,https://youtu.be/AbCdEfGhIjK,Movies & TV,,2025-02-14T20:00:00.000Z,,,false
+1000000017,A Reddit comment link,,,https://www.reddit.com/r/examplenews/comments/ddddd4/example_post/eeeeee5/,Science,,2022-10-28T03:44:36.000Z,,,false
+1000000018,Oldest bookmark,,,http://old-site.example.com/page.html,Unsorted,,2019-05-28T17:20:03.893Z,,,false
+1000000019,"A subreddit link, not a post",,,https://www.reddit.com/r/examplesub/,Reddit,,2023-03-03T03:03:03.000Z,,,false

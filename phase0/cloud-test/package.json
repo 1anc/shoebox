@@ -1,0 +1,12 @@
+{
+  "name": "shoebox-phase0-cloud-test",
+  "private": true,
+  "description": "Throwaway Phase 0 cloud tests: Reddit snapshots (RED-5) and which sites can be shown in the Page tab. Deleted after Phase 0.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "playwright": "1.66.0"
+  }
+}

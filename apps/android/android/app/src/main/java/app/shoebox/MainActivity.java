@@ -1,0 +1,100 @@
+package app.shoebox;
+
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.Bundle;
+import android.webkit.WebView;
+import androidx.activity.EdgeToEdge;
+import java.lang.ref.WeakReference;
+import com.getcapacitor.BridgeActivity;
+import com.getcapacitor.BridgeWebViewClient;
+
+/**
+ * The app: a start screen bundled in the app (src/), then the Shoebox web
+ * app's library in the same web view. Also receives the connect link
+ * (spec 10) and starts the upload job for any saves still on the phone.
+ */
+public class MainActivity extends BridgeActivity {
+    /** The app while it's on screen, so a finished upload can refresh its page. */
+    private static WeakReference<MainActivity> onScreen = new WeakReference<>(null);
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        registerPlugin(ShoeboxPlugin.class);
+        super.onCreate(savedInstanceState);
+        EdgeToEdge.enable(this);
+        bridge.setWebViewClient(new SignInKeeper());
+        UploadWorker.start(this);
+        handle(getIntent());
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        onScreen = new WeakReference<>(this);
+        // Saves shared while the app was in the background show up straight away.
+        refreshPage();
+        // The save sheet's copy of the categories catches up with changes made elsewhere.
+        new Thread(() -> CategoryCache.refresh(getApplicationContext())).start();
+    }
+
+    @Override
+    public void onPause() {
+        onScreen = new WeakReference<>(null);
+        super.onPause();
+    }
+
+    /** Tells the library page, if it's on screen, that a save from the share sheet has arrived. */
+    static void saveArrived() {
+        MainActivity app = onScreen.get();
+        if (app != null) app.runOnUiThread(app::refreshPage);
+    }
+
+    /** Asks the Shoebox page in the web view to reload its list (web: use-refresh-on-return.ts). */
+    private void refreshPage() {
+        if (bridge == null || bridge.getWebView() == null) return;
+        bridge.getWebView().evaluateJavascript("window.dispatchEvent(new Event('shoebox:refresh'))", null);
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        handle(intent);
+    }
+
+    private void handle(Intent intent) {
+        Uri link = intent == null ? null : intent.getData();
+        if (link != null && Intent.ACTION_VIEW.equals(intent.getAction()) && "connect".equals(link.getHost())) {
+            Connect.start(this, link.getQueryParameter("site"), link.getQueryParameter("token"));
+        }
+    }
+
+    /** Opens a Shoebox page in the web view, signed in. */
+    void openInWebView(String url) {
+        runOnUiThread(() -> bridge.getWebView().loadUrl(url));
+    }
+
+    /**
+     * The web view keeps its own sign-in (cookies). If it ever lands on
+     * Shoebox's sign-in screen, where an emailed link can't reach it, the app
+     * signs it in again with its own sign-in instead.
+     */
+    private final class SignInKeeper extends BridgeWebViewClient {
+        SignInKeeper() {
+            super(bridge);
+        }
+
+        @Override
+        public void onPageStarted(WebView view, String url, Bitmap favicon) {
+            super.onPageStarted(view, url, favicon);
+            Session session = Session.load(MainActivity.this);
+            Uri page = Uri.parse(url);
+            if (session != null
+                    && "/sign-in".equals(page.getPath())
+                    && url.startsWith(session.site + "/")) {
+                Connect.signInWebView(MainActivity.this);
+            }
+        }
+    }
+}
