@@ -1,0 +1,256 @@
+import { describe, expect, it, vi } from "vitest";
+import { createApi, OfflineError, SignedOutError, type Api } from "../src/lib/api";
+import { badgeColour, oklchToHex } from "../src/lib/badge-colour";
+import type { SaveState } from "../src/lib/messages";
+import { PopupSave, sendQueued, type QueuedSave } from "../src/lib/saver";
+import { isWebPage, SavedLinks } from "../src/lib/saved-links";
+import { cleanAddress, sessionFromConnect, type Session } from "../src/lib/session";
+
+const session: Session = {
+  address: "https://shoebox.example",
+  accessToken: "a1",
+  refreshToken: "r1",
+  expiresAt: 2_000_000_000,
+  email: "owner@example.com",
+};
+
+function memoryStore(start: Session | null = session) {
+  let value = start;
+  return { get: async () => value, set: async (s: Session | null) => void (value = s) };
+}
+
+function memoryOutbox(start: QueuedSave[] = []) {
+  let items = start;
+  return { get: async () => items, set: async (next: QueuedSave[]) => void (items = next) };
+}
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+describe("the Shoebox address", () => {
+  it("keeps only the site part of what was typed", () => {
+    expect(cleanAddress("bookmarking-app-one.vercel.app/library")).toBe(
+      "https://bookmarking-app-one.vercel.app",
+    );
+    expect(cleanAddress(" https://x.vercel.app/ ")).toBe("https://x.vercel.app");
+    expect(cleanAddress("http://localhost:3000")).toBe("http://localhost:3000");
+  });
+
+  it("refuses plain http on the internet, and things that aren't addresses", () => {
+    expect(cleanAddress("http://shoebox.example")).toBeNull();
+    expect(cleanAddress("shoebox")).toBeNull();
+    expect(cleanAddress("")).toBeNull();
+  });
+
+  it("accepts only a complete sign-in from the connect page", () => {
+    expect(sessionFromConnect({ ...session, address: undefined }, "https://s.example")).toEqual({
+      ...session,
+      address: "https://s.example",
+    });
+    expect(sessionFromConnect({ accessToken: "a" }, "https://s.example")).toBeNull();
+    expect(sessionFromConnect("token", "https://s.example")).toBeNull();
+  });
+});
+
+describe("the already-saved list (EXT-2)", () => {
+  it("matches pages the way Shoebox spots duplicates", () => {
+    const saved = new SavedLinks(["nature.com/articles/x"]);
+    expect(saved.has("https://www.nature.com/articles/x/?utm_source=feed#top")).toBe(true);
+    expect(saved.has("https://nature.com/articles/y")).toBe(false);
+    saved.add("nature.com/articles/y");
+    expect(saved.has("https://nature.com/articles/y")).toBe(true);
+  });
+
+  it("never marks browser pages", () => {
+    expect(isWebPage("vivaldi://settings")).toBe(false);
+    expect(isWebPage("chrome-extension://abc/popup.html")).toBe(false);
+    expect(isWebPage(undefined)).toBe(false);
+    expect(isWebPage("https://example.com/")).toBe(true);
+  });
+});
+
+describe("talking to Shoebox", () => {
+  it("sends the extension's sign-in with each call", async () => {
+    const fetchFn = vi.fn(async () => json(200, { links: ["a.example/x"] }));
+    const api = createApi(memoryStore(), fetchFn as unknown as typeof fetch);
+    expect(await api.links()).toEqual({ links: ["a.example/x"] });
+    expect(fetchFn).toHaveBeenCalledWith(
+      "https://shoebox.example/api/extension/links",
+      expect.objectContaining({
+        headers: expect.objectContaining({ authorization: "Bearer a1" }),
+        credentials: "include",
+      }),
+    );
+  });
+
+  it("refreshes a sign-in that's about to run out, once, before calling", async () => {
+    const store = memoryStore({ ...session, expiresAt: 1000 });
+    const fetchFn = vi.fn(async (url: string) =>
+      url.endsWith("/session")
+        ? json(200, { accessToken: "a2", refreshToken: "r2", expiresAt: 2_000_000_000 })
+        : json(200, { links: [] }),
+    );
+    const api = createApi(store, fetchFn as unknown as typeof fetch, () => 1_000_000);
+    await Promise.all([api.links(), api.links()]);
+    expect(fetchFn.mock.calls.filter(([url]) => String(url).endsWith("/session"))).toHaveLength(1);
+    expect((await store.get())?.refreshToken).toBe("r2");
+  });
+
+  it("forgets a sign-in Shoebox no longer accepts", async () => {
+    const store = memoryStore();
+    const api = createApi(store, (async () =>
+      json(401, { error: "signed-out" })) as unknown as typeof fetch);
+    await expect(api.links()).rejects.toBeInstanceOf(SignedOutError);
+    expect(await store.get()).toBeNull();
+  });
+
+  it("says when Shoebox can't be reached", async () => {
+    const api = createApi(memoryStore(), (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as unknown as typeof fetch);
+    await expect(api.links()).rejects.toBeInstanceOf(OfflineError);
+  });
+
+  it("is signed out without a sign-in", async () => {
+    const api = createApi(memoryStore(null), vi.fn() as unknown as typeof fetch);
+    await expect(api.links()).rejects.toBeInstanceOf(SignedOutError);
+  });
+});
+
+function fakeApi(overrides: Partial<Api> = {}): Api {
+  return {
+    save: vi.fn(async () => ({
+      id: "bm-1",
+      already: false,
+      normalizedUrl: "example.com/a",
+      savedAt: null,
+      note: "",
+    })),
+    addNote: vi.fn(async () => ({ noteAdded: true })),
+    cancel: vi.fn(async () => ({ ok: true as const })),
+    links: vi.fn(async () => ({ links: [] })),
+    ...overrides,
+  };
+}
+
+const opts = {
+  isSaved: () => false,
+  signedIn: async () => true,
+  onSaved: () => {},
+  records: { get: async () => null, set: async () => {} },
+};
+
+/** Starts a save and waits for Shoebox's answer; returns the popup's last state. */
+async function saveAndWait(save: PopupSave, url: string, title: string) {
+  let last: SaveState | null = null;
+  await save.start(url, title, (state) => (last = state));
+  await save.sent;
+  return last!;
+}
+
+describe("a save from the popup (spec 2.1 and 2.2)", () => {
+  it("adds the note when the popup closes (SAVE-3, SAVE-5)", async () => {
+    const api = fakeApi();
+    const save = new PopupSave(api, memoryOutbox(), opts);
+    expect((await saveAndWait(save, "https://example.com/a", "A")).state).toBe("saved");
+    save.setNote("  Worth reading  ");
+    await save.finish();
+    await save.finish();
+    expect(api.addNote).toHaveBeenCalledTimes(1);
+    expect(api.addNote).toHaveBeenCalledWith("bm-1", "Worth reading");
+  });
+
+  it("takes back a new save on Cancel, and nothing more (SAVE-6)", async () => {
+    const api = fakeApi();
+    const save = new PopupSave(api, memoryOutbox(), opts);
+    await saveAndWait(save, "https://example.com/a", "A");
+    save.setNote("ignored");
+    await save.cancel();
+    await save.finish();
+    expect(api.cancel).toHaveBeenCalledWith("bm-1", save.clientSaveId);
+    expect(api.addNote).not.toHaveBeenCalled();
+  });
+
+  // Bug: after ×, the toolbar still showed the ✓ mark for the page.
+  it("tells the toolbar mark when a save is taken back", async () => {
+    const onCancelled = vi.fn();
+    const save = new PopupSave(fakeApi(), memoryOutbox(), { ...opts, onCancelled });
+    await saveAndWait(save, "https://example.com/a", "A");
+    await save.cancel();
+    expect(onCancelled).toHaveBeenCalledWith("example.com/a");
+  });
+
+  it("never takes back a page that was saved before", async () => {
+    const api = fakeApi({
+      save: vi.fn(async () => ({
+        id: "bm-9",
+        already: true,
+        normalizedUrl: "example.com/a",
+        savedAt: "2026-12-01T10:00:00Z",
+        note: "Old note",
+      })),
+    });
+    const save = new PopupSave(api, memoryOutbox(), opts);
+    expect(await saveAndWait(save, "https://example.com/a", "A")).toMatchObject({
+      state: "already",
+      savedAt: "2026-12-01T10:00:00Z",
+      note: "Old note",
+    });
+    await save.cancel();
+    expect(api.cancel).not.toHaveBeenCalled();
+  });
+
+  it("keeps a save made offline, with its note, and sends it later", async () => {
+    const outbox = memoryOutbox();
+    const offline = fakeApi({
+      save: vi.fn(async () => {
+        throw new OfflineError("offline");
+      }),
+    });
+    const save = new PopupSave(offline, outbox, opts);
+    expect((await saveAndWait(save, "https://example.com/a", "A")).state).toBe("queued");
+    save.setNote("For later");
+    await save.finish();
+    expect(await outbox.get()).toEqual([
+      {
+        clientSaveId: save.clientSaveId,
+        url: "https://example.com/a",
+        title: "A",
+        note: "For later",
+      },
+    ]);
+
+    const online = fakeApi();
+    const marked: string[] = [];
+    expect(await sendQueued(online, outbox, (url) => marked.push(url))).toBe(0);
+    expect(online.save).toHaveBeenCalledWith(expect.objectContaining({ note: "For later" }));
+    expect(marked).toEqual(["example.com/a"]);
+    expect(await outbox.get()).toEqual([]);
+  });
+
+  it("asks to connect first when signed out", async () => {
+    const api = fakeApi();
+    const save = new PopupSave(api, memoryOutbox(), { ...opts, signedIn: async () => false });
+    expect(await save.start("https://example.com/a", "A", () => {})).toEqual({
+      state: "signed-out",
+    });
+    expect(api.save).not.toHaveBeenCalled();
+  });
+
+  it("refuses browser pages", async () => {
+    const api = fakeApi();
+    const save = new PopupSave(api, memoryOutbox(), opts);
+    expect(await save.start("vivaldi://settings", "Settings", () => {})).toEqual({
+      state: "cannot",
+    });
+    expect(api.save).not.toHaveBeenCalled();
+  });
+});
+
+describe("the toolbar mark's colour", () => {
+  it("comes from the brand dials in tokens.css", () => {
+    expect(badgeColour()).toMatch(/^#[0-9a-f]{6}$/);
+    expect(oklchToHex(1, 0, 0)).toBe("#ffffff");
+    expect(oklchToHex(0, 0, 0)).toBe("#000000");
+  });
+});

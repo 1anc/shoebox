@@ -40,7 +40,7 @@ apps/
   web/          Next.js app: screens and API routes
   android/      Capacitor app: src/ = its own screens (built by Vite into dist/),
                 android/ = the native part (share screen, save queue, upload job, sign-in)
-  extension/    Vivaldi extension
+  extension/    Vivaldi extension, built with Vite into dist/ (the folder Vivaldi loads)
 packages/
   core/         Shared types and the modules below
   ui/           The design system: tokens.css, the shadcn/ui components, icons and the empty-state drawings

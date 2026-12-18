@@ -1,0 +1,288 @@
+/**
+ * The extension's background (spec 2.2): saves pages and links, keeps the
+ * toolbar mark for already-saved pages, and takes the sign-in from
+ * Shoebox's connect page.
+ */
+import { createApi, SignedOutError } from "./lib/api";
+import { badgeColour } from "./lib/badge-colour";
+import type { ConnectRequest, PopupAction, PopupRequest, SaveState } from "./lib/messages";
+import {
+  PopupSave,
+  saveLink,
+  sendQueued,
+  type OutboxStore,
+  type QueuedSave,
+  type RecordStore,
+  type SaveRecord,
+} from "./lib/saver";
+import { openLibrary } from "./lib/open-library";
+import { SavedLinks } from "./lib/saved-links";
+import { chromeSessionStore, sessionFromConnect } from "./lib/session";
+
+const api = createApi(chromeSessionStore);
+let saved = new SavedLinks();
+/** Set once the saved links are loaded from storage after the background wakes. */
+const ready = loadSavedLinks();
+
+const outbox: OutboxStore = {
+  async get() {
+    const { outbox: items } = await chrome.storage.local.get("outbox");
+    return (items as QueuedSave[] | undefined) ?? [];
+  },
+  async set(items) {
+    await chrome.storage.local.set({ outbox: items });
+    if (items.length) await chrome.alarms.create("outbox", { periodInMinutes: 1 });
+    else await chrome.alarms.clear("outbox");
+  },
+};
+
+async function loadSavedLinks() {
+  const { savedLinks } = await chrome.storage.local.get("savedLinks");
+  saved = new SavedLinks((savedLinks as string[] | undefined) ?? []);
+}
+
+function remember(normalizedUrl: string) {
+  saved.add(normalizedUrl);
+  void chrome.storage.local.set({ savedLinks: saved.toArray() });
+  void markAllTabs();
+}
+
+/** A save taken back with ×: its page loses the ✓ mark. */
+function forget(normalizedUrl: string) {
+  saved.remove(normalizedUrl);
+  void chrome.storage.local.set({ savedLinks: saved.toArray() });
+  void markAllTabs();
+}
+
+/** Fetches the list of saved links again (after sign-in, then every 30 minutes). */
+async function refreshSavedLinks() {
+  try {
+    const { links } = await api.links();
+    saved = new SavedLinks(links);
+    await chrome.storage.local.set({ savedLinks: links });
+  } catch (error) {
+    if (error instanceof SignedOutError) {
+      saved = new SavedLinks();
+      await chrome.storage.local.remove("savedLinks");
+    }
+    // Offline: keep the list we have and try again at the next refresh.
+  }
+  await markAllTabs();
+}
+
+// The toolbar mark (EXT-2) ------------------------------------------------------
+
+async function markTab(tabId: number, url: string | undefined) {
+  await ready;
+  const isSaved = saved.has(url);
+  await chrome.action.setBadgeText({ tabId, text: isSaved ? "✓" : "" });
+  await chrome.action.setTitle({
+    tabId,
+    title: isSaved ? "Shoebox: already saved" : "Save to Shoebox",
+  });
+}
+
+async function markAllTabs() {
+  for (const tab of await chrome.tabs.query({})) {
+    if (tab.id !== undefined) await markTab(tab.id, tab.url).catch(() => {});
+  }
+}
+
+chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  if (change.url || change.status === "complete") void markTab(tabId, tab.url);
+});
+chrome.tabs.onActivated.addListener(async ({ tabId }) => {
+  const tab = await chrome.tabs.get(tabId).catch(() => null);
+  if (tab) await markTab(tabId, tab.url);
+});
+
+// Saving from the popup (EXT-1) -------------------------------------------------
+
+/**
+ * What the background knows about each popup save, kept in the browser's
+ * session storage so a save can finish after Vivaldi stops and restarts the
+ * background while the popup is open (bug #132).
+ */
+const records: RecordStore = {
+  async get(clientSaveId) {
+    const key = `save:${clientSaveId}`;
+    return ((await chrome.storage.session.get(key))[key] as SaveRecord | undefined) ?? null;
+  },
+  async set(record) {
+    await chrome.storage.session.set({ [`save:${record.clientSaveId}`]: record });
+  },
+};
+
+function saveOptions() {
+  return {
+    isSaved: (url: string) => saved.has(url),
+    signedIn: async () => (await chromeSessionStore.get()) !== null,
+    onSaved: remember,
+    onCancelled: forget,
+    records,
+  };
+}
+
+/** Saves of popups open now, and the port each popup listens on. */
+const live = new Map<string, PopupSave>();
+const popupPorts = new Map<string, chrome.runtime.Port>();
+
+async function popupSave(clientSaveId: string): Promise<PopupSave | null> {
+  const known = live.get(clientSaveId);
+  if (known) return known;
+  const restored = await PopupSave.restore(api, outbox, saveOptions(), clientSaveId);
+  // Kept, so Done and the popup closing share one save after a restart.
+  if (restored && !live.has(clientSaveId)) live.set(clientSaveId, restored);
+  return live.get(clientSaveId) ?? null;
+}
+
+function tellPopup(clientSaveId: string, state: SaveState) {
+  try {
+    popupPorts.get(clientSaveId)?.postMessage(state);
+  } catch {
+    // The popup closed already.
+  }
+}
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name === "popup") {
+    const save = new PopupSave(api, outbox, saveOptions());
+    const id = save.clientSaveId;
+    popupPorts.set(id, port);
+    live.set(id, save);
+    port.onMessage.addListener(async (message: PopupRequest) => {
+      if (message.type !== "save-tab") return;
+      await ready;
+      // A good moment to send saves that waited for a connection.
+      void sendQueued(api, outbox, remember, records).catch(() => {});
+      const [tab] = message.tabId
+        ? [await chrome.tabs.get(message.tabId)]
+        : await chrome.tabs.query({ active: true, currentWindow: true });
+      await save.start(tab?.url ?? "", tab?.title ?? "", (state) => {
+        if (state.state === "cannot" || state.state === "signed-out" || state.state === "error") {
+          try {
+            port.postMessage(state);
+          } catch {
+            // The popup closed already.
+          }
+        } else tellPopup(id, state);
+      });
+    });
+    port.onDisconnect.addListener(() => closedPopup(id, port));
+  } else if (port.name.startsWith("popup:")) {
+    // The popup reconnected after the background restarted.
+    const id = port.name.slice("popup:".length);
+    popupPorts.set(id, port);
+    port.onDisconnect.addListener(() => closedPopup(id, port));
+  }
+});
+
+/** Closing the popup without Done or × keeps the save, with its note (SAVE-3). */
+function closedPopup(clientSaveId: string, port: chrome.runtime.Port) {
+  if (popupPorts.get(clientSaveId) !== port) return;
+  popupPorts.delete(clientSaveId);
+  void popupSave(clientSaveId)
+    .then((save) => save?.finish())
+    .catch(() => {})
+    // Kept a little longer, for a Done or × still on its way.
+    .finally(() => setTimeout(() => live.delete(clientSaveId), 10_000));
+}
+
+chrome.runtime.onMessage.addListener((message: PopupAction, _sender, respond) => {
+  if (!message?.type?.startsWith("popup-")) return;
+  void (async () => {
+    const save = await popupSave(message.clientSaveId);
+    if (!save) return respond({ ok: false });
+    if (message.type === "popup-note") save.setNote(message.text);
+    if (message.type === "popup-done") {
+      save.setNote(message.text);
+      void save.finish().catch(() => {});
+    }
+    if (message.type === "popup-cancel") {
+      void save.cancel().catch((error: unknown) => console.error("Couldn't take back", error));
+    }
+    // Answered once Done or × has taken hold (finish and cancel mark the save
+    // at once), so the popup can close without its closing undoing them.
+    respond({ ok: true });
+  })();
+  return true;
+});
+
+// Right-click: save a link (spec 2.2) -------------------------------------------
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.contextMenus.create({
+    id: "save-link",
+    title: "Save link to Shoebox",
+    contexts: ["link"],
+  });
+  // Right-click on the toolbar button (spec 2.2).
+  chrome.contextMenus.create({
+    id: "open-library",
+    title: "Open library",
+    contexts: ["action"],
+  });
+});
+
+chrome.contextMenus.onClicked.addListener(async (info) => {
+  if (info.menuItemId === "open-library") return void openLibrary();
+  if (info.menuItemId !== "save-link" || !info.linkUrl) return;
+  const state = await saveLink(api, outbox, saveOptions(), info.linkUrl);
+  const messages: Partial<Record<SaveState["state"], string>> = {
+    saved: "Saved to your library.",
+    already: "Already in your library.",
+    queued: "Saved. It goes to Shoebox when the connection is back.",
+    cannot: "This link can't be saved.",
+    "signed-out": "Connect the extension first: click the Shoebox button in the toolbar.",
+  };
+  const message =
+    messages[state.state] ?? (state.state === "error" ? state.message : "Couldn't save.");
+  chrome.notifications.create({
+    type: "basic",
+    iconUrl: chrome.runtime.getURL("icons/icon-128.png"),
+    title: "Shoebox",
+    message,
+  });
+});
+
+// Signing in through Shoebox's connect page (spec 10) ---------------------------
+
+chrome.runtime.onMessage.addListener((message: ConnectRequest, sender, respond) => {
+  if (message?.type !== "connect-session") return;
+  void (async () => {
+    const { connectAddress } = await chrome.storage.local.get("connectAddress");
+    // Only the connect page of the address the owner chose can sign the extension in.
+    const from = sender.url ? new URL(sender.url) : null;
+    if (
+      !from ||
+      from.origin !== connectAddress ||
+      !from.pathname.startsWith("/extension/connect")
+    ) {
+      return respond({ ok: false });
+    }
+    const session = sessionFromConnect(message.session, from.origin);
+    if (!session) return respond({ ok: false });
+    await chromeSessionStore.set(session);
+    respond({ ok: true });
+    await refreshSavedLinks();
+    await sendQueued(api, outbox, remember, records).catch(() => {});
+  })();
+  return true;
+});
+
+// Background clocks ------------------------------------------------------------
+
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === "links") void refreshSavedLinks();
+  if (alarm.name === "outbox") void sendQueued(api, outbox, remember, records);
+});
+
+async function start() {
+  await chrome.action.setBadgeBackgroundColor({ color: badgeColour() });
+  await chrome.action.setBadgeTextColor?.({ color: "#ffffff" });
+  await chrome.alarms.create("links", { periodInMinutes: 30 });
+  await refreshSavedLinks();
+}
+
+chrome.runtime.onStartup.addListener(() => void start());
+chrome.runtime.onInstalled.addListener(() => void start());

@@ -158,6 +158,13 @@ Each screen and tab appears once the feature behind it is built.
 - The toolbar badge shows a mark when the current page is already saved.
 - On reddit.com, the extension reads the post and its comments from the open, logged-in tab (section 3). This is the most reliable capture route.
 - When a "needs details" bookmark is opened in Vivaldi, the extension fills in the missing details automatically.
+- Opening the popup saves the page at once, as the share sheet does. Done or clicking away keeps it, with the note typed; the Move to Trash button (a trash icon) takes back a page the popup has just saved (it goes to Trash). A page that was saved before is never taken back or changed, except for new note text added below the old note.
+- The popup never waits for Shoebox: it says "Saved to library" at once (or "Already saved", from the extension's own list), and the note box, Done and Move to Trash work straight away. The save is kept inside the extension first and sent in the background. If the browser keeps the popup open after Done or Move to Trash, it says "Saved" or "Moved to Trash". Done, Move to Trash and the note still work if the browser stops the extension's background while the popup is open.
+- If Shoebox can't be reached, the save is kept inside the extension ("Saved, waiting to send") and sent once it can be: every minute, and whenever the popup opens.
+- The right-click save confirms with a short system notification.
+- The library opens from the extension in two ways: an "Open library" button in the popup (it keeps the save, like Done), and "Open library" in the toolbar button's right-click menu. Either switches to a Shoebox tab already open, or opens a new one.
+- The toolbar mark is a ✓ on the button. The extension keeps the list of saved links itself and checks each page against it, so the pages the owner visits are never sent to Shoebox. Vivaldi describes this as "read your browsing history".
+- Connecting: the popup asks for Shoebox's address (the owner's own copy is filled in), then opens Shoebox's connect page, where the owner presses Connect once.
 - The extension is installed unpacked, in Vivaldi's Developer mode.
 - Site access: by default only the current tab (when the owner clicks the button or menu) and reddit.com.
   - Auto-fill for "needs details" bookmarks needs access to every site the owner visits, so it is an opt-in switch in the extension's settings, with an (i) tip. Vivaldi asks once to allow it.

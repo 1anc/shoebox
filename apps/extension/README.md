@@ -1,0 +1,28 @@
+# Shoebox for Vivaldi
+
+The browser extension (spec section 2.2). It saves the page you're on, or any link you right-click, to your Shoebox library, and puts a ✓ on its toolbar button when the page is already saved.
+
+## Install it in Vivaldi
+
+1. Get the extension folder: unzip `shoebox-extension.zip` (or run `pnpm build` here: the folder is `apps/extension/dist`). Keep the folder somewhere it can stay, such as Documents. Vivaldi loads it from there every time it starts.
+2. In Vivaldi, type `vivaldi://extensions` in the address bar and press Enter.
+3. Switch on **Developer mode** (top right of that page).
+4. Press **Load unpacked** and pick the unzipped folder (the one with `manifest.json` inside).
+5. Vivaldi lists **Shoebox**. Vivaldi says it can "read your browsing history": that's how the ✓ knows which page you're on. The list of your saved links stays inside the extension.
+6. Pin it: click the puzzle-piece (Extensions) button in the toolbar and choose to show Shoebox in the toolbar.
+
+## Connect it to your library
+
+1. Make sure you're signed in to Shoebox in Vivaldi.
+2. Click the Shoebox button. It shows **Connect to Shoebox** with your Shoebox's address filled in. To try a preview, paste the preview's address instead.
+3. Press **Connect**. For an address other than your own copy, Vivaldi asks once whether the extension may talk to it: allow it.
+4. A Shoebox tab opens. Press **Connect** there. It says **Extension connected**, and you can close the tab.
+
+## Updating it
+
+Replace the folder's contents with the new version, then press the round arrow (Reload) on the Shoebox card in `vivaldi://extensions`.
+
+## For developers
+
+- `pnpm build` builds `dist/`. `pnpm test` runs the unit tests and `pnpm test:e2e` the browser tests, which load `dist/` into Chromium against a stand-in Shoebox (`e2e/fake-shoebox.ts`).
+- The extension talks only to Shoebox's `/api/extension/*` calls (`apps/web/app/api/extension`), with its own sign-in from `/extension/connect`. See `docs/decisions.md` (2026-12-15).
