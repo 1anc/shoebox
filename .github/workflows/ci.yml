@@ -36,6 +36,7 @@ jobs:
         run: |
           pnpm --filter web exec playwright install --with-deps chromium
           pnpm --filter web test:e2e
+          pnpm --filter extension test:e2e
 
   privacy:
     # No personal details of the owner in the code or in commit authors. The

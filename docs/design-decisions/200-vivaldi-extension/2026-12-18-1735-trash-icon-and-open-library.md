@@ -1,0 +1,1 @@
+- 2026-12-18 (the owner): The popup's button that takes back a just-saved page is a trash icon ("Move to Trash"), not ×, because the page goes to Trash. × in Shoebox means only closing or removing, never a destructive action. The popup also has an "Open library" button, and the toolbar button's right-click menu has "Open library".

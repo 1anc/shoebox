@@ -1,0 +1,303 @@
+import AxeBuilder from "@axe-core/playwright";
+import type { BrowserContext, Page, Worker } from "@playwright/test";
+import { ADDRESS, expect, test } from "./fixtures";
+
+/** Opens the popup as a tab of its own, saving the page in `tab`. */
+async function openPopup(
+  context: BrowserContext,
+  extensionId: string,
+  background: Worker,
+  tab: Page,
+) {
+  const tabId = await background.evaluate(
+    async (url) => (await chrome.tabs.query({ url }))[0]?.id,
+    tab.url(),
+  );
+  const popup = await context.newPage();
+  await popup.goto(`chrome-extension://${extensionId}/src/popup/popup.html?tabId=${tabId}`);
+  return popup;
+}
+
+/**
+ * Clicks a popup button that closes the popup (Done, ×). The popup can close
+ * before the click finishes, which Playwright reports as an error; that's
+ * only a problem if the popup stays open.
+ */
+async function clickClosing(popup: Page, name: string) {
+  const closed = popup.waitForEvent("close");
+  await popup
+    .getByRole("button", { name })
+    .click()
+    .catch((error: unknown) => {
+      if (!popup.isClosed()) throw error;
+    });
+  await closed;
+}
+
+/** Connects the extension through the stand-in connect page (spec 10). */
+async function connect(context: BrowserContext, extensionId: string, background: Worker) {
+  const blank = await context.newPage();
+  await blank.goto(`${ADDRESS}/page/new`);
+  const popup = await openPopup(context, extensionId, background, blank);
+  await expect(popup.getByRole("heading", { name: "Connect to Shoebox" })).toBeVisible();
+  await popup.getByLabel("Shoebox address").fill(ADDRESS);
+  const connectTab = context.waitForEvent("page", (p) => p.url().includes("/extension/connect"));
+  await popup.getByRole("button", { name: "Connect" }).click();
+  const page = await connectTab;
+  await page.waitForLoadState();
+  await page.getByRole("button", { name: "Connect" }).click();
+  await expect(page.getByText("Extension connected")).toBeVisible();
+  await blank.close();
+  await page.close();
+}
+
+const badgeOf = (background: Worker, url: string) =>
+  background.evaluate(async (url) => {
+    const [tab] = await chrome.tabs.query({ url });
+    return chrome.action.getBadgeText({ tabId: tab!.id! });
+  }, url);
+
+test("EXT-1: the popup saves the current page at once, with the note typed", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+
+  const started = Date.now();
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  expect(Date.now() - started).toBeLessThan(1000);
+  expect(shoebox.calls.find((c) => c.path === "/api/extension/save")?.body).toMatchObject({
+    url: `${ADDRESS}/page/new`,
+    title: "Page new",
+  });
+
+  await popup.getByLabel("What caught your eye?").fill("The bit about starters");
+  await clickClosing(popup, "Done");
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/note")?.body)
+    .toMatchObject({ id: "bm-1", note: "The bit about starters" });
+});
+
+// Bug #132: the note box and Done waited for Shoebox's answer.
+test("the popup can be used before Shoebox answers (EXT-1)", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  shoebox.setSaveDelay(3000);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  const started = Date.now();
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  const box = popup.getByLabel("What caught your eye?");
+  await expect(box).toBeEnabled();
+  await box.fill("Typed straight away");
+  expect(Date.now() - started).toBeLessThan(1000);
+  await clickClosing(popup, "Done");
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/note")?.body, {
+      timeout: 10_000,
+    })
+    .toMatchObject({ note: "Typed straight away" });
+});
+
+test("EXT-2: the toolbar shows a mark on already-saved pages", async ({
+  context,
+  background,
+  extensionId,
+}) => {
+  await connect(context, extensionId, background);
+  const old = await context.newPage();
+  await old.goto(`${ADDRESS}/page/old`);
+  await expect.poll(() => badgeOf(background, old.url())).toBe("✓");
+
+  const fresh = await context.newPage();
+  await fresh.goto(`${ADDRESS}/page/new`);
+  await expect.poll(() => badgeOf(background, fresh.url())).toBe("");
+  // Saving it puts the mark on at once.
+  const popup = await openPopup(context, extensionId, background, fresh);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect.poll(() => badgeOf(background, fresh.url())).toBe("✓");
+});
+
+test("an already-saved page shows when it was first saved and its note", async ({
+  context,
+  background,
+  extensionId,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/old`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByText("Already saved")).toBeVisible();
+  await expect(popup.getByText("first on 1 Dec 2026")).toBeVisible();
+  await expect(popup.getByText("An earlier note")).toBeVisible();
+});
+
+/** Stops the extension's background, as Vivaldi does while a popup is open (bug #132). */
+async function stopBackground(popup: Page, shoebox: { calls: { path: string }[] }) {
+  // Wait until Shoebox has answered the save, so the stop doesn't cut it off.
+  await expect.poll(() => shoebox.calls.some((c) => c.path === "/api/extension/save")).toBe(true);
+  const cdp = await popup.context().newCDPSession(popup);
+  await cdp.send("ServiceWorker.enable");
+  await cdp.send("ServiceWorker.stopAllWorkers");
+  await cdp.detach();
+}
+
+// Bug #132: "Attempting to use a disconnected port object" after Vivaldi stopped the background.
+test("Done still adds the note after the background was stopped", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  const errors: string[] = [];
+  popup.on("pageerror", (error) => errors.push(error.message));
+  await stopBackground(popup, shoebox);
+  await popup.getByLabel("What caught your eye?").fill("Kept after a restart");
+  await clickClosing(popup, "Done");
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/note")?.body)
+    .toMatchObject({ id: "bm-1", note: "Kept after a restart" });
+  expect(errors).toEqual([]);
+});
+
+test("× still takes the save back after the background was stopped", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await stopBackground(popup, shoebox);
+  await clickClosing(popup, "Move to Trash");
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/cancel")?.body)
+    .toMatchObject({ id: "bm-1" });
+});
+
+test("Cancel (×) takes a new save back (SAVE-6)", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await clickClosing(popup, "Move to Trash");
+  await expect
+    .poll(() => {
+      const save = shoebox.calls.find((c) => c.path === "/api/extension/save");
+      const cancel = shoebox.calls.find((c) => c.path === "/api/extension/cancel");
+      const clientSaveId = (save?.body as { clientSaveId?: string } | undefined)?.clientSaveId;
+      const body = cancel?.body as { id?: string; clientSaveId?: string } | undefined;
+      // The save taken back is the one this popup made.
+      return (
+        body && { id: body.id, sameSave: !!clientSaveId && body.clientSaveId === clientSaveId }
+      );
+    })
+    .toEqual({ id: "bm-1", sameSave: true });
+  // The page isn't saved any more, so the toolbar shows no ✓.
+  await expect.poll(() => badgeOf(background, tab.url())).toBe("");
+});
+
+test("a save made while Shoebox can't be reached is sent later, with its note", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  shoebox.setOffline(true);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved, waiting to send");
+  await popup.getByLabel("What caught your eye?").fill("For later");
+  await clickClosing(popup, "Done");
+
+  shoebox.setOffline(false);
+  // Waiting saves are sent every minute, and whenever the popup opens.
+  const other = await context.newPage();
+  await other.goto(`${ADDRESS}/page/old`);
+  await openPopup(context, extensionId, background, other);
+  await expect
+    .poll(
+      () =>
+        shoebox.calls.find(
+          (c) =>
+            c.path === "/api/extension/save" &&
+            (c.body as { note?: string } | null)?.note === "For later",
+        )?.body,
+    )
+    .toMatchObject({ url: `${ADDRESS}/page/new`, note: "For later" });
+});
+
+test("the extension's calls carry the site's cookies (needed on Vercel previews)", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/links")?.cookie)
+    .toContain("preview_pass=yes");
+});
+
+test("Open library keeps the save and opens Shoebox (spec 2.2)", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await popup.getByLabel("What caught your eye?").fill("Read later");
+  // The page tab is a Shoebox tab here, so it's the one brought forward.
+  await tab.goto("about:blank");
+  const library = context.waitForEvent("page");
+  await popup
+    .getByRole("button", { name: "Open library" })
+    .click()
+    .catch(() => {});
+  await expect(await library).toHaveURL(`${ADDRESS}/`);
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/note")?.body)
+    .toMatchObject({ id: "bm-1", note: "Read later" });
+});
+
+test("the popup passes the accessibility scan", async ({ context, background, extensionId }) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/old`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByText("Already saved")).toBeVisible();
+  const results = await new AxeBuilder({ page: popup }).analyze();
+  expect(
+    results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
+  ).toEqual([]);
+});

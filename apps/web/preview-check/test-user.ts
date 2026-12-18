@@ -73,6 +73,7 @@ export async function seedBookmarks(
     type?: "article" | "video" | "reddit" | "note" | "other";
     site_name?: string;
     note?: string;
+    description?: string;
     saved_at?: string;
     is_favorite?: boolean;
     last_opened_at?: string;
@@ -90,6 +91,7 @@ export async function seedBookmarks(
       site_name: b.site_name ?? new URL(b.url).hostname.replace(/^www\./, ""),
       ...(b.saved_at ? { saved_at: b.saved_at } : {}),
       note: b.note ?? "",
+      description: b.description ?? "",
       is_favorite: b.is_favorite ?? false,
       last_opened_at: b.last_opened_at ?? null,
       normalized_url: b.url.replace(/^https?:\/\/(www\.)?/, ""),

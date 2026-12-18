@@ -40,7 +40,7 @@ apps/
   web/          Next.js app: screens and API routes
   android/      Capacitor app: src/ = its own screens (built by Vite into dist/),
                 android/ = the native part (share screen, save queue, upload job, sign-in)
-  extension/    Vivaldi extension
+  extension/    Vivaldi extension, built with Vite into dist/ (the folder Vivaldi loads)
 packages/
   core/         Shared types and the modules below
   ui/           The design system: tokens.css, the shadcn/ui components, icons and the empty-state drawings
@@ -135,7 +135,7 @@ Each module has one job, and other modules use it only through its exported func
 
 The full model is designed now, including tables for Later features, so nothing has to be restructured later. Tables that a phase doesn't need yet stay empty.
 
-`supabase/migrations/` is the source of truth for every table that exists. The first migration (the thin saving slice, Issue #5) creates `bookmarks` and `jobs` with only the columns the slice needs. The categories migration (Issue #9) adds `categories`, `bookmark_categories` and the `inbox_bookmarks` view, without the layout, sort and Raindrop columns yet. The activity migration (Issue #16) adds `activity_events`, `bookmarks.last_opened_at` and `open_count`, and the `record_open` function, which counts an open in one call. The filters migration (Issue #13) adds `categories.sort_order`, and a later one lets the filters work inside Favorites and Archive. The Raindrop import migration (Issue #23) adds `imports`, `import_items`, the `import_batch` job type, and `raindrop_id` and `import_id` on bookmarks (plus `import_id` on categories and their links, for Undo). The rest of this section is still the plan: each table and column moves into a migration when its feature is built, and where the two differ the migrations win.
+`supabase/migrations/` is the source of truth for every table that exists. The first migration (the thin saving slice, Issue #5) creates `bookmarks` and `jobs` with only the columns the slice needs. The categories migration (Issue #9) adds `categories`, `bookmark_categories` and the `inbox_bookmarks` view, without the layout, sort and Raindrop columns yet. The activity migration (Issue #16) adds `activity_events`, `bookmarks.last_opened_at` and `open_count`, and the `record_open` function, which counts an open in one call. The filters migration (Issue #13) adds `categories.sort_order`, and a later one lets the filters work inside Favorites and Archive. The Raindrop import migration (Issue #23) adds `imports`, `import_items`, the `import_batch` job type, and `raindrop_id` and `import_id` on bookmarks (plus `import_id` on categories and their links, for Undo). The AI suggestions migration (Issue #26) adds `ai_suggestions` (an existing category in `target_category_id`, or a "+ new" one as `proposed_name` and `proposed_parent_id`; tags and icons use `value`), the `approve_category_suggestion` function and `ai_usage`. The rest of this section is still the plan: each table and column moves into a migration when its feature is built, and where the two differ the migrations win.
 
 Migrations reach the real databases only through GitHub Actions (`.github/workflows/database.yml`): a pull request that changes `supabase/` updates staging, and merging to main updates live. Nobody changes either database by hand.
 
@@ -157,6 +157,7 @@ Migrations reach the real databases only through GitHub Actions (`.github/workfl
 | tags | name, kind (format, purpose, place, product, topic), aliases |
 | bookmark_tags | bookmark_id, tag_id, added_by, confidence, removed_at |
 | ai_suggestions | bookmark_id or category_id, kind (category, tag, icon), target id or proposed value, confidence, model, status (pending, approved, rejected), decided_at |
+| ai_usage | day (UTC), calls: the AI daily budget, counted per owner (architecture pattern 1) |
 | saved_searches | name, query, filters, pinned, position |
 | page_content | bookmark_id, reader_key (the Reader document, JSON blocks) and text_key (plain text) as files in R2, snippet, word_count, language, summary, key_points, extracted_at. A row with no reader_key means the page was read and has no article |
 | search_docs | bookmark_id, source (page, comments, file_text), search vector, storage_key of the full text |

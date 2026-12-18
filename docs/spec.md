@@ -158,6 +158,13 @@ Each screen and tab appears once the feature behind it is built.
 - The toolbar badge shows a mark when the current page is already saved.
 - On reddit.com, the extension reads the post and its comments from the open, logged-in tab (section 3). This is the most reliable capture route.
 - When a "needs details" bookmark is opened in Vivaldi, the extension fills in the missing details automatically.
+- Opening the popup saves the page at once, as the share sheet does. Done or clicking away keeps it, with the note typed; the Move to Trash button (a trash icon) takes back a page the popup has just saved (it goes to Trash). A page that was saved before is never taken back or changed, except for new note text added below the old note.
+- The popup never waits for Shoebox: it says "Saved to library" at once (or "Already saved", from the extension's own list), and the note box, Done and Move to Trash work straight away. The save is kept inside the extension first and sent in the background. If the browser keeps the popup open after Done or Move to Trash, it says "Saved" or "Moved to Trash". Done, Move to Trash and the note still work if the browser stops the extension's background while the popup is open.
+- If Shoebox can't be reached, the save is kept inside the extension ("Saved, waiting to send") and sent once it can be: every minute, and whenever the popup opens.
+- The right-click save confirms with a short system notification.
+- The library opens from the extension in two ways: an "Open library" button in the popup (it keeps the save, like Done), and "Open library" in the toolbar button's right-click menu. Either switches to a Shoebox tab already open, or opens a new one.
+- The toolbar mark is a ✓ on the button. The extension keeps the list of saved links itself and checks each page against it, so the pages the owner visits are never sent to Shoebox. Vivaldi describes this as "read your browsing history".
+- Connecting: the popup asks for Shoebox's address (the owner's own copy is filled in), then opens Shoebox's connect page, where the owner presses Connect once.
 - The extension is installed unpacked, in Vivaldi's Developer mode.
 - Site access: by default only the current tab (when the owner clicks the button or menu) and reddit.com.
   - Auto-fill for "needs details" bookmarks needs access to every site the owner visits, so it is an opt-in switch in the extension's settings, with an (i) tip. Vivaldi asks once to allow it.
@@ -332,6 +339,9 @@ Each screen and tab appears once the feature behind it is built.
   - the best existing categories
   - up to 2 proposed new categories, shown with a "+ new" label
 - Suggestions never apply themselves. They wait in a Review list. The owner approves or skips each one, singly or in bulk.
+- AI is asked once per bookmark, so a skipped suggestion never comes back. It returns at most 3 existing categories, never one the bookmark is already in, and drops weak guesses. A "+ new" category that already exists becomes a suggestion of that category.
+- Approving a "+ new" suggestion that other bookmarks also got creates the category once; their suggestions then point at it.
+- If AI isn't set up yet, is rate-limited, or today's AI budget is used up, the bookmark simply waits and is asked later. Saving is never affected.
 - For the Raindrop import:
   - each Raindrop collection becomes a category, and bookmarks stay where they were
   - imported bookmarks get no one-by-one suggestions, so Review isn't flooded
@@ -394,6 +404,7 @@ Each screen and tab appears once the feature behind it is built.
   - The owner saves English and German pages. Each bookmark's language is detected, and word matching handles plurals and word forms in both languages. Other languages are matched word for word.
   - A result the owner is about to tap never jumps out from under their finger.
 - Each result shows why it matched, with the matched words highlighted in a snippet, for example "in a comment by u/…" or "in your note".
+  - Built so far (2026-12-18): when the title doesn't contain all the searched words, a line under the result says where they were found, "In your note", "In the description" (the page's summary, for example Raindrop's excerpt) or "In the link", followed by a short snippet with the words in bold. Comments and page text join when their search does.
 - Tapping the empty box shows recent searches and saved searches. The last 20 searches are kept on each device only.
 - When nothing matches, the app suggests removing the narrowest filter. Never a dead end.
 
@@ -458,7 +469,7 @@ Each screen and tab appears once the feature behind it is built.
     - The Android app's built-in browser can show any site.
   - **Reader**: clean text and pictures in the app's own style, with a text-size (Aa) button. For Reddit (Must, Phase 2) it shows the saved post, the full comment tree and "Links mentioned" (section 3). For other pages it is the clean reader view (Should, Phase 4; brought forward by the owner, Issue #106): the article found on the page, read in the background after the details, with "Getting the Reader text" while that runs and "No Reader text for this page" when the page has no article.
   - **Saved copy** (Must, Phase 4): the snapshot, showing the page as it looked when saved (section 8.3). Reddit gets one too.
-  - **Details** (Must, Phase 1): the title and one meta line, status banners (needs details, reminder), categories, tags, the note and the Save history. A small dot on the tab means the bookmark has a note.
+  - **Details** (Must, Phase 1): the title and one meta line, the description (the page's summary, when it has one), status banners (needs details, reminder), categories, tags, the note and the Save history. A small dot on the tab means the bookmark has a note.
 - A tab whose feature isn't built yet is hidden. Text notes have no page, so they show Details only.
 - A bookmark always opens on Page, except that a search hit inside a Reddit comment opens Reader at that comment.
 - `VIEW-1` A site that refuses to be shown inside the web app shows the fallback on the Page tab straight away, not an empty frame.

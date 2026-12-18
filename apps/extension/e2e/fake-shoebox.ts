@@ -1,0 +1,120 @@
+import { createServer, type IncomingMessage, type Server } from "node:http";
+
+/**
+ * A stand-in for Shoebox's web app in the browser tests: the connect page,
+ * the /api/extension calls and two ordinary pages. It records every call, so
+ * tests can check what the extension sent.
+ */
+export type Call = { method: string; path: string; body: unknown; auth: string; cookie: string };
+
+export const SESSION = {
+  accessToken: "access-1",
+  refreshToken: "refresh-1",
+  expiresAt: Math.floor(Date.now() / 1000) + 3600,
+  email: "owner@example.com",
+};
+
+const connectPage = `<!doctype html><title>Connect</title>
+<button id="connect">Connect</button><p id="status"></p>
+<script>
+  window.addEventListener("message", (e) => {
+    if (e.data && e.data.type === "shoebox:connected") document.getElementById("status").textContent = "Extension connected";
+  });
+  document.getElementById("connect").onclick = () =>
+    window.postMessage({ type: "shoebox:connect", session: ${JSON.stringify(SESSION)} }, location.origin);
+</script>`;
+
+async function readJson(request: IncomingMessage): Promise<unknown> {
+  let text = "";
+  for await (const chunk of request) text += chunk;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
+
+export function startFakeShoebox(port: number) {
+  const calls: Call[] = [];
+  /** Links already in the library, in their duplicate-spotting form. */
+  const links = new Set<string>(["127.0.0.1/page/old"]);
+  let offline = false;
+  /** How long the save call takes, like a slow cold start on a preview. */
+  let saveDelay = 0;
+  let nextId = 1;
+
+  const server: Server = createServer(async (request, response) => {
+    const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
+    const body = request.method === "POST" ? await readJson(request) : null;
+    const send = (status: number, value: unknown) => {
+      response.writeHead(status, { "content-type": "application/json" });
+      response.end(JSON.stringify(value));
+    };
+    if (url.pathname.startsWith("/api/")) {
+      calls.push({
+        method: request.method ?? "",
+        path: url.pathname,
+        body,
+        auth: request.headers.authorization ?? "",
+        cookie: request.headers.cookie ?? "",
+      });
+      if (offline) return request.socket.destroy();
+      if (request.headers.authorization !== `Bearer ${SESSION.accessToken}`) {
+        return send(401, { error: "signed-out" });
+      }
+    }
+    switch (url.pathname) {
+      case "/":
+        response.writeHead(200, { "content-type": "text/html" });
+        return response.end("<title>Shoebox</title><p>Library</p>");
+      case "/extension/connect":
+        // Like Vercel's sign-in cookie on a preview: the extension's calls must carry it.
+        response.writeHead(200, {
+          "content-type": "text/html",
+          "set-cookie": "preview_pass=yes; Path=/; SameSite=Lax; HttpOnly",
+        });
+        return response.end(connectPage);
+      case "/page/new":
+      case "/page/old":
+        response.writeHead(200, { "content-type": "text/html" });
+        return response.end(`<title>Page ${url.pathname.slice(6)}</title><p>Hello</p>`);
+      case "/api/extension/links":
+        return send(200, { links: [...links] });
+      case "/api/extension/save": {
+        await new Promise((resolve) => setTimeout(resolve, saveDelay));
+        const page = body as { url: string };
+        // Like Shoebox's duplicate key (packages/core/src/url.ts): no scheme, no port.
+        const link = new URL(page.url);
+        const key = `${link.hostname}${link.pathname.replace(/\/$/, "")}`;
+        const already = links.has(key);
+        links.add(key);
+        return send(200, {
+          ok: true,
+          id: `bm-${nextId++}`,
+          already,
+          normalizedUrl: key,
+          savedAt: "2026-12-01T10:00:00Z",
+          note: already ? "An earlier note" : "",
+        });
+      }
+      case "/api/extension/note":
+      case "/api/extension/cancel":
+        return send(200, { ok: true, noteAdded: true });
+      default:
+        response.writeHead(404);
+        response.end();
+    }
+  });
+  server.listen(port, "127.0.0.1");
+  return {
+    calls,
+    links,
+    setOffline: (value: boolean) => (offline = value),
+    setSaveDelay: (ms: number) => (saveDelay = ms),
+    close: () =>
+      new Promise<void>((resolve) => {
+        server.close(() => resolve());
+        server.closeAllConnections();
+      }),
+  };
+}

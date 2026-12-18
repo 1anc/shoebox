@@ -1,0 +1,1 @@
+- 2026-12-18 (Claude, the owner agreed to showing it): the Details tab shows the description (the page's summary) in small grey text under the meta line.

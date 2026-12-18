@@ -171,6 +171,7 @@
   --spacing-icon-xl: var(--icon-xl);
   --container-content: var(--content-max);
   --container-reader: var(--reader-max);
+  --container-popup: var(--popup-width);
 
   /* ---------- Motion ---------- */
   --ease-*: initial;

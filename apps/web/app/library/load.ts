@@ -20,6 +20,7 @@ type ListedRow = Pick<
   | "id"
   | "url"
   | "title"
+  | "description"
   | "note"
   | "type"
   | "site_name"
@@ -45,6 +46,7 @@ export function toLibraryBookmark(row: ListedRow): LibraryBookmark {
     categories: [],
     tags: [],
     note: row.note || undefined,
+    description: row.description || undefined,
     processing: row.processing_state === "pending",
     favorite: row.is_favorite,
     archived: row.status === "archived",
@@ -81,7 +83,7 @@ export function filterPlace(place: Place): FilterPlace {
 }
 
 const COLUMNS =
-  "id, url, title, note, type, site_name, saved_at, saved_via, processing_state, is_favorite, status";
+  "id, url, title, description, note, type, site_name, saved_at, saved_via, processing_state, is_favorite, status";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -128,6 +130,55 @@ export async function loadLibrary(
   place: Place = { kind: "library" },
   options: ListOptions = {},
 ): Promise<LibraryBookmark[]> {
+  const list = await loadList(query, place, options);
+  return query.trim() ? withMatches(list, query.trim()) : list;
+}
+
+/**
+ * Adds why each search result matched, when its title doesn't show it
+ * (spec 5.1): the field and a snippet with the words marked.
+ */
+async function withMatches(list: LibraryBookmark[], q: string): Promise<LibraryBookmark[]> {
+  if (!list.length) return list;
+  const supabase = await createSupabase();
+  if (!supabase) return list.map((b) => ({ ...b, match: testMatch(b, q) }));
+  const { data, error } = await supabase.rpc("search_snippets", {
+    ids: list.map((b) => b.id),
+    query: q,
+  });
+  // The list is still right without snippets, so a failure only leaves them out.
+  if (error) return list;
+  const found = new Map((data ?? []).map((m) => [m.id, m]));
+  return list.map((b) => {
+    const m = found.get(b.id);
+    return m
+      ? { ...b, match: { field: m.field as "note" | "description" | "link", snippet: m.snippet } }
+      : b;
+  });
+}
+
+/** The browser tests' stand-in: a match in the note, around the first hit. */
+function testMatch(b: LibraryBookmark, q: string): LibraryBookmark["match"] {
+  const word = q.toLowerCase();
+  if (b.title.toLowerCase().includes(word)) return undefined;
+  for (const [field, text] of [
+    ["note", b.note],
+    ["description", b.description],
+  ] as const) {
+    const at = text?.toLowerCase().indexOf(word) ?? -1;
+    if (text && at >= 0) {
+      const snippet = `${text.slice(0, at)}\uE000${text.slice(at, at + word.length)}\uE001${text.slice(at + word.length)}`;
+      return { field, snippet };
+    }
+  }
+  return undefined;
+}
+
+async function loadList(
+  query: string,
+  place: Place,
+  options: ListOptions,
+): Promise<LibraryBookmark[]> {
   const supabase = await createSupabase();
   const q = query.trim();
   const filters = options.filters ?? noFilters;
@@ -136,7 +187,10 @@ export async function loadLibrary(
   if (!supabase) {
     let sample = process.env.SHOEBOX_TEST_LIBRARY === "1" ? await testPlace(place) : [];
     sample = sampleSort(sampleFilter(sample, placeFilters(place, filters), testSubtree), sort);
-    return q ? sample.filter((b) => b.title.toLowerCase().includes(q.toLowerCase())) : sample;
+    const word = q.toLowerCase();
+    const has = (b: LibraryBookmark) =>
+      [b.title, b.description ?? "", b.note ?? ""].some((t) => t.toLowerCase().includes(word));
+    return q ? sample.filter(has) : sample;
   }
 
   // Not a real category id (a mistyped address): nothing to load, and the

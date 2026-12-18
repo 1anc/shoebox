@@ -1,0 +1,307 @@
+import { AlertCircle, CircleCheck, CloudOff, History, Library, Plug, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Button } from "@shoebox/ui/components/button";
+import { Input } from "@shoebox/ui/components/input";
+import { Label } from "@shoebox/ui/components/label";
+import { Textarea } from "@shoebox/ui/components/textarea";
+import { Icon } from "@shoebox/ui/icon";
+import { startConnecting } from "../lib/connect";
+import { openLibrary } from "../lib/open-library";
+import type { PopupAction, PopupRequest, SaveState } from "../lib/messages";
+import { DEFAULT_ADDRESS } from "../lib/session";
+
+/** "14 Dec 2026", as the rest of Shoebox writes dates. */
+const day = (iso: string | null) =>
+  iso
+    ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })
+    : "";
+
+const siteOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+};
+
+/**
+ * The toolbar popup (spec 2.2): opening it saves the current page at once,
+ * then shows the same fields as the phone's save sheet that exist so far.
+ * Done or clicking away keeps the save; only × takes it back (spec 2.1).
+ */
+export function Popup() {
+  const [state, setState] = useState<SaveState>({ state: "saving", title: "", url: "" });
+  /** This save's id, once the background has given it one. */
+  const saveId = useRef<string | null>(null);
+  /** Done or × pressed before the save had an id: sent as soon as it has one. */
+  const waiting = useRef<((id: string) => void) | null>(null);
+  const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  useEffect(() => {
+    let port: chrome.runtime.Port | null = null;
+    let closing = false;
+    const onState = (next: SaveState) => {
+      if ("clientSaveId" in next && !saveId.current) {
+        saveId.current = next.clientSaveId;
+        waiting.current?.(next.clientSaveId);
+        waiting.current = null;
+      }
+      setState(next);
+    };
+    const listen = (name: string) => {
+      port = chrome.runtime.connect({ name });
+      port.onMessage.addListener(onState);
+      port.onDisconnect.addListener(() => {
+        // Vivaldi stopped the background while the popup is open (bug #132):
+        // connect again, so its answers still reach the popup.
+        if (closing || !saveId.current) return;
+        try {
+          listen(`popup:${saveId.current}`);
+        } catch {
+          // The extension itself was reloaded; Done and × still say what happened.
+        }
+      });
+      return port;
+    };
+    const tabId = Number(new URLSearchParams(location.search).get("tabId")) || undefined;
+    listen("popup").postMessage({ type: "save-tab", tabId } satisfies PopupRequest);
+    return () => {
+      closing = true;
+      port?.disconnect();
+    };
+  }, []);
+
+  /** One-off messages, so they reach the background even after it restarted. */
+  const tell = (message: PopupAction): Promise<unknown> =>
+    Promise.race([
+      chrome.runtime.sendMessage(message).catch(() => {}),
+      // Never keep the owner waiting on a background that doesn't answer.
+      new Promise((done) => setTimeout(done, 1000)),
+    ]);
+  const withId = (action: (id: string) => void) => {
+    if (saveId.current) action(saveId.current);
+    else waiting.current = action;
+  };
+
+  /** Done or ×: what's left to show if the browser keeps the popup open. */
+  const [closedAs, setClosedAs] = useState<"saved" | "not-saved" | null>(null);
+  const close = (as: "saved" | "not-saved") => {
+    window.close();
+    // Vivaldi sometimes ignores window.close() in a popup (bug #132): say what happened instead.
+    setTimeout(() => setClosedAs(as), 150);
+  };
+  const noteText = useRef("");
+
+  if (closedAs) {
+    return (
+      <Shell>
+        <Message
+          icon={closedAs === "saved" ? CircleCheck : Trash2}
+          title={closedAs === "saved" ? "Saved" : "Moved to Trash"}
+        >
+          You can close this by clicking anywhere outside it.
+        </Message>
+      </Shell>
+    );
+  }
+
+  if (state.state === "signed-out") return <ConnectView />;
+  if (state.state === "cannot") {
+    return (
+      <Shell>
+        <Message icon={AlertCircle} title="This page can't be saved">
+          Only web pages can be saved, not browser pages like Settings.
+        </Message>
+      </Shell>
+    );
+  }
+  if (state.state === "error") {
+    return (
+      <Shell>
+        <Message icon={AlertCircle} title="Couldn't save">
+          {state.message}
+        </Message>
+        <Button size="sm" onClick={() => window.location.reload()}>
+          Try again
+        </Button>
+      </Shell>
+    );
+  }
+
+  const saving = state.state === "saving";
+  const already = state.state === "already";
+  return (
+    <Shell>
+      <div className="flex items-center gap-space-2">
+        <Icon
+          icon={state.state === "queued" ? CloudOff : CircleCheck}
+          className={state.state === "queued" ? "text-ink-3" : "text-primary"}
+        />
+        <div role="status" className="flex-1">
+          <h1 className="type-section">
+            {saving
+              ? "Saving…"
+              : state.state === "queued"
+                ? "Saved, waiting to send"
+                : "Saved to library"}
+          </h1>
+        </div>
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Move to Trash"
+          title="Move to Trash"
+          onClick={() => {
+            clearTimeout(noteTimer.current);
+            withId((clientSaveId) => {
+              void tell({ type: "popup-cancel", clientSaveId }).then(() => close("not-saved"));
+            });
+          }}
+        >
+          <Trash2 />
+        </Button>
+      </div>
+
+      {state.state === "queued" && (
+        <p className="type-small text-ink-3">
+          Shoebox can&apos;t be reached right now. This page goes to your library as soon as it can.
+        </p>
+      )}
+
+      <div className="flex flex-col">
+        <b className="type-body line-clamp-2">{state.title || state.url}</b>
+        <span className="type-meta text-ink-3">{siteOf(state.url)}</span>
+      </div>
+
+      {already && (
+        <div className="flex flex-col gap-space-1 rounded-md bg-surface-2 p-space-2">
+          <span className="type-small flex items-center gap-space-1">
+            <Icon icon={History} size="sm" />
+            <span>
+              <b>Already saved</b>
+              {state.savedAt ? ` · first on ${day(state.savedAt)}` : ""}
+            </span>
+          </span>
+          {state.note && <p className="type-small line-clamp-3 text-ink-3">{state.note}</p>}
+        </div>
+      )}
+
+      <div className="flex flex-col gap-space-1">
+        <Label htmlFor="note">What caught your eye?</Label>
+        <Textarea
+          id="note"
+          rows={2}
+          placeholder={
+            already
+              ? "Optional. Added to the note."
+              : "Optional. Becomes the first line of the note."
+          }
+          onChange={(event) => {
+            const text = event.target.value;
+            noteText.current = text;
+            clearTimeout(noteTimer.current);
+            noteTimer.current = setTimeout(
+              () => withId((clientSaveId) => void tell({ type: "popup-note", clientSaveId, text })),
+              300,
+            );
+          }}
+        />
+      </div>
+
+      <div className="flex gap-space-2">
+        <Button
+          variant="outline"
+          onClick={() => {
+            // Keeps the save, with its note, like Done (spec 2.2).
+            clearTimeout(noteTimer.current);
+            withId((clientSaveId) => {
+              void tell({ type: "popup-done", clientSaveId, text: noteText.current })
+                .then(openLibrary)
+                .then(() => window.close());
+            });
+          }}
+        >
+          <Library />
+          Open library
+        </Button>
+        <Button
+          className="flex-1"
+          onClick={() => {
+            clearTimeout(noteTimer.current);
+            withId((clientSaveId) => {
+              void tell({ type: "popup-done", clientSaveId, text: noteText.current }).then(() =>
+                close("saved"),
+              );
+            });
+          }}
+        >
+          Done
+        </Button>
+      </div>
+    </Shell>
+  );
+}
+
+/** Not connected yet: where the owner connects the extension to their Shoebox (spec 10). */
+function ConnectView() {
+  const [address, setAddress] = useState(DEFAULT_ADDRESS);
+  const [problem, setProblem] = useState<string | null>(null);
+  return (
+    <Shell>
+      <Message icon={Plug} title="Connect to Shoebox">
+        Sign in to Shoebox in this browser first. Then press Connect: a Shoebox tab opens, and you
+        press Connect there too.
+      </Message>
+      <form
+        className="flex flex-col gap-space-3"
+        onSubmit={async (event) => {
+          event.preventDefault();
+          const issue = await startConnecting(address);
+          setProblem(issue);
+          if (!issue) window.close();
+        }}
+      >
+        <div className="flex flex-col gap-space-1">
+          <Label htmlFor="address">Shoebox address</Label>
+          <Input
+            id="address"
+            value={address}
+            onChange={(event) => setAddress(event.target.value)}
+            aria-invalid={problem ? true : undefined}
+            aria-describedby={problem ? "address-problem" : undefined}
+          />
+        </div>
+        {problem && (
+          <p id="address-problem" role="alert" className="type-small text-destructive">
+            {problem}
+          </p>
+        )}
+        <Button type="submit">Connect</Button>
+      </form>
+    </Shell>
+  );
+}
+
+function Shell({ children }: { children: React.ReactNode }) {
+  return <main className="flex w-popup flex-col gap-space-3 p-space-3">{children}</main>;
+}
+
+function Message({
+  icon,
+  title,
+  children,
+}: {
+  icon: typeof Plug;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-space-1">
+      <h1 className="type-section flex items-center gap-space-2">
+        <Icon icon={icon} className="text-ink-3" />
+        {title}
+      </h1>
+      <p className="type-small text-ink-3">{children}</p>
+    </div>
+  );
+}

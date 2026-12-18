@@ -32,6 +32,13 @@ export type LibraryBookmark = {
   categories: CategoryRef[];
   tags: { name: string; ai?: boolean }[];
   note?: string;
+  /** The page's own summary (bookmarks.description; Raindrop's excerpt for imports). */
+  description?: string;
+  /**
+   * While searching: where the words matched when not in the title, and a
+   * snippet with the matched words between U+E000 and U+E001 (spec 5.1).
+   */
+  match?: { field: "note" | "description" | "link"; snippet: string };
   favorite?: boolean;
   /** Archived: out of the main list, still in Archive and search (spec 4.5). */
   archived?: boolean;

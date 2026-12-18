@@ -55,6 +55,128 @@ export type Database = {
           },
         ];
       };
+      ai_suggestions: {
+        Row: {
+          bookmark_id: string | null;
+          category_id: string | null;
+          confidence: number;
+          created_at: string;
+          decided_at: string | null;
+          id: string;
+          kind: Database["public"]["Enums"]["ai_suggestion_kind"];
+          model: string;
+          owner_id: string;
+          proposed_name: string | null;
+          proposed_parent_id: string | null;
+          reason: string;
+          status: Database["public"]["Enums"]["ai_suggestion_status"];
+          target_category_id: string | null;
+          updated_at: string;
+          value: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          bookmark_id?: string | null;
+          category_id?: string | null;
+          confidence: number;
+          created_at?: string;
+          decided_at?: string | null;
+          id?: string;
+          kind: Database["public"]["Enums"]["ai_suggestion_kind"];
+          model: string;
+          owner_id?: string;
+          proposed_name?: string | null;
+          proposed_parent_id?: string | null;
+          reason?: string;
+          status?: Database["public"]["Enums"]["ai_suggestion_status"];
+          target_category_id?: string | null;
+          updated_at?: string;
+          value?: string | null;
+        };
+        Update: {
+          bookmark_id?: string | null;
+          category_id?: string | null;
+          confidence?: number;
+          created_at?: string;
+          decided_at?: string | null;
+          id?: string;
+          kind?: Database["public"]["Enums"]["ai_suggestion_kind"];
+          model?: string;
+          owner_id?: string;
+          proposed_name?: string | null;
+          proposed_parent_id?: string | null;
+          reason?: string;
+          status?: Database["public"]["Enums"]["ai_suggestion_status"];
+          target_category_id?: string | null;
+          updated_at?: string;
+          value?: string | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "ai_suggestions_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_suggestions_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "inbox_bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_suggestions_category_id_fkey";
+            columns: ["category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_suggestions_proposed_parent_id_fkey";
+            columns: ["proposed_parent_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "ai_suggestions_target_category_id_fkey";
+            columns: ["target_category_id"];
+            isOneToOne: false;
+            referencedRelation: "categories";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      ai_usage: {
+        Row: {
+          calls: number;
+          created_at: string;
+          day: string;
+          id: string;
+          owner_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          calls?: number;
+          created_at?: string;
+          day: string;
+          id?: string;
+          owner_id?: string;
+          updated_at?: string;
+        };
+        Update: {
+          calls?: number;
+          created_at?: string;
+          day?: string;
+          id?: string;
+          owner_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       bookmark_categories: {
         Row: {
           added_at: string;
@@ -670,6 +792,7 @@ export type Database = {
       };
     };
     Functions: {
+      approve_category_suggestion: { Args: { suggestion: string }; Returns: string };
       bookmark_site: { Args: { site_name: string; url: string }; Returns: string };
       bookmarks_in_category: {
         Args: { category: string; max_results?: number };
@@ -907,6 +1030,14 @@ export type Database = {
           isSetofReturn: true;
         };
       };
+      search_snippets: {
+        Args: { ids: string[]; query: string };
+        Returns: {
+          field: string;
+          id: string;
+          snippet: string;
+        }[];
+      };
       set_job_worker: { Args: { bypass?: string; url: string }; Returns: undefined };
       snapshot_candidates: {
         Args: Record<PropertyKey, never>;
@@ -917,11 +1048,14 @@ export type Database = {
       };
       snapshots_due: { Args: Record<PropertyKey, never>; Returns: number };
       trash_category: { Args: { category: string }; Returns: number };
+      undo_category_suggestion: { Args: { suggestion: string }; Returns: undefined };
       undo_import: { Args: { target_import: string }; Returns: undefined };
     };
     Enums: {
       activity_event: "saved" | "opened" | "opened_copy" | "shared";
       added_by: "user" | "import" | "ai";
+      ai_suggestion_kind: "category" | "tag" | "icon";
+      ai_suggestion_status: "pending" | "approved" | "rejected";
       bookmark_status: "active" | "archived";
       bookmark_type: "article" | "video" | "image" | "pdf" | "reddit" | "note" | "other";
       category_origin: "user" | "import" | "ai";
@@ -929,7 +1063,7 @@ export type Database = {
       import_source: "raindrop_csv" | "raindrop_html";
       import_status: "uploading" | "queued" | "running" | "done" | "undone";
       job_status: "queued" | "running" | "done" | "failed";
-      job_type: "fetch_details" | "import_batch" | "read_page";
+      job_type: "fetch_details" | "import_batch" | "read_page" | "suggest_categories";
       processing_state: "pending" | "done" | "needs_details";
       saved_via: "android" | "extension" | "web" | "import";
       snapshot_kind: "page" | "raindrop" | "wayback" | "extension";
@@ -1047,6 +1181,8 @@ export const Constants = {
     Enums: {
       activity_event: ["saved", "opened", "opened_copy", "shared"],
       added_by: ["user", "import", "ai"],
+      ai_suggestion_kind: ["category", "tag", "icon"],
+      ai_suggestion_status: ["pending", "approved", "rejected"],
       bookmark_status: ["active", "archived"],
       bookmark_type: ["article", "video", "image", "pdf", "reddit", "note", "other"],
       category_origin: ["user", "import", "ai"],
@@ -1054,7 +1190,7 @@ export const Constants = {
       import_source: ["raindrop_csv", "raindrop_html"],
       import_status: ["uploading", "queued", "running", "done", "undone"],
       job_status: ["queued", "running", "done", "failed"],
-      job_type: ["fetch_details", "import_batch", "read_page"],
+      job_type: ["fetch_details", "import_batch", "read_page", "suggest_categories"],
       processing_state: ["pending", "done", "needs_details"],
       saved_via: ["android", "extension", "web", "import"],
       snapshot_kind: ["page", "raindrop", "wayback", "extension"],

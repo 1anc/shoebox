@@ -58,6 +58,11 @@ export async function fetchDetailsJob(
     const job = await db.insert("jobs", { type: "read_page", bookmark_id: bookmarkId });
     if (job.error) throw new Error(`Couldn't queue the Reader text: ${job.error.message}`);
   }
+
+  // With the details in, AI can suggest categories (spec 4.4). They wait in
+  // Review; a missing job only means no suggestions for this bookmark.
+  const next = await db.insert("jobs", { type: "suggest_categories", bookmark_id: bookmarkId });
+  if (next.error) console.error(`Couldn't queue suggest_categories: ${next.error.message}`);
 }
 
 /**

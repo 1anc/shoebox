@@ -69,14 +69,17 @@ end $$;
 
 do $$ begin perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a"}', false); end $$;
 do $$
-declare r record; live integer; trashed integer;
+declare r record; live integer; trashed integer; trashed_cats integer;
 begin
   select count(*) into live from public.bookmarks where deleted_at is null;
-  -- Earlier checks (activity.sql) may have left other bookmarks in Trash.
+  -- Earlier checks (activity.sql, ai-suggestions.sql) may have left other
+  -- bookmarks and categories in Trash.
   select count(*) into trashed from public.bookmarks where deleted_at is not null;
+  select count(*) into trashed_cats from public.categories where deleted_at is not null;
   select * into r from public.empty_trash();
-  if r.bookmarks <> trashed or r.categories <> 3 then
-    raise exception 'Empty Trash removed % bookmarks and % categories, expected % and 3', r.bookmarks, r.categories, trashed;
+  if r.bookmarks <> trashed or r.categories <> trashed_cats then
+    raise exception 'Empty Trash removed % bookmarks and % categories, expected % and %',
+      r.bookmarks, r.categories, trashed, trashed_cats;
   end if;
   if (select count(*) from public.bookmarks where deleted_at is not null) <> 0
      or (select count(*) from public.categories where deleted_at is not null) <> 0 then
