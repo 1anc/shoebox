@@ -1,0 +1,117 @@
+import type { Session, SessionStore } from "./session";
+
+/** What saving a page answers (apps/web/app/api/extension/save). */
+export type SaveAnswer = {
+  id: string;
+  already: boolean;
+  normalizedUrl: string;
+  /** When it was first saved (ISO time). */
+  savedAt: string | null;
+  /** The note it already has, when it was saved before. */
+  note: string;
+};
+
+/** The extension isn't signed in, or its sign-in ran out: The owner connects again. */
+export class SignedOutError extends Error {
+  constructor() {
+    super("signed-out");
+  }
+}
+/** Shoebox couldn't be reached (offline, or the site is down). Worth trying again. */
+export class OfflineError extends Error {}
+/** Shoebox answered with a problem it explains in plain English. */
+export class ShoeboxError extends Error {}
+
+/** Refresh the sign-in this long before it runs out. */
+const REFRESH_EARLY_S = 60;
+
+/**
+ * Talks to Shoebox's /api/extension calls with the extension's own sign-in,
+ * refreshing it when it's about to run out.
+ */
+export function createApi(store: SessionStore, fetchFn: typeof fetch = fetch, now = Date.now) {
+  // Supabase lets each refresh token be used once, so two refreshes must never overlap.
+  let refreshing: Promise<Session> | null = null;
+
+  async function send(address: string, path: string, init: RequestInit): Promise<Response> {
+    try {
+      // credentials: a Vercel preview needs the browser's Vercel sign-in cookie.
+      return await fetchFn(`${address}${path}`, { ...init, credentials: "include" });
+    } catch {
+      throw new OfflineError("Couldn't reach Shoebox. Check your connection.");
+    }
+  }
+
+  async function refresh(session: Session): Promise<Session> {
+    refreshing ??= (async () => {
+      const response = await send(session.address, "/api/extension/session", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ refreshToken: session.refreshToken }),
+      });
+      if (response.status === 401) {
+        await store.set(null);
+        throw new SignedOutError();
+      }
+      if (!response.ok) throw new OfflineError("Couldn't reach Shoebox's sign-in. Try again.");
+      const fresh = (await response.json()) as Pick<
+        Session,
+        "accessToken" | "refreshToken" | "expiresAt"
+      >;
+      const next = { ...session, ...fresh };
+      await store.set(next);
+      return next;
+    })().finally(() => {
+      refreshing = null;
+    });
+    return refreshing;
+  }
+
+  async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+    let session = await store.get();
+    if (!session) throw new SignedOutError();
+    if (session.expiresAt - REFRESH_EARLY_S <= now() / 1000) session = await refresh(session);
+    const request = (s: Session) =>
+      send(s.address, path, {
+        ...init,
+        headers: {
+          ...(init.body ? { "content-type": "application/json" } : {}),
+          authorization: `Bearer ${s.accessToken}`,
+        },
+      });
+    let response = await request(session);
+    if (response.status === 401) {
+      // The token may have been revoked early; one fresh try.
+      session = await refresh(session);
+      response = await request(session);
+      if (response.status === 401) {
+        await store.set(null);
+        throw new SignedOutError();
+      }
+    }
+    const body = (await response.json().catch(() => ({}))) as { error?: string };
+    if (!response.ok) {
+      if (response.status >= 500 && response.status !== 503) {
+        throw new OfflineError(body.error ?? "Shoebox had a problem. Try again.");
+      }
+      throw new ShoeboxError(body.error ?? "Shoebox had a problem. Try again.");
+    }
+    return body as T;
+  }
+
+  const post = <T>(path: string, body: unknown) =>
+    call<T>(path, { method: "POST", body: JSON.stringify(body) });
+
+  return {
+    /** A note given here is added to the bookmark, below any earlier note. */
+    save: (page: { url: string; title: string; clientSaveId: string; note?: string }) =>
+      post<SaveAnswer>("/api/extension/save", page),
+    addNote: (id: string, note: string) =>
+      post<{ noteAdded: boolean }>("/api/extension/note", { id, note }),
+    cancel: (id: string, clientSaveId: string) =>
+      post<{ ok: true }>("/api/extension/cancel", { id, clientSaveId }),
+    links: () => call<{ links: string[] }>("/api/extension/links"),
+  };
+}
+
+export type Api = ReturnType<typeof createApi>;

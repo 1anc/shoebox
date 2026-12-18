@@ -277,6 +277,7 @@
   --thumb: calc(55px * var(--density));
   --content-max: 760px;
   --reader-max: 38rem;    /* Reader text column: about 70 characters a line */
+  --popup-width: 360px;       /* the Vivaldi extension's toolbar popup */
   --sidebar-w: 264px;
   --detail-w: 460px;
 
