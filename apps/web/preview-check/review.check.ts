@@ -63,9 +63,9 @@ test("Review approves, undoes and skips on the preview", async ({ page }) => {
     await list.getByRole("button", { name: "Approve + new: Check Sourdough" }).click();
     const notice = page.getByRole("status").filter({ hasText: "Created “Check Sourdough”" });
     await expect(notice).toBeVisible();
-    await expect(nav.getByRole("link", { name: /Check Sourdough/ })).toBeVisible({
-      timeout: 10_000,
-    });
+    // The new category sits inside Check Food, so its branch opens first.
+    await nav.getByRole("button", { name: "Expand Check Food" }).click({ timeout: 10_000 });
+    await expect(nav.getByRole("link", { name: /Check Sourdough/ })).toBeVisible();
     const made = (await readRows(owner, "categories")).find((c) => c.name === "Check Sourdough");
     expect(made).toMatchObject({ origin: "ai", parent_id: FOOD, deleted_at: null });
     const links = await readRows(owner, "bookmark_categories");
