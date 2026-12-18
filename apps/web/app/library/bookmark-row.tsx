@@ -4,6 +4,7 @@ import { CategoryLabel } from "@shoebox/ui/shoebox/category-label";
 import { typeIcon } from "@shoebox/ui/shoebox/type-icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { categoryIcon } from "./category-icon";
+import { MatchSnippet } from "./match-snippet";
 import { timeAgo } from "./time-ago";
 import type { LibraryBookmark } from "./types";
 
@@ -75,6 +76,7 @@ export function BookmarkRow({ bookmark: b, active, onOpen }: BookmarkRowProps) {
             </span>
           ) : null}
         </span>
+        {b.match ? <MatchSnippet match={b.match} /> : null}
         <span className="flex flex-wrap items-center gap-x-space-3 gap-y-space-1">
           {b.categories.length ? (
             b.categories.map((c) => (

@@ -1,0 +1,1 @@
+- 2026-12-18 (the owner asked why a result matched; look chosen by Claude, open to change): when a search result's title doesn't show the searched words, a small grey line under its site and date says where they were found ("In the description:", "In your note:" or "In the link:"), then a snippet of up to two lines with the words in bold.
