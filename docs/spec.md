@@ -360,6 +360,8 @@ Each screen and tab appears once the feature behind it is built.
   - Emptying Trash removes them for good.
   - Nothing is removed from Trash automatically. Items stay there until the owner empties Trash or deletes them one by one.
   - The Trash screen lists deleted bookmarks and categories, newest first, each with Restore and Delete forever. Desktop: under Quick filters. Phone: from the Library tab's ⋯ menu.
+  - A category that went to Trash with its subcategories is one row ("Category and 2 subcategories"); Restore and Delete forever cover them all.
+  - Delete forever shows the Undo notice first, and the item is removed only once the notice has gone without Undo.
 - **Archive:** archived bookmarks leave the main list but stay searchable when the Archived filter is on.
 
 ### 4.6 Should

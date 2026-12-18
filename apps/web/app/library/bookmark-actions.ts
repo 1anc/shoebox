@@ -13,7 +13,7 @@ type Done = { ok: true } | { ok: false; error: string };
  */
 async function testChange(
   id: string,
-  change: { favorite?: boolean; archived?: boolean; trashed?: boolean },
+  change: { favorite?: boolean; archived?: boolean; trashed?: boolean; gone?: boolean },
 ): Promise<Done> {
   if (process.env.SHOEBOX_TEST_LIBRARY !== "1")
     return { ok: false, error: "Bookmarks aren't set up on this copy of Shoebox yet." };

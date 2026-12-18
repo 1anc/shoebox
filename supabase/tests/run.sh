@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs every migration, then the privacy, category, filter, activity, import, job clock and snapshot checks, on a fresh database.
+# Runs every migration, then the privacy, category, filter, activity, import, job clock, snapshot and Trash checks, on a fresh database.
 # Then checks that a backup can be restored (backup.sh, BAK-1).
 # Needs a Postgres server; set PGHOST, PGPORT, PGUSER (and PGPASSWORD) to reach it.
 # Usage: supabase/tests/run.sh
@@ -16,4 +16,5 @@ psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f import.sql
 psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f job-clock.sql
 psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f page-content.sql
 psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f snapshots.sql
+psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f trash.sql
 ./backup.sh

@@ -249,7 +249,7 @@ export function placeFilters(place: Place, filters: Filters): Filters {
 const live = async () => (await changedTestLibrary()).filter((b) => !b.trashed && !b.archived);
 
 /** Made-up categories for the browser tests, matching the test library. */
-const testCategories: LibraryCategory[] = [
+export const testCategories: LibraryCategory[] = [
   { id: "food", name: "Food", parent_id: null, icon: "", pinned: false, count: 1 },
   { id: "bread", name: "Bread", parent_id: "food", icon: "croissant", pinned: false, count: 1 },
   { id: "homelab", name: "Homelab", parent_id: null, icon: "server", pinned: false, count: 1 },
@@ -271,7 +271,7 @@ export function testSubtree(id: string): Set<string> {
  */
 export async function loadCategories(): Promise<{
   categories: LibraryCategory[];
-  counts: PlaceCounts;
+  counts: Omit<PlaceCounts, "trash">;
 }> {
   const supabase = await createSupabase();
   if (!supabase) {

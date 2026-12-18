@@ -90,7 +90,13 @@ export const testLibrary: LibraryBookmark[] = [
  */
 export const testTrashed = new Set<string>();
 
-type TestChange = { favorite?: boolean; archived?: boolean; trashed?: boolean };
+type TestChange = {
+  favorite?: boolean;
+  archived?: boolean;
+  trashed?: boolean;
+  /** Deleted forever from Trash. */
+  gone?: boolean;
+};
 
 /**
  * Changes made to test bookmarks while the browser tests run (star, archive,
@@ -113,5 +119,5 @@ export async function testChanges(): Promise<Map<string, TestChange>> {
 /** The test library with this test's changes applied. */
 export async function changedTestLibrary(): Promise<(LibraryBookmark & TestChange)[]> {
   const changes = await testChanges();
-  return testLibrary.map((b) => ({ ...b, ...changes.get(b.id) }));
+  return testLibrary.map((b) => ({ ...b, ...changes.get(b.id) })).filter((b) => !b.gone);
 }
