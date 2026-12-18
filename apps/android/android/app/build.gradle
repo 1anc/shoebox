@@ -13,9 +13,12 @@ android {
     defaultConfig {
         applicationId "app.shoebox"
         minSdkVersion rootProject.ext.minSdkVersion
-        // Each GitHub build gets a higher number, so it installs over the last one.
-        versionCode((System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger())
-        versionName "0.1." + (System.getenv("GITHUB_RUN_NUMBER") ?: "0")
+        // Each GitHub build gets a higher number, so it installs over the last one. Builds from
+        // the old repository went up to 0.1.19 (number 19), and this repository's build numbers
+        // started again at 1, so they count from 1000: Android refuses to install a lower number.
+        def build = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
+        versionCode(1000 + build)
+        versionName "0.2." + build
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
