@@ -1,0 +1,212 @@
+[
+  {
+    "search": "sourdough starter",
+    "expect": "https://www.reddit.com/r/Sourdough/comments/a01/_/",
+    "title": "How to keep a sourdough starter alive while on holiday",
+    "checks": "Words from the title; another sourdough starter post competes",
+    "best": 2
+  },
+  {
+    "search": "grout baking soda",
+    "expect": "https://cleanhouse.example/grout-baking-soda",
+    "title": "Cleaning grout with baking soda and an old toothbrush - before and after",
+    "checks": "Two strong words; a Reddit post about the same trick competes",
+    "best": 1
+  },
+  {
+    "search": "bike chain wax",
+    "expect": "https://cyclingnotes.example/hot-wax-chain",
+    "title": "Why I switched to hot wax for my bike chain",
+    "checks": "Words from the title",
+    "best": 1
+  },
+  {
+    "search": "kündigungsfrist",
+    "expect": "https://expatguide.example/kuendigungsfrist",
+    "title": "Kündigungsfrist explained for renters in Germany",
+    "checks": "A German word inside an English title",
+    "best": 1
+  },
+  {
+    "search": "paperless",
+    "expect": "https://github.com/paperless-ngx/paperless-ngx",
+    "title": "paperless-ngx/paperless-ngx: A community-supported document management system",
+    "checks": "A product name; three bookmarks mention it, the GitHub page is the one",
+    "best": 2
+  },
+  {
+    "search": "best hiking boot",
+    "expect": "https://www.reddit.com/r/hiking/comments/a10/_/",
+    "title": "Best hiking boots for wide feet?",
+    "checks": "Singular search, plural title (boots)",
+    "best": 1
+  },
+  {
+    "search": "lisbon tram",
+    "expect": "https://www.reddit.com/r/lisbon/comments/a11/_/",
+    "title": "Riding tram 28 in Lisbon without the queue",
+    "checks": "Words from the title",
+    "best": 1
+  },
+  {
+    "search": "self hosted photo",
+    "expect": "https://github.com/immich-app/immich",
+    "title": "immich-app/immich: High performance self-hosted photo and video management",
+    "checks": "Two bookmarks for the same tool; the GitHub page is the one",
+    "best": 2
+  },
+  {
+    "search": "feierabend",
+    "expect": "https://news.ycombinator.com/item?id=900014",
+    "title": "The joy of Feierabend: why Germans stop work on time | Hacker News",
+    "checks": "A German word in a Hacker News title",
+    "best": 1
+  },
+  {
+    "search": "obsidian logseq",
+    "expect": "https://news.ycombinator.com/item?id=900015",
+    "title": "Ask HN: Obsidian or Logseq? | Hacker News",
+    "checks": "Two product names",
+    "best": 1
+  },
+  {
+    "search": "30 day squat",
+    "expect": "https://www.reddit.com/r/bodyweightfitness/comments/a17/_/",
+    "title": "30 Day Squat Challenge: my results",
+    "checks": "A number as a word",
+    "best": 1
+  },
+  {
+    "search": "learn japanese kanji",
+    "expect": "https://kanjistudy.example/",
+    "title": "Kanji Study: Learn Japanese Kanji Smarter",
+    "checks": "Three similar pages; this favourite is the one",
+    "best": 1
+  },
+  {
+    "search": "espresso grind",
+    "expect": "https://coffeegeek.example/grinders-under-200",
+    "title": "Espresso grinders under 200 euros, compared",
+    "checks": "Start of a longer word (grinders)",
+    "best": 1
+  },
+  {
+    "search": "rclone crypt",
+    "expect": "https://www.reddit.com/r/selfhosted/comments/a22/_/",
+    "title": "TIL rclone crypt can encrypt your cloud backups without changing anything else",
+    "checks": "Short tool name plus one word",
+    "best": 1
+  },
+  {
+    "search": "excalidraw",
+    "expect": "https://excalidraw.com/",
+    "title": "Excalidraw | Hand-drawn look and feel whiteboard",
+    "checks": "Four Excalidraw bookmarks; the app itself is the one",
+    "best": 1
+  },
+  {
+    "search": "pottery class",
+    "expect": "https://studiolehm.example/beginners",
+    "title": "Pottery class for complete beginners - Studio Lehm",
+    "checks": "Two pottery class bookmarks",
+    "best": 2
+  },
+  {
+    "search": "norway tunnels",
+    "expect": "https://news.ycombinator.com/item?id=900029",
+    "title": "Why Does Norway Have So Many Tunnels? | Hacker News",
+    "checks": "Short memory of a Hacker News title; other Norway posts compete",
+    "best": 1
+  },
+  {
+    "search": "cheap board games",
+    "expect": "https://www.reddit.com/r/boardgames/comments/a32/_/",
+    "title": "Best cheap board games for two?",
+    "checks": "Two near-identical Reddit posts; this favourite is the one",
+    "best": 2
+  },
+  {
+    "search": "3d printer bed",
+    "expect": "https://printguide.example/bed-leveling",
+    "title": "3D printer bed leveling made simple",
+    "checks": "A two-character word",
+    "best": 1
+  },
+  {
+    "search": "kölsch brewery",
+    "expect": "https://www.reddit.com/r/cologne/comments/a35/_/",
+    "title": "Kölsch brewery tour: which ones are worth it?",
+    "checks": "German umlaut typed",
+    "best": 1
+  },
+  {
+    "search": "zeitumstellung",
+    "expect": "https://kalender.example/zeitumstellung",
+    "title": "Zeitumstellung 2027: alle Termine im Überblick",
+    "checks": "German word",
+    "best": 1
+  },
+  {
+    "search": "notion alternative",
+    "expect": "https://anytype.io/",
+    "title": "Anytype | The open source alternative to Notion",
+    "checks": "Words from the title",
+    "best": 1
+  },
+  {
+    "search": "creme brulee",
+    "expect": "https://www.reddit.com/r/Cooking/comments/a38/_/",
+    "title": "Crème brûlée in 20 minutes",
+    "checks": "Accents left out (title: Crème brûlée)",
+    "best": null
+  },
+  {
+    "search": "kolsch brewery",
+    "expect": "https://www.reddit.com/r/cologne/comments/a35/_/",
+    "title": "Kölsch brewery tour: which ones are worth it?",
+    "checks": "Umlaut left out (title: Kölsch)",
+    "best": null
+  },
+  {
+    "search": "imich",
+    "expect": "https://github.com/immich-app/immich",
+    "title": "immich-app/immich: High performance self-hosted photo and video management",
+    "checks": "One-letter typo (SRCH-3)",
+    "best": null
+  },
+  {
+    "search": "espresso machines",
+    "expect": "https://www.reddit.com/r/espresso/comments/a39/_/",
+    "title": "My first espresso machine, a Gaggia Classic",
+    "checks": "Plural search, singular title (SRCH-4)",
+    "best": null
+  },
+  {
+    "search": "button sewing",
+    "expect": "https://www.youtube.com/watch?v=t40",
+    "title": "How to sew a button so it never falls off",
+    "checks": "Word form (sewing vs sew)",
+    "best": null
+  },
+  {
+    "search": "dishwasher smart home",
+    "expect": "https://www.reddit.com/r/homeassistant/comments/a41/_/",
+    "title": "Got our dishwasher talking to HA!",
+    "checks": "Smart Home is only the category; the title says HA",
+    "best": null
+  },
+  {
+    "search": "keepass backup",
+    "expect": "https://www.reddit.com/r/KeePass/comments/a42/_/",
+    "title": "Backup routine 2.0",
+    "checks": "KeePass is only the subreddit, in the link",
+    "best": null
+  },
+  {
+    "search": "patagonia repair",
+    "expect": "https://wornwear.example/patagonia-repair-guide",
+    "title": "Welcome to Worn Wear",
+    "checks": "Patagonia repair is only in the link",
+    "best": null
+  }
+]

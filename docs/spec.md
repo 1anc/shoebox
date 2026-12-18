@@ -404,7 +404,7 @@ Each screen and tab appears once the feature behind it is built.
 
 **Acceptance checks**
 - `SRCH-1` On the 9,000 imported bookmarks, results appear in about 300 ms after typing stops, on the phone and on desktop. Offline, title matches still appear.
-- `SRCH-2` Golden set: The owner supplies 20 to 30 real searches, each with the bookmark they expect at the top. They run in CI on every pull request, and a change that worsens any of them can't be merged. The owner supplies them before Phase 1 ends.
+- `SRCH-2` Golden set: The owner supplies 20 to 30 real searches, each with the bookmark they expect at the top. They run on every pull request, and a change that worsens any of them can't be merged. The owner supplies them before Phase 1 ends. The real searches stay private; a public set of searches over a made-up library runs alongside them (`tests/golden/`).
 - `SRCH-3` A typo of one letter still finds the bookmark.
 - `SRCH-4` Searching "Rezept" finds a German page titled "Rezepte", and "recipe" finds "recipes".
 
