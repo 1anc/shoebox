@@ -89,7 +89,7 @@ test("Trash works on the preview", async ({ page }) => {
     }).toPass({ timeout: 15_000 });
   });
 
-  await test.step("Empty Trash asks once, then removes everything", async () => {
+  await test.step("Empty Trash asks once, offers Undo, then removes everything", async () => {
     await side("Library").click();
     await list.getByRole("button", { name: /Check other article/ }).click();
     await page
@@ -103,8 +103,19 @@ test("Trash works on the preview", async ({ page }) => {
     await shot(page, "empty-trash-dialog");
     await dialog.getByRole("button", { name: "Empty Trash" }).click();
     await expect(page.getByText("Trash is empty")).toBeVisible();
-    await page.reload();
-    await expect(page.getByText("Trash is empty")).toBeVisible();
+    // Undo brings it back.
+    await notice.getByRole("button", { name: "Undo" }).click();
+    await expect(page.getByText("1 item, newest first")).toBeVisible();
+    // Again, and let the notice run out (pointer away so it doesn't wait).
+    await page.getByRole("button", { name: "Empty Trash" }).click();
+    await dialog.getByRole("button", { name: "Empty Trash" }).click();
+    await expect(notice).toContainText("Trash emptied");
+    await page.mouse.move(0, 0);
+    await expect(notice).not.toContainText("Trash emptied", { timeout: 25_000 });
+    await expect(async () => {
+      await page.reload();
+      await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 20_000 });
     await expect(side("Trash")).toContainText("0");
   });
 });

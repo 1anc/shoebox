@@ -36,8 +36,8 @@ import { useUndo } from "./undo";
  * The Trash screen (spec 4.5, design-decisions.md "Trash and first run"):
  * deleted bookmarks and categories, newest first. Each row has Restore; Delete
  * forever sits in the row's ⋯ menu and shows an Undo notice first: the item
- * is only removed once the notice has gone. Empty Trash is the one action
- * that asks first. Nothing leaves Trash on its own.
+ * is only removed once the notice has gone. Empty Trash asks first, then
+ * works the same way, with its own Undo notice. Nothing leaves Trash on its own.
  */
 export function TrashView({ items }: { items: TrashItem[] }) {
   const say = useUndo();
@@ -45,8 +45,6 @@ export function TrashView({ items }: { items: TrashItem[] }) {
   // Rows hidden while their Delete forever can still be undone.
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [asking, setAsking] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [problem, setProblem] = useState<string | null>(null);
   const shown = items.filter((t) => !leaving.has(t.id));
 
   const hide = (id: string, on: boolean) =>
@@ -88,13 +86,24 @@ export function TrashView({ items }: { items: TrashItem[] }) {
     });
   }
 
-  async function empty() {
-    setBusy(true);
-    const done = await emptyTrash();
-    setBusy(false);
-    if (!done.ok) return setProblem(done.error);
+  // Asked once, then the same as Delete forever: the rows go at once and the
+  // database is emptied only when the Undo notice goes without Undo.
+  function empty() {
+    const ids = shown.map((t) => t.id);
     setAsking(false);
-    say({ text: "Trash emptied" });
+    setLeaving((now) => new Set([...now, ...ids]));
+    say({
+      text: "Trash emptied",
+      back: async () => {
+        setLeaving((now) => new Set([...now].filter((id) => !ids.includes(id))));
+        return { ok: true };
+      },
+      commit: async () => {
+        const done = await emptyTrash();
+        if (!done.ok) setLeaving((now) => new Set([...now].filter((id) => !ids.includes(id))));
+        return done;
+      },
+    });
   }
 
   return (
@@ -113,13 +122,7 @@ export function TrashView({ items }: { items: TrashItem[] }) {
         </Button>
         <h1 className="type-page min-w-0 flex-1 truncate">Trash</h1>
         {shown.length ? (
-          <DangerButton
-            size="sm"
-            onClick={() => {
-              setProblem(null);
-              setAsking(true);
-            }}
-          >
+          <DangerButton size="sm" onClick={() => setAsking(true)}>
             Empty Trash
           </DangerButton>
         ) : null}
@@ -203,19 +206,15 @@ export function TrashView({ items }: { items: TrashItem[] }) {
               Delete {shown.length} {shown.length === 1 ? "item" : "items"} forever?
             </DialogTitle>
             <DialogDescription>
-              Everything in Trash is removed for good. This can&apos;t be undone.
+              Everything in Trash is removed for good. You can still undo it for a few seconds
+              afterwards.
             </DialogDescription>
           </DialogHeader>
-          {problem ? (
-            <p role="alert" className="type-small text-danger">
-              {problem}
-            </p>
-          ) : null}
           <DialogFooter>
             <Button variant="ghost" onClick={() => setAsking(false)}>
               Cancel
             </Button>
-            <DangerButton final disabled={busy} onClick={() => void empty()}>
+            <DangerButton final onClick={empty}>
               Empty Trash
             </DangerButton>
           </DialogFooter>

@@ -73,7 +73,8 @@ test("Delete forever waits for its Undo notice, then removes the bookmark", asyn
   await expect(page.getByRole("button", { name: /hip mobility/ })).toHaveCount(0);
 });
 
-test("Empty Trash asks once, then removes everything in Trash", async ({ page }) => {
+test("Empty Trash asks once, offers Undo, then removes everything in Trash", async ({ page }) => {
+  await page.clock.install();
   await moveToTrash(page, /hip mobility/);
   await moveToTrash(page, /Quiet cafés/);
   await page.goto("/trash");
@@ -83,6 +84,18 @@ test("Empty Trash asks once, then removes everything in Trash", async ({ page })
   await dialog.getByRole("button", { name: "Empty Trash" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.getByText("Trash is empty")).toBeVisible();
+  // Undo: both are back.
+  await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+  await expect(page.getByText("2 items, newest first")).toBeVisible();
+  // Again, and let the notice run out: now Trash is empty for good.
+  await page.getByRole("button", { name: "Empty Trash" }).click();
+  await dialog.getByRole("button", { name: "Empty Trash" }).click();
+  await page.clock.fastForward(16_000);
+  await expect(page.getByRole("status")).not.toContainText("Trash emptied");
+  await expect(async () => {
+    await page.reload();
+    await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 1000 });
+  }).toPass();
   await page.goto("/");
   await expect(page.getByRole("button", { name: /Quiet cafés/ })).toHaveCount(0);
 });
