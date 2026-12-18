@@ -9,7 +9,7 @@
 import { AwsClient } from "aws4fetch";
 
 /** What a file is for; the second part of its key. */
-export type StorageArea = "snapshots" | "reader";
+export type StorageArea = "snapshots" | "reader" | "reddit";
 
 /** "<owner>/<area>/<bookmark>/<name>": every file sits under its owner. */
 export function storageKey(

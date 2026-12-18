@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import AxeBuilder from "@axe-core/playwright";
 import type { BrowserContext, Page, Worker } from "@playwright/test";
 import { ADDRESS, expect, test } from "./fixtures";
@@ -288,6 +289,68 @@ test("Open library keeps the save and opens Shoebox (spec 2.2)", async ({
   await expect
     .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/note")?.body)
     .toMatchObject({ id: "bm-1", note: "Read later" });
+});
+
+// A made-up Reddit post page (tests/fixtures/reddit), with one "more replies"
+// loader that adds a comment when clicked, like Reddit's own page does.
+const REDDIT_POST = "https://www.reddit.com/r/Sourdough/comments/abc123/my_first_sourdough_loaf/";
+const redditPage = readFileSync(
+  new URL("../../../tests/fixtures/reddit/post.html", import.meta.url),
+  "utf8",
+).replace(
+  "</shreddit-comment-tree>",
+  `<faceplate-partial loading="action" src="/svc/shreddit/more-comments/x"><button>1 more reply</button></faceplate-partial>
+  </shreddit-comment-tree>
+  <script>
+    document.querySelector("faceplate-partial button").addEventListener("click", () => {
+      const more = document.createElement("shreddit-comment");
+      for (const [k, v] of Object.entries({ thingid: "t1_c7", parentid: "t1_c4", author: "hidden", score: "5", depth: "1" })) more.setAttribute(k, v);
+      more.innerHTML = '<div slot="comment"><p>I was hidden</p></div>';
+      document.querySelector("shreddit-comment-tree").append(more);
+    });
+  </script>`,
+);
+
+test("saving a Reddit post sends its comments, hidden replies included (spec 3)", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  test.slow();
+  await connect(context, extensionId, background);
+  await context.route("https://www.reddit.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: redditPage }),
+  );
+  const tab = await context.newPage();
+  await tab.goto(REDDIT_POST);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/reddit")?.body, {
+      timeout: 30_000,
+    })
+    .toMatchObject({
+      id: "bm-1",
+      capture: {
+        post: { redditId: "abc123", title: "My first sourdough loaf", subreddit: "r/Sourdough" },
+      },
+    });
+  const sent = shoebox.calls.find((c) => c.path === "/api/extension/reddit")!.body as {
+    capture: { comments: { id: string; body: string }[] };
+  };
+  expect(sent.capture.comments.map((c) => c.id)).toEqual([
+    "c1",
+    "c2",
+    "c3",
+    "c4",
+    "c5",
+    "c7",
+    "c6",
+  ]);
+  expect(sent.capture.comments.find((c) => c.id === "c7")?.body).toBe("I was hidden");
+  // The page wasn't moved.
+  expect(await tab.evaluate(() => window.scrollY)).toBe(0);
 });
 
 test("the popup passes the accessibility scan", async ({ context, background, extensionId }) => {
