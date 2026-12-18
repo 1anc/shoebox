@@ -16,4 +16,5 @@ psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f import.sql
 psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f job-clock.sql
 psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f page-content.sql
 psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f snapshots.sql
+psql -v ON_ERROR_STOP=1 -q -X -d "$db" -f ai-suggestions.sql
 ./backup.sh

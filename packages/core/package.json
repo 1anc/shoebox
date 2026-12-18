@@ -20,7 +20,10 @@
     "./import/import-batch-job": "./src/import/import-batch-job.ts",
     "./ai": "./src/ai/index.ts",
     "./enrich/reader-doc": "./src/enrich/reader-doc.ts",
-    "./enrich/read-page-job": "./src/enrich/read-page-job.ts"
+    "./enrich/read-page-job": "./src/enrich/read-page-job.ts",
+    "./ai/budget": "./src/ai/budget.ts",
+    "./organize/ai-categories": "./src/organize/ai-categories.ts",
+    "./organize/suggest-categories-job": "./src/organize/suggest-categories-job.ts"
   },
   "scripts": {
     "lint": "eslint .",
