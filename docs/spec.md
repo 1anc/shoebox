@@ -462,6 +462,7 @@ Each screen and tab appears once the feature behind it is built.
 ### 6.1 The bookmark page (Must, Phase 1; tabs arrive with their features)
 
 - On the phone a bookmark opens as its own screen. On desktop it opens in the right panel (section 1b).
+- On the phone, the phone's Back button (or Back gesture) closes the bookmark and returns to the list, in the app and in a phone browser. Closing it with × does the same. In the app, Back otherwise goes back to the previous Shoebox page, and leaves the app only from the first one.
 - The top bar has Back (phone) or × (desktop, at the left end), then Open original, Star and ⋯. Everything else is in the ⋯ menu.
 - Four tabs sit under the top bar: **Page · Reader · Saved copy · Details**.
   - **Page** (Must, Phase 1): the live site shown inside the app. This is where a bookmark opens, Reddit included.

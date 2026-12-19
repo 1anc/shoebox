@@ -1,7 +1,7 @@
 "use client";
 
 import { Archive, Calendar, CircleAlert, Star, StickyNote, type LucideIcon } from "lucide-react";
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { buildTree, findCategories, flatten } from "@shoebox/core/organize";
 import {
   contentTypes,
@@ -33,25 +33,10 @@ import type { FilterCounts } from "./filter-counts";
 import { contentTypeIcon } from "./filter-row";
 import type { Place } from "./load";
 import type { LibraryCategory } from "./types";
+import { useWide } from "./use-wide";
 
 /** Sites shown before searching; the rest are found by typing. */
 const SITES_SHOWN = 12;
-
-/** The width where the sidebar shows (Tailwind lg). */
-const WIDE = "(min-width: 64rem)";
-
-/** Opens as a side panel on a wide screen, a bottom sheet on a phone (spec 5.2). */
-function useWide(): boolean {
-  return useSyncExternalStore(
-    (cb) => {
-      const m = window.matchMedia(WIDE);
-      m.addEventListener("change", cb);
-      return () => m.removeEventListener("change", cb);
-    },
-    () => window.matchMedia(WIDE).matches,
-    () => false,
-  );
-}
 
 /**
  * The Filters panel (spec 5.2). Every option shows how many bookmarks it
