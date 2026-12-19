@@ -54,8 +54,8 @@ test("tags work on the preview", async ({ page }) => {
   await test.step("add tags; an existing tag is reused, ignoring capitals", async () => {
     await add(/Check lasagne/, "check-recipe");
     await add(/Check ramen/, "check-recipes");
-    const tags = await add(/Check ramen/, "check-noodles");
-    await tags.getByRole("button", { name: "Add tag" }).click();
+    await add(/Check ramen/, "check-noodles");
+    // The box stays open after Enter, ready for the next tag.
     await panel.getByRole("textbox", { name: "Add a tag" }).fill("CHECK-REC");
     await expect(
       panel
