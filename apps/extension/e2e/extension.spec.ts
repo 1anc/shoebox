@@ -419,3 +419,27 @@ test("the popup passes the accessibility scan", async ({ context, background, ex
     results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
   ).toEqual([]);
 });
+
+// Red buttons sit apart from safe ones (design decision 2026-12-19): Move to
+// Trash at the bottom left, Open library and Done on the right.
+test("Move to Trash is red, at the bottom left, apart from Open library and Done", async ({
+  context,
+  background,
+  extensionId,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  const trash = popup.getByRole("button", { name: "Move to Trash" });
+  await expect(trash).toHaveAttribute("data-danger", "everyday");
+  const a = await trash.boundingBox();
+  const b = await popup.getByRole("button", { name: "Open library" }).boundingBox();
+  const done = await popup.getByRole("button", { name: "Done" }).boundingBox();
+  if (!a || !b || !done) throw new Error("button not on screen");
+  expect(Math.abs(a.y - b.y)).toBeLessThan(4);
+  expect(Math.abs(b.y - done.y)).toBeLessThan(4);
+  expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(24);
+  expect(done.x).toBeGreaterThan(b.x);
+});

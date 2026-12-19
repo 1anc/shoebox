@@ -5,6 +5,7 @@ import { Input } from "@shoebox/ui/components/input";
 import { Label } from "@shoebox/ui/components/label";
 import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
+import { DangerButton } from "@shoebox/ui/shoebox/danger-button";
 import { startConnecting } from "../lib/connect";
 import { openLibrary } from "../lib/open-library";
 import type { PopupAction, PopupRequest, SaveState } from "../lib/messages";
@@ -146,20 +147,6 @@ export function Popup() {
                 : "Saved to library"}
           </h1>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Move to Trash"
-          title="Move to Trash"
-          onClick={() => {
-            clearTimeout(noteTimer.current);
-            withId((clientSaveId) => {
-              void tell({ type: "popup-cancel", clientSaveId }).then(() => close("not-saved"));
-            });
-          }}
-        >
-          <Trash2 />
-        </Button>
       </div>
 
       {state.state === "queued" && (
@@ -208,7 +195,19 @@ export function Popup() {
         />
       </div>
 
+      {/* Red on the left, apart from Open library and Done (design decision 2026-12-19). */}
       <div className="flex gap-space-2">
+        <DangerButton
+          onClick={() => {
+            clearTimeout(noteTimer.current);
+            withId((clientSaveId) => {
+              void tell({ type: "popup-cancel", clientSaveId }).then(() => close("not-saved"));
+            });
+          }}
+        >
+          Move to Trash
+        </DangerButton>
+        <span className="flex-1" />
         <Button
           variant="outline"
           onClick={() => {
@@ -225,7 +224,6 @@ export function Popup() {
           Open library
         </Button>
         <Button
-          className="flex-1"
           onClick={() => {
             clearTimeout(noteTimer.current);
             withId((clientSaveId) => {
