@@ -37,6 +37,45 @@ describe("the duplicate key", () => {
   });
 });
 
+describe("the duplicate key of a Reddit post (Issue #61)", () => {
+  const key = "reddit.com/comments/1abc23";
+
+  it("is the post ID, whichever app or link form it came from", () => {
+    for (const link of [
+      "https://www.reddit.com/r/BuyFromEU/comments/1abc23/mistral_5_flash/",
+      "https://www.reddit.com/r/BuyFromEU/comments/1abc23/mistral_5_flash/?share_id=x&utm_source=share",
+      "https://reddit.com/r/buyfromeu/comments/1abc23",
+      "https://old.reddit.com/r/BuyFromEU/comments/1abc23/mistral_5_flash/",
+      "https://m.reddit.com/r/BuyFromEU/comments/1abc23/",
+      "https://np.reddit.com/r/BuyFromEU/comments/1ABC23",
+      "https://www.reddit.com/comments/1abc23",
+      "https://redd.it/1abc23",
+      "https://share.redd.it/preview/post/1abc23",
+      "https://www.reddit.com/gallery/1abc23",
+      "https://www.reddit.com/user/someone/comments/1abc23/a_title/",
+      // A single comment's link saves the whole post (spec 3, "Reddit links").
+      "https://www.reddit.com/r/BuyFromEU/comments/1abc23/comment/k9x8y7z/",
+      "https://www.reddit.com/r/BuyFromEU/comments/1abc23/mistral_5_flash/k9x8y7z/",
+    ]) {
+      expect(normalizeLink(link), link).toBe(key);
+    }
+  });
+
+  it("keeps other Reddit links as they are, including share links until they are followed", () => {
+    expect(normalizeLink("https://www.reddit.com/r/BuyFromEU/")).toBe("reddit.com/r/BuyFromEU");
+    expect(normalizeLink("https://www.reddit.com/r/BuyFromEU/s/AbCd123")).toBe(
+      "reddit.com/r/BuyFromEU/s/AbCd123",
+    );
+    expect(normalizeLink("https://i.redd.it/abc123.jpg")).toBe("i.redd.it/abc123.jpg");
+    expect(normalizeLink("https://notreddit.com/comments/1abc23")).toBe(
+      "notreddit.com/comments/1abc23",
+    );
+    expect(normalizeLink("https://www.reddit.com/r/a/comments/1abc23")).not.toBe(
+      normalizeLink("https://www.reddit.com/r/a/comments/1abc24"),
+    );
+  });
+});
+
 describe("finding links in text", () => {
   it("finds the first link and leaves closing punctuation out", () => {
     expect(findFirstLink("see (https://example.com/x). and https://b.example/y")?.link).toBe(

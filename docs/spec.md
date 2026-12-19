@@ -251,7 +251,8 @@ Each screen and tab appears once the feature behind it is built.
   - snapshotted, in one tap
 
 **Reddit links**
-- Short share links from the Reddit app (`reddit.com/r/…/s/…`) are followed to the real post before the duplicate check.
+- A Reddit post is recognised by its post ID, whatever form its link takes: with or without its title words, any subreddit spelling, `old.`/`m.`, `redd.it/…`, a gallery link or a single comment's link. So sharing the same post from a Reddit app and from the browser finds the one bookmark.
+- Short share links from the Reddit app (`reddit.com/r/…/s/…`) are followed to the real post before the duplicate check. (Today they are followed by the background job after saving, so a second copy can still be made if the post was saved before under another link; the copy is not merged automatically.)
 - A link to a single comment saves the whole post, and the bookmark opens Reader at that comment.
 
 **Capture routes, most reliable first**

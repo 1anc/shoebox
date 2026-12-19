@@ -67,13 +67,41 @@ export function cleanLink(input: string): string {
 }
 
 /**
+ * A Reddit post's ID, read from any of the links apps share for it:
+ * /r/sub/comments/ID/title, /comments/ID, /user/name/comments/ID, /gallery/ID,
+ * redd.it/ID, share.redd.it/preview/post/ID, or a single comment's link (which saves the whole post, spec 3).
+ * The same post comes from different apps with different links (Issue #61),
+ * so its ID is what makes it the same bookmark. Null for anything else,
+ * including the Reddit app's /s/ share links, whose post is only known once
+ * the server follows them.
+ */
+function redditPostId(url: URL): string | null {
+  const host = bareHost(url.hostname);
+  const parts = url.pathname.split("/").filter(Boolean);
+  const id = (p: string | undefined) => (p && /^[a-z0-9]{3,12}$/i.test(p) ? p.toLowerCase() : null);
+  if (host === "redd.it") return parts.length === 1 ? id(parts[0]) : null;
+  if (host === "share.redd.it") {
+    // share.redd.it/preview/post/ID
+    return parts[0] === "preview" && parts[1] === "post" ? id(parts[2]) : null;
+  }
+  if (host !== "reddit.com" && !host.endsWith(".reddit.com")) return null;
+  const [first, second, third, fourth] = parts.map((p) => p.toLowerCase());
+  if (first === "comments" || first === "gallery") return id(second);
+  if ((first === "r" || first === "u" || first === "user") && third === "comments")
+    return id(fourth);
+  return null;
+}
+
+/**
  * The key used to spot a link that is already saved: the cleaned link
  * without http(s), "www.", the #part or a trailing slash, with the host in
- * lower case and the parameters sorted.
+ * lower case and the parameters sorted. A Reddit post's key is its post ID.
  */
 export function normalizeLink(input: string): string {
   const url = parseLink(cleanLink(input));
   if (!url) return input.trim().toLowerCase();
+  const post = redditPostId(url);
+  if (post) return `reddit.com/comments/${post}`;
   url.searchParams.sort();
   const path = url.pathname.replace(/\/+$/, "");
   const query = url.searchParams.toString();

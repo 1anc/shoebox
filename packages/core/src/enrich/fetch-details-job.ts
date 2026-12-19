@@ -8,6 +8,7 @@ import type { Row } from "@shoebox/db";
 import { detailsFromOembed, extractDetails, oembedAddress, type PageDetails } from "./details";
 import { fetchPage } from "./fetch-page";
 import { wantsReaderText } from "./read-page-job";
+import { normalizeLink } from "../url";
 import { readRedditLink, redditDetails } from "./reddit";
 
 type OwnerDb = ReturnType<typeof asOwner>;
@@ -74,9 +75,21 @@ export async function fetchDetailsJob(
 async function storeRedditDetails(
   db: OwnerDb,
   bookmark: Saved,
-  found: { details: PageDetails | null; complete: boolean },
+  found: { details: PageDetails | null; complete: boolean; finalUrl: string },
 ): Promise<void> {
   const { details, complete } = found;
+  // A share link (/r/x/s/…) only shows its post once followed: from now on it
+  // is found by the post's key, like any other link to that post (Issue #61).
+  if (readRedditLink(bookmark.url)?.kind === "share") {
+    const key = normalizeLink(found.finalUrl);
+    if (key.startsWith("reddit.com/comments/")) {
+      const keyed = await db.update("bookmarks", { normalized_url: key }).eq("id", bookmark.id);
+      // 23505: that post is already saved as another bookmark; this one keeps its own key.
+      if (keyed.error && keyed.error.code !== "23505") {
+        console.error(`Couldn't store the post's key: ${keyed.error.message}`);
+      }
+    }
+  }
   const update = await db
     .update("bookmarks", {
       title: bookmark.title || details?.title || "",
