@@ -1,10 +1,26 @@
-import { AlertCircle, CircleCheck, CloudOff, History, Library, Plug, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  CircleCheck,
+  CloudOff,
+  History,
+  Library,
+  MoreHorizontal,
+  Plug,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Input } from "@shoebox/ui/components/input";
 import { Label } from "@shoebox/ui/components/label";
 import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@shoebox/ui/components/dropdown-menu";
 import { captureKey, describeCapture, type CaptureStatus } from "../lib/capture-progress";
 import { startConnecting } from "../lib/connect";
 import { openLibrary } from "../lib/open-library";
@@ -148,20 +164,45 @@ export function Popup() {
                 : "Saved to library"}
           </h1>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Move to Trash"
-          title="Move to Trash"
-          onClick={() => {
-            clearTimeout(noteTimer.current);
-            withId((clientSaveId) => {
-              void tell({ type: "popup-cancel", clientSaveId }).then(() => close("not-saved"));
-            });
-          }}
-        >
-          <Trash2 />
-        </Button>
+        {/* Open library and Move to Trash are kept out of sight in ⋯, so Done is
+            the one button (design decisions 2026-12-19): both are rarely wanted
+            right after saving. Move to Trash is last, after a line. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="More">
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              onSelect={() => {
+                // Keeps the save, with its note, like Done (spec 2.2).
+                clearTimeout(noteTimer.current);
+                withId((clientSaveId) => {
+                  void tell({ type: "popup-done", clientSaveId, text: noteText.current })
+                    .then(openLibrary)
+                    .then(() => window.close());
+                });
+              }}
+            >
+              <Library />
+              Open library
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => {
+                clearTimeout(noteTimer.current);
+                withId((clientSaveId) => {
+                  void tell({ type: "popup-cancel", clientSaveId }).then(() => close("not-saved"));
+                });
+              }}
+            >
+              <Trash2 />
+              Move to Trash
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {state.state === "queued" && (
@@ -222,21 +263,6 @@ export function Popup() {
       </div>
 
       <div className="flex gap-space-2">
-        <Button
-          variant="outline"
-          onClick={() => {
-            // Keeps the save, with its note, like Done (spec 2.2).
-            clearTimeout(noteTimer.current);
-            withId((clientSaveId) => {
-              void tell({ type: "popup-done", clientSaveId, text: noteText.current })
-                .then(openLibrary)
-                .then(() => window.close());
-            });
-          }}
-        >
-          <Library />
-          Open library
-        </Button>
         <Button
           className="flex-1"
           onClick={() => {
