@@ -31,10 +31,14 @@ import { ReaderTab } from "./reader-tab";
 import { SavedCopyTab } from "./saved-copy-tab";
 import type { LibraryBookmark, LibraryCategory } from "./types";
 import { useUndo } from "./undo";
+import type { View } from "./use-open-address";
 
 type BookmarkPanelProps = {
   bookmark: LibraryBookmark;
   categories: LibraryCategory[];
+  /** The open tab. It lives in the page address, so a reload keeps it (Issue #86). */
+  tab: View;
+  onTabChange: (tab: View) => void;
   onClose: () => void;
 };
 
@@ -43,17 +47,22 @@ type BookmarkPanelProps = {
  * of the top bar, away from Star and ⋯ (design-decisions.md). Tabs: Page,
  * Reader, Saved copy and Details (spec 6.1). On the
  * phone it covers the list but not the tab bar (prototype). A text
- * note has no page, so it shows Details only. A bookmark always opens on Page
- * (the parent remounts this panel for each bookmark). Opens are counted
+ * note has no page, so it shows Details only. A bookmark opens on Page; the
+ * open tab is kept by the parent, in the address, so a reload keeps it. Opens are counted
  * where the owner opens a bookmark (app-shell.tsx), not here.
  *
  * Star marks a favorite. ⋯ holds Archive (or Unarchive) and Move to Trash,
  * each with an Undo notice (spec 4.5). Once archived or in Trash, the
  * bookmark leaves the list, and the panel closes with it.
  */
-export function BookmarkPanel({ bookmark: b, categories, onClose }: BookmarkPanelProps) {
+export function BookmarkPanel({
+  bookmark: b,
+  categories,
+  tab,
+  onTabChange: setTab,
+  onClose,
+}: BookmarkPanelProps) {
   const isNote = b.type === "note";
-  const [tab, setTab] = useState("page");
   const say = useUndo();
   // The star changes at once; the server's answer follows (spec 1: feedback in 100 ms).
   const [favorite, setFavoriteShown] = useState(!!b.favorite);
@@ -141,7 +150,11 @@ export function BookmarkPanel({ bookmark: b, categories, onClose }: BookmarkPane
           <DetailsTab bookmark={b} categories={categories} />
         </div>
       ) : (
-        <UnderlineTabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
+        <UnderlineTabs
+          value={tab}
+          onValueChange={(v) => setTab(v as View)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <UnderlineTabsList aria-label="Bookmark views" className="flex-none px-space-2">
             <UnderlineTabsTrigger value="page">Page</UnderlineTabsTrigger>
             <UnderlineTabsTrigger value="reader">Reader</UnderlineTabsTrigger>

@@ -32,10 +32,9 @@ test("Reader shows the article in plain blocks, with Aa (VIEW-2)", async ({ page
   await panel.getByRole("button", { name: "Text size" }).click();
   await page.getByRole("radio", { name: "Large" }).click();
   await expect(article).toHaveClass(/type-reader-l/);
-  // The choice is kept on this device.
+  // The choice is kept on this device. A reload keeps the bookmark open on Reader (Issue #86).
   await page.reload();
-  await page.getByRole("button", { name: /sourdough starter/ }).click();
-  await page.getByRole("tab", { name: "Reader" }).click();
+  await expect(page.getByRole("tab", { name: "Reader", selected: true })).toBeVisible();
   await expect(page.getByRole("article")).toHaveClass(/type-reader-l/);
 
   const results = await new AxeBuilder({ page }).analyze();
