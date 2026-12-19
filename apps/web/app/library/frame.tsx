@@ -34,6 +34,8 @@ type FrameValue = {
   go: (place: string | null) => void;
   /** The Categories page's search, sort and "Show empty", kept while the owner opens a category. */
   categoriesView: CategoriesView;
+  /** How many items are in Trash, for the Library's ⋯ menu. */
+  trashCount: number;
   setCategoriesView: Dispatch<SetStateAction<CategoriesView>>;
 };
 
@@ -48,6 +50,7 @@ const FrameContext = createContext<FrameValue>({
   go: () => {},
   categoriesView: FIRST_VIEW,
   setCategoriesView: () => {},
+  trashCount: 0,
 });
 
 /** What the list screens share with the frame around them. */
@@ -55,10 +58,10 @@ export function useFrame() {
   return useContext(FrameContext);
 }
 
-/** Places with their own address, besides categories (spec 1b: Inbox, Quick filters, the Categories page, Review). */
-const PLACES = ["inbox", "favorites", "archive", "trash", "categories", "review"];
+/** Places with their own address, besides categories (spec 1b: Inbox, Trash, the Categories page, Review). */
+const PLACES = ["inbox", "trash", "categories", "review"];
 
-/** The place an address shows: a category id, "inbox", a quick filter, "categories", "review", or null for the Library. */
+/** The place an address shows: a category id, "inbox", "trash", "categories", "review", or null for the Library. */
 function placeOf(path: string): string | null {
   const named = path.slice(1);
   if (PLACES.includes(named)) return named;
@@ -122,6 +125,7 @@ export function Frame({
         go: setGoing,
         categoriesView,
         setCategoriesView,
+        trashCount: counts.trash,
       }}
     >
       <UndoProvider>

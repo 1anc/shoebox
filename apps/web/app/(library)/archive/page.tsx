@@ -1,8 +1,11 @@
-import { LibraryPage, type PageParams } from "@/app/library/library-page";
+import { redirect } from "next/navigation";
+import type { PageParams } from "@/app/library/library-page";
+import { filteredLibrary } from "@/app/library/filtered-library";
 
-/** Archive (spec 1b Quick filters, 4.5): archived bookmarks, newest first, and searchable. */
+/**
+ * Archive is the Library with the Archived filter on, not a screen of its
+ * own (spec 1b, 4.5). Old links and bookmarks to /archive land there.
+ */
 export default async function Archive({ searchParams }: { searchParams: Promise<PageParams> }) {
-  const params = await searchParams;
-  const q = typeof params.q === "string" ? params.q : "";
-  return <LibraryPage place={{ kind: "archive" }} query={q} params={params} />;
+  redirect(filteredLibrary(await searchParams, "archived"));
 }

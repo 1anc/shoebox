@@ -21,7 +21,7 @@ export type FilterCounts = {
 export const TIME_ZONE_COOKIE = "shoebox-tz";
 
 /** Cookie with the sort the Library or the Inbox remembers on this device. */
-export function sortCookieName(place: "library" | "inbox" | "favorites" | "archive"): string {
+export function sortCookieName(place: "library" | "inbox"): string {
   return `shoebox-sort-${place}`;
 }
 

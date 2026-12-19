@@ -57,15 +57,10 @@ export function toLibraryBookmark(row: ListedRow): LibraryBookmark {
 }
 
 /**
- * Where the list is: the whole Library, the Inbox, one category, or a quick
- * filter: Favorites or Archive (spec 1b, 2.4, 4.1, 4.5).
+ * Where the list is: the whole Library, the Inbox or one category (spec 1b,
+ * 2.4, 4.1). Favorites and Archive are filters on the Library (spec 4.5).
  */
-export type Place =
-  | { kind: "library" }
-  | { kind: "inbox" }
-  | { kind: "category"; id: string }
-  | { kind: "favorites" }
-  | { kind: "archive" };
+export type Place = { kind: "library" } | { kind: "inbox" } | { kind: "category"; id: string };
 
 /** Filters and sort for the list (spec 5.2, 5.3). Without them: newest first. */
 export type ListOptions = {
@@ -186,7 +181,7 @@ async function loadList(
   const sort = options.sort === "best" && !q ? "newest" : (options.sort ?? (q ? "best" : "newest"));
   if (!supabase) {
     let sample = process.env.SHOEBOX_TEST_LIBRARY === "1" ? await testPlace(place) : [];
-    sample = sampleSort(sampleFilter(sample, placeFilters(place, filters), testSubtree), sort);
+    sample = sampleSort(sampleFilter(sample, filters, testSubtree), sort);
     const word = q.toLowerCase();
     const has = (b: LibraryBookmark) =>
       [b.title, b.description ?? "", b.note ?? ""].some((t) => t.toLowerCase().includes(word));
@@ -232,22 +227,13 @@ async function loadList(
           ? await supabase
               .rpc("bookmarks_in_category", { category: place.id, max_results: PAGE_SIZE })
               .select(WITH_LINKS)
-          : place.kind === "favorites"
-            ? await supabase
-                .from("bookmarks")
-                .select(WITH_LINKS)
-                .is("deleted_at", null)
-                .eq("status", "active")
-                .eq("is_favorite", true)
-                .order("saved_at", { ascending: false })
-                .limit(PAGE_SIZE)
-            : await supabase
-                .from("bookmarks")
-                .select(WITH_LINKS)
-                .is("deleted_at", null)
-                .eq("status", place.kind === "archive" ? "archived" : "active")
-                .order("saved_at", { ascending: false })
-                .limit(PAGE_SIZE);
+          : await supabase
+              .from("bookmarks")
+              .select(WITH_LINKS)
+              .is("deleted_at", null)
+              .eq("status", "active")
+              .order("saved_at", { ascending: false })
+              .limit(PAGE_SIZE);
     if (error) throw new Error(`Couldn't load the library: ${error.message}`);
     return (data ?? []).map((row) =>
       "bookmark_categories" in row
@@ -257,12 +243,11 @@ async function loadList(
   }
 
   // Ranked full-text search, limited to the person's own bookmarks by Row
-  // Level Security. Archived bookmarks are searched only inside Archive (spec 4.5).
-  const search = supabase
+  // Level Security. Archived bookmarks are searched only with the Archived
+  // filter on, which goes through the filter function above (spec 4.5).
+  const { data, error } = await supabase
     .rpc("search_bookmarks", { query: q, max_results: PAGE_SIZE })
-    .eq("status", place.kind === "archive" ? "archived" : "active");
-  const { data, error } =
-    place.kind === "favorites" ? await search.eq("is_favorite", true) : await search;
+    .eq("status", "active");
   if (error) throw new Error(`Couldn't search: ${error.message}`);
   let found = data;
   if (place.kind === "inbox" || place.kind === "category") {
@@ -286,17 +271,11 @@ async function loadList(
 export async function testPlace(place: Place): Promise<LibraryBookmark[]> {
   let sample = (await changedTestLibrary()).filter((b) => !b.trashed);
   if (place.kind === "inbox") sample = sample.filter((b) => !b.categories.length);
-  if (place.kind === "favorites") sample = sample.filter((b) => b.favorite);
   if (place.kind === "category") {
     const inside = testSubtree(place.id);
     sample = sample.filter((b) => b.categories.some((c) => c.id && inside.has(c.id)));
   }
   return sample;
-}
-
-/** Archive shows only archived bookmarks, whatever the Archived filter says. */
-export function placeFilters(place: Place, filters: Filters): Filters {
-  return place.kind === "archive" ? { ...filters, archived: true } : filters;
 }
 
 /** The test bookmarks in the main list: not archived, not in Trash. */
@@ -320,8 +299,7 @@ export function testSubtree(id: string): Set<string> {
 
 /**
  * Every live category, with its bookmark count, and how many bookmarks are
- * in the Library, the Inbox, Favorites and Archive (spec 1b, 2.4, 4.1 and
- * 4.5), for the sidebar.
+ * in the Library and the Inbox (spec 1b, 2.4, 4.1), for the sidebar.
  */
 export async function loadCategories(): Promise<{
   categories: LibraryCategory[];
@@ -335,22 +313,16 @@ export async function loadCategories(): Promise<{
       counts: {
         library: on ? (await live()).length : 0,
         inbox: on ? (await live()).filter((b) => !b.categories.length).length : 0,
-        favorites: on ? (await live()).filter((b) => b.favorite).length : 0,
-        archive: on
-          ? (await changedTestLibrary()).filter((b) => !b.trashed && b.archived).length
-          : 0,
       },
     };
   }
   const notTrashed = () =>
     supabase.from("bookmarks").select("id", { count: "exact", head: true }).is("deleted_at", null);
-  const [cats, counts, inbox, library, favorites, archive] = await Promise.all([
+  const [cats, counts, inbox, library] = await Promise.all([
     supabase.from("categories").select("id, name, parent_id, icon, pinned").is("deleted_at", null),
     supabase.rpc("category_counts"),
     supabase.from("inbox_bookmarks").select("id", { count: "exact", head: true }),
     notTrashed().eq("status", "active"),
-    notTrashed().eq("status", "active").eq("is_favorite", true),
-    notTrashed().eq("status", "archived"),
   ]);
   if (cats.error) throw new Error(`Couldn't load categories: ${cats.error.message}`);
   if (counts.error) throw new Error(`Couldn't count categories: ${counts.error.message}`);
@@ -360,8 +332,6 @@ export async function loadCategories(): Promise<{
     counts: {
       library: library.count ?? 0,
       inbox: inbox.count ?? 0,
-      favorites: favorites.count ?? 0,
-      archive: archive.count ?? 0,
     },
   };
 }
