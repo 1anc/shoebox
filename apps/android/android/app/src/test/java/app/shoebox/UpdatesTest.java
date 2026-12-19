@@ -5,42 +5,40 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
-import java.util.Arrays;
-import java.util.List;
 import org.junit.Test;
 
-/** Which build from GitHub "Update available" offers (Updates.java). */
+/** Which build "Update available" offers (Updates.java). */
 public class UpdatesTest {
-    private static final String MAIN = "Built from main, talking to live Shoebox.";
+    private static final String MAIN = "Built from main, build 12, talking to live Shoebox.";
+    private static final String URL = "https://example.com/shoebox-12.apk";
 
     @Test
-    public void readsTheBuildNumberOfThisAppsReleasesFromMain() {
-        assertEquals(12, Updates.buildOf("live", "android-live-12", MAIN));
-        assertEquals(-1, Updates.buildOf("live", "android-preview-12", MAIN));
-        assertEquals(-1, Updates.buildOf("preview", "android-live-12", MAIN));
-        assertEquals(-1, Updates.buildOf("live", "preview-check-91", MAIN));
-        assertEquals(-1, Updates.buildOf("live", "android-live-x", MAIN));
-        assertEquals(-1, Updates.buildOf("live", null, MAIN));
+    public void readsTheBuildNumberFromTheApkName() {
+        assertEquals(12, Updates.buildOfApk("shoebox-12.apk"));
+        assertEquals(12, Updates.buildOfApk("shoebox-test-12.apk"));
+        assertEquals(-1, Updates.buildOfApk("shoebox.apk"));
+        assertEquals(-1, Updates.buildOfApk("save-sheet.png"));
+        assertEquals(-1, Updates.buildOfApk(null));
+    }
+
+    @Test
+    public void offersANewerBuildFromMain() {
+        Updates.Release r = Updates.pick(MAIN, "shoebox-12.apk", URL, 10);
+        assertEquals(12, r.build);
+        assertEquals(URL, r.apkUrl);
+    }
+
+    @Test
+    public void neverOffersTheSameOrAnOlderBuild() {
+        assertNull(Updates.pick(MAIN, "shoebox-12.apk", URL, 12));
+        assertNull(Updates.pick(MAIN, "shoebox-12.apk", URL, 13));
     }
 
     @Test
     public void neverOffersABuildMadeFromABranch() {
-        assertEquals(-1, Updates.buildOf("live", "android-live-12", "Built from claude/some-branch, talking to live Shoebox."));
-        assertEquals(-1, Updates.buildOf("live", "android-live-12", null));
-    }
-
-    @Test
-    public void offersTheNewestHigherBuild() {
-        List<String[]> releases = Arrays.asList(
-                new String[] {"android-live-9", MAIN, "https://example.com/9.apk"},
-                new String[] {"android-live-12", MAIN, "https://example.com/12.apk"},
-                new String[] {"android-live-11", MAIN, "https://example.com/11.apk"},
-                new String[] {"android-live-14", "Built from a-branch, talking to live Shoebox.", "https://example.com/14.apk"},
-                new String[] {"android-live-13", MAIN, ""});
-        Updates.Release r = Updates.newest(releases, "live", 10);
-        assertEquals(12, r.build);
-        assertEquals("https://example.com/12.apk", r.apkUrl);
-        assertNull(Updates.newest(releases, "live", 12));
+        assertNull(Updates.pick("Built from claude/some-branch, talking to live Shoebox.", "shoebox-12.apk", URL, 10));
+        assertNull(Updates.pick(null, "shoebox-12.apk", URL, 10));
+        assertNull(Updates.pick(MAIN, "shoebox-12.apk", "", 10));
     }
 
     @Test

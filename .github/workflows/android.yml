@@ -132,3 +132,12 @@ jobs:
             --notes "Built from ${{ github.ref_name }}, talking to $talks."
           # The emulator's picture of the save sheet, to compare with the phone.
           if [ -f save-sheet.png ]; then gh release upload "android-$APP-${{ github.run_number }}" save-sheet.png; fi
+          # The app's "Update available" reads one fixed release per app (Updates.java), so it
+          # always finds the newest build from main, however many other releases there are.
+          if [ "${{ github.ref_name }}" = main ]; then
+            gh release delete "android-$APP-latest" --cleanup-tag --yes || true
+            gh release create "android-$APP-latest" "$apk" \
+              --prerelease --target "${{ github.sha }}" \
+              --title "$title, newest build from main" \
+              --notes "Built from main, build ${{ github.run_number }}, talking to $talks."
+          fi
