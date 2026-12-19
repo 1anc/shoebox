@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { bookmarkActivity, resetTestUser, signInPath } from "./test-user";
+import { bookmarkActivity, readRows, resetTestUser, signInPath } from "./test-user";
 
 /**
  * The saving slice on a real preview (Issue #5): sign in, "+ New" for a link,
@@ -161,7 +161,31 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     const row = dialog.getByRole("list", { name: "Categories" });
     const suggested = row.getByRole("button", { name: /\(suggested\)$/ });
     // Details first, then the AI: a few seconds on a quiet preview.
-    await expect(suggested.first()).toBeVisible({ timeout: SUGGEST_WAIT });
+    try {
+      await expect(suggested.first()).toBeVisible({ timeout: SUGGEST_WAIT });
+    } catch (error) {
+      // Say why: a job still queued (the AI asked us to slow down, or a
+      // retry), a job that failed, or an answer below the thresholds.
+      const jobs = (await readRows(ownerId, "jobs")).filter((j) =>
+        ["fetch_details", "suggest_categories"].includes(String(j.type)),
+      );
+      const asked = await readRows(ownerId, "ai_suggestions");
+      console.log(
+        "No suggestion arrived. Jobs:",
+        JSON.stringify(
+          jobs.map(({ type, status, attempts, run_after, last_error }) => ({
+            type,
+            status,
+            attempts,
+            run_after,
+            last_error,
+          })),
+        ),
+        "Suggestions stored:",
+        asked.length,
+      );
+      throw error;
+    }
     const seconds = ((Date.now() - saved) / 1000).toFixed(1);
     test
       .info()
