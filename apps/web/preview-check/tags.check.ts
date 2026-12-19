@@ -87,6 +87,8 @@ test("tags work on the preview", async ({ page }) => {
     await tags.getByRole("button", { name: "Remove tag check-noodles" }).click();
     await expect(notice).toContainText("Removed #check-noodles");
     await notice.getByRole("button", { name: "Undo" }).click();
+    // Wait for Undo to finish before reloading, or the reload cancels it.
+    await expect(has(tags, "check-noodles")).toBeVisible({ timeout: 15_000 });
     const again = await tagsOf(/Check ramen/);
     await expect(has(again, "check-noodles")).toBeVisible();
   });
@@ -104,7 +106,9 @@ test("tags work on the preview", async ({ page }) => {
     await merge();
     await expect(notice).toContainText("Merged #check-recipes into #check-recipe");
     await shot(page, "tags-merged");
+    const merged = page.getByRole("list", { name: "Tags", exact: true });
     await notice.getByRole("button", { name: "Undo" }).click();
+    await expect(has(merged, "check-recipes")).toBeVisible({ timeout: 15_000 });
     const back = await tagsOf(/Check ramen/);
     await expect(has(back, "check-recipes")).toBeVisible();
     // The lasagne kept its own #check-recipe.
@@ -146,6 +150,7 @@ test("tags work on the preview", async ({ page }) => {
     await expect(notice).toContainText("Removed #check-soup from 1 bookmark");
     await expect(has(tags, "check-soup")).toHaveCount(0);
     await notice.getByRole("button", { name: "Undo" }).click();
+    await expect(has(tags, "check-soup")).toBeVisible({ timeout: 15_000 });
     await expect(has(await tagsOf(/Check ramen/), "check-soup")).toBeVisible();
   });
 });
