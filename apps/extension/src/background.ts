@@ -10,8 +10,16 @@ import type {
   PopupAction,
   PopupRequest,
   RedditCaptured,
+  RedditProgress,
   SaveState,
 } from "./lib/messages";
+import {
+  captureKey,
+  drawRing,
+  isCapturing,
+  ringFraction,
+  type CaptureStatus,
+} from "./lib/capture-progress";
 import {
   PopupSave,
   saveLink,
@@ -21,7 +29,6 @@ import {
   type RecordStore,
   type SaveRecord,
 } from "./lib/saver";
-import { openLibrary } from "./lib/open-library";
 import { SavedLinks } from "./lib/saved-links";
 import { chromeSessionStore, sessionFromConnect } from "./lib/session";
 
@@ -81,7 +88,11 @@ async function refreshSavedLinks() {
 async function markTab(tabId: number, url: string | undefined) {
   await ready;
   const isSaved = saved.has(url);
-  await chrome.action.setBadgeText({ tabId, text: isSaved ? "✓" : "" });
+  // While a Reddit capture's ring is filling, the ✓ waits until it's done (the owner's choice).
+  const key = captureKey(tabId);
+  const capture = (await chrome.storage.session.get(key))[key] as CaptureStatus | undefined;
+  const capturing = isCapturing(capture);
+  await chrome.action.setBadgeText({ tabId, text: isSaved && !capturing ? "✓" : "" });
   await chrome.action.setTitle({
     tabId,
     title: isSaved ? "Shoebox: already saved" : "Save to Shoebox",
@@ -95,6 +106,8 @@ async function markAllTabs() {
 }
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  // A new page in the tab: an earlier Reddit capture's progress no longer applies.
+  if (change.url) void chrome.storage.session.remove(captureKey(tabId));
   if (change.url || change.status === "complete") void markTab(tabId, tab.url);
 });
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
@@ -177,6 +190,7 @@ chrome.runtime.onConnect.addListener((port) => {
       // now, not after Shoebox answers: Vivaldi can stop the background
       // before then, and the tab carries on by itself.
       if (tab?.id !== undefined && tab.url && isRedditPost(tab.url) && save.started) {
+        void chrome.storage.session.remove(captureKey(tab.id));
         void captureReddit(tab.id, { clientSaveId: id, url: tab.url, title: tab.title ?? "" });
       }
     });
@@ -269,34 +283,101 @@ async function bookmarkFor(message: RedditCaptured): Promise<string> {
   return answer.id;
 }
 
-chrome.runtime.onMessage.addListener((message: RedditCaptured) => {
+// Progress for the toolbar ring and the popup ------------------------------------
+
+async function setCaptureStatus(tabId: number, status: CaptureStatus) {
+  await chrome.storage.session.set({ [captureKey(tabId)]: status });
+}
+
+let iconPicture: Promise<ImageBitmap> | null = null;
+function icon(): Promise<ImageBitmap> {
+  iconPicture ??= fetch(chrome.runtime.getURL("icons/icon-32.png"))
+    .then((response) => response.blob())
+    .then((blob) => createImageBitmap(blob));
+  return iconPicture;
+}
+
+/** Draws the ring on this tab's toolbar icon; null puts the plain icon back. */
+async function showRing(tabId: number, fraction: number | null) {
+  if (fraction === null) {
+    await chrome.action.setIcon({
+      tabId,
+      path: { 16: "icons/icon-16.png", 32: "icons/icon-32.png" },
+    });
+    return;
+  }
+  const picture = await icon();
+  await chrome.action.setIcon({
+    tabId,
+    imageData: {
+      16: drawRing(picture, 16, fraction, badgeColour()),
+      32: drawRing(picture, 32, fraction, badgeColour()),
+    },
+  });
+}
+
+chrome.runtime.onMessage.addListener((message: RedditProgress, sender) => {
+  const tabId = sender.tab?.id;
+  if (message?.type !== "reddit-progress" || tabId === undefined) return;
+  const { loaded, total, cap } = message;
+  void (async () => {
+    // A late progress note never undoes a capture that has already finished.
+    const key = captureKey(tabId);
+    const current = (await chrome.storage.session.get(key))[key] as CaptureStatus | undefined;
+    if (current && current.state !== "saving") return;
+    await setCaptureStatus(tabId, { state: "saving", loaded, total, cap, at: Date.now() });
+    await chrome.action.setBadgeText({ tabId, text: "" });
+    await showRing(tabId, ringFraction(loaded, total, cap));
+  })().catch(() => {});
+});
+
+chrome.runtime.onMessage.addListener((message: RedditCaptured, sender) => {
   if (message?.type !== "reddit-captured") return;
+  const tabId = sender.tab?.id;
+  const finish = async (status: CaptureStatus) => {
+    if (tabId === undefined) return;
+    await setCaptureStatus(tabId, status);
+    await showRing(tabId, null).catch(() => {});
+    // The ring is gone: the ✓ comes back.
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab) await markTab(tabId, tab.url);
+  };
   void (async () => {
     await ready;
     const id = await bookmarkFor(message);
-    if (message.capture) await api.reddit(id, message.capture);
-    else await api.redditProblem(id, "no-post");
-  })().catch((error: unknown) => console.warn("Couldn't send the Reddit comments", error));
+    if (message.capture) {
+      const answer = await api.reddit(id, message.capture);
+      await finish({
+        state: "done",
+        kept: answer.commentsSaved,
+        total: message.capture.post.commentCount ?? null,
+      });
+    } else {
+      await api.redditProblem(id, "no-post");
+      await finish({ state: "failed", reason: "unreadable" });
+    }
+  })().catch(async (error: unknown) => {
+    console.warn("Couldn't send the Reddit comments", error);
+    await finish({ state: "failed", reason: "not-sent" }).catch(() => {});
+  });
 });
 
 // Right-click: save a link (spec 2.2) -------------------------------------------
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
-    id: "save-link",
-    title: "Save link to Shoebox",
-    contexts: ["link"],
-  });
-  // Right-click on the toolbar button (spec 2.2).
-  chrome.contextMenus.create({
-    id: "open-library",
-    title: "Open library",
-    contexts: ["action"],
+  // Clear first, so items from an older version (such as "Open library" on the
+  // toolbar button, now the browser's own "Shoebox" item via homepage_url in
+  // the manifest) don't stay behind after an update.
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: "save-link",
+      title: "Save link to Shoebox",
+      contexts: ["link"],
+    });
   });
 });
 
 chrome.contextMenus.onClicked.addListener(async (info) => {
-  if (info.menuItemId === "open-library") return void openLibrary();
   if (info.menuItemId !== "save-link" || !info.linkUrl) return;
   const state = await saveLink(api, outbox, saveOptions(), info.linkUrl);
   const messages: Partial<Record<SaveState["state"], string>> = {
