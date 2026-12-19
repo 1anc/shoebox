@@ -353,6 +353,50 @@ test("saving a Reddit post sends its comments, hidden replies included (spec 3)"
   expect(await tab.evaluate(() => window.scrollY)).toBe(0);
 });
 
+// Seen in Vivaldi (Dec 19): opening every loader at once made Reddit say
+// "You've been rate limited". Loaders are opened a couple at a time.
+test("a Reddit post's hidden replies are opened gently, a couple at a time", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  test.slow();
+  await connect(context, extensionId, background);
+  const loaders = Array.from(
+    { length: 8 },
+    (_, i) =>
+      `<faceplate-partial loading="action" src="/svc/shreddit/more-comments/m${i}"><button>${i + 1} more replies</button></faceplate-partial>`,
+  ).join("");
+  const page = readFileSync(
+    new URL("../../../tests/fixtures/reddit/post.html", import.meta.url),
+    "utf8",
+  ).replace(
+    "</shreddit-comment-tree>",
+    `${loaders}</shreddit-comment-tree>
+    <script>
+      window.clicks = [];
+      for (const b of document.querySelectorAll("faceplate-partial button")) {
+        b.addEventListener("click", () => window.clicks.push(performance.now()));
+      }
+    </script>`,
+  );
+  await context.route("https://www.reddit.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: page }),
+  );
+  const tab = await context.newPage();
+  await tab.goto(REDDIT_POST);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect
+    .poll(() => shoebox.calls.some((c) => c.path === "/api/extension/reddit"), { timeout: 60_000 })
+    .toBe(true);
+  const clicks = await tab.evaluate(() => (window as unknown as { clicks: number[] }).clicks);
+  // All of them opened in the end, but never more than 2 within 2 seconds.
+  expect(clicks).toHaveLength(8);
+  for (let i = 2; i < clicks.length; i++) expect(clicks[i]! - clicks[i - 2]!).toBeGreaterThan(2000);
+});
+
 // Seen in Vivaldi (Dec 19): the save arrived but the comments never did,
 // because the background was stopped before Shoebox answered the save.
 test("a Reddit post's comments still arrive when the background is stopped mid-save", async ({

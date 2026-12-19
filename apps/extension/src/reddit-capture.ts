@@ -24,9 +24,15 @@ export type CaptureOptions = {
 
 const CLICKED = "sbClicked";
 
-/** Clicks every "more replies" loader not clicked yet. Returns how many. */
-function openHiddenReplies(): number {
-  let clicked = 0;
+/**
+ * Opening many at once makes Reddit answer "You've been rate limited"
+ * (seen Dec 19; Phase 0 saw the same after ~25 quick requests), so only a
+ * couple are opened each round.
+ */
+const PER_ROUND = 2;
+
+/** The "more replies" and "more comments" loaders not opened yet, top of the page first. */
+function hiddenReplies(): HTMLElement[] {
   // Reddit's next page of top-level comments only loads when scrolled to.
   // A tap-to-load copy of it loads without moving the page.
   for (const lazy of document.querySelectorAll('faceplate-partial[loading="lazy"]')) {
@@ -35,25 +41,33 @@ function openHiddenReplies(): number {
     copy.setAttribute("loading", "action");
     lazy.replaceWith(copy);
   }
+  const found: HTMLElement[] = [];
   for (const loader of document.querySelectorAll<HTMLElement>(
     'faceplate-partial[loading="action"]',
   )) {
-    if (loader.dataset[CLICKED]) continue;
-    loader.dataset[CLICKED] = "1";
-    (loader.querySelector("button") ?? loader).click();
-    clicked++;
+    if (!loader.dataset[CLICKED]) found.push(loader);
   }
   for (const button of document.querySelectorAll<HTMLButtonElement>(
     "shreddit-comment-tree button, shreddit-comment button",
   )) {
-    if (button.dataset[CLICKED]) continue;
+    // A loader's own button is opened through its loader, never twice.
+    if (button.dataset[CLICKED] || button.closest("faceplate-partial")) continue;
     const label = (button.textContent ?? "").trim().toLowerCase();
-    if (!/^(\d+ )?more repl|view more comments|load more comments/.test(label)) continue;
-    button.dataset[CLICKED] = "1";
-    button.click();
-    clicked++;
+    if (/^(\d+ )?more repl|view more comments|load more comments/.test(label)) found.push(button);
   }
-  return clicked;
+  return found;
+}
+
+/** Opens up to `PER_ROUND` hidden pieces. Returns how many it opened. */
+function openHiddenReplies(): number {
+  const next = hiddenReplies().slice(0, PER_ROUND);
+  for (const piece of next) {
+    piece.dataset[CLICKED] = "1";
+    const target =
+      piece.localName === "faceplate-partial" ? (piece.querySelector("button") ?? piece) : piece;
+    target.click();
+  }
+  return next.length;
 }
 
 const commentCount = () => document.querySelectorAll("shreddit-comment").length;
