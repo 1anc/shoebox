@@ -28,7 +28,7 @@ import {
   DropdownMenuTrigger,
 } from "@shoebox/ui/components/dropdown-menu";
 import { Input } from "@shoebox/ui/components/input";
-import { DangerButton } from "@shoebox/ui/shoebox/danger-button";
+import { DangerButton, DangerDialogFooter } from "@shoebox/ui/shoebox/danger-button";
 import { IconPicker } from "@shoebox/ui/shoebox/icon-picker";
 import {
   inboxIfTrashed,
@@ -311,14 +311,14 @@ export function CategoryManager({
               {problem}
             </p>
           ) : null}
-          <DialogFooter>
+          <DangerDialogFooter>
             <Button variant="outline" onClick={close}>
               Cancel
             </Button>
             <DangerButton disabled={busy} onClick={() => void trash()}>
               Move to Trash
             </DangerButton>
-          </DialogFooter>
+          </DangerDialogFooter>
         </DialogContent>
       </Dialog>
     </ManageContext.Provider>

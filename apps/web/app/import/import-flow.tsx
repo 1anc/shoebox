@@ -16,11 +16,10 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@shoebox/ui/components/dialog";
-import { DangerButton } from "@shoebox/ui/shoebox/danger-button";
+import { DangerButton, DangerDialogFooter } from "@shoebox/ui/shoebox/danger-button";
 import { Icon } from "@shoebox/ui/icon";
 import { Progress } from "@shoebox/ui/components/progress";
 import {
@@ -514,11 +513,12 @@ function DoneView({
         </section>
       ) : null}
 
-      <div className="flex gap-space-2">
+      {/* Undo (red) sits apart from Open, on the left (design decision 2026-12-19). */}
+      <div className="flex flex-wrap justify-between gap-space-2">
+        <UndoButton id={step.id} count={(r.imported ?? 0) + (r.merged ?? 0)} onUndone={onUndone} />
         <Button asChild>
           <Link href="/">Open the library</Link>
         </Button>
-        <UndoButton id={step.id} count={(r.imported ?? 0) + (r.merged ?? 0)} onUndone={onUndone} />
       </div>
     </section>
   );
@@ -555,14 +555,14 @@ function UndoButton({ id, count, onUndone }: { id: string; count: number; onUndo
               {error}
             </p>
           ) : null}
-          <DialogFooter>
+          <DangerDialogFooter>
             <Button variant="ghost" onClick={() => setOpen(false)}>
               Keep it
             </Button>
             <DangerButton final disabled={busy} onClick={() => void undo()}>
               Undo import
             </DangerButton>
-          </DialogFooter>
+          </DangerDialogFooter>
         </DialogContent>
       </Dialog>
     </>
