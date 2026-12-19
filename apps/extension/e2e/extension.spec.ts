@@ -310,6 +310,8 @@ const redditPage = readFileSync(
       for (const [k, v] of Object.entries({ thingid: "t1_c7", parentid: "t1_c4", author: "hidden", score: "5", depth: "1" })) more.setAttribute(k, v);
       more.innerHTML = '<div slot="comment"><p>I was hidden</p></div>';
       document.querySelector("shreddit-comment-tree").append(more);
+      // Like Reddit's own loader, it's replaced by what it loaded.
+      document.querySelector("faceplate-partial").remove();
     });
   </script>`,
 );
@@ -359,8 +361,9 @@ test("saving a Reddit post sends its comments, hidden replies included (spec 3)"
 });
 
 // Seen in Vivaldi (Dec 19): opening every loader at once made Reddit say
-// "You've been rate limited". Loaders are opened a couple at a time.
-test("a Reddit post's hidden replies are opened gently, a couple at a time", async ({
+// "You've been rate limited". Loaders start a couple at a time, speed up
+// while Reddit answers, and one Reddit didn't answer is tried once more.
+test("a Reddit post's hidden replies are opened gently, and retried once", async ({
   context,
   background,
   extensionId,
@@ -382,7 +385,13 @@ test("a Reddit post's hidden replies are opened gently, a couple at a time", asy
     <script>
       window.clicks = [];
       for (const b of document.querySelectorAll("faceplate-partial button")) {
-        b.addEventListener("click", () => window.clicks.push(performance.now()));
+        let tries = 0;
+        b.addEventListener("click", () => {
+          window.clicks.push(performance.now());
+          tries += 1;
+          // The first loader fails once (Reddit didn't answer), the rest load.
+          if (b.textContent !== "1 more replies" || tries > 1) b.closest("faceplate-partial").remove();
+        });
       }
     </script>`,
   );
@@ -400,9 +409,9 @@ test("a Reddit post's hidden replies are opened gently, a couple at a time", asy
   const clicks = await tab.evaluate(() => (window as unknown as { clicks: number[] }).clicks);
   // The ✓ waits while the ring fills, and is back once the comments are done.
   await expect.poll(() => badgeOf(background, REDDIT_POST)).toBe("✓");
-  // All of them opened in the end, but never more than 2 within 2 seconds.
-  expect(clicks).toHaveLength(8);
-  for (let i = 2; i < clicks.length; i++) expect(clicks[i]! - clicks[i - 2]!).toBeGreaterThan(2000);
+  // All 8 opened in the end, the one that failed twice; only 2 in the first round.
+  expect(clicks).toHaveLength(9);
+  expect(clicks[2]! - clicks[0]!).toBeGreaterThan(2000);
 });
 
 // Seen in Vivaldi (Dec 19): the save arrived but the comments never did,
