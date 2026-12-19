@@ -8,7 +8,7 @@ The browser extension (spec section 2.2). It saves the page you're on, or any li
 2. In Vivaldi, type `vivaldi://extensions` in the address bar and press Enter.
 3. Switch on **Developer mode** (top right of that page).
 4. Press **Load unpacked** and pick the unzipped folder (the one with `manifest.json` inside).
-5. Vivaldi lists **Shoebox**. Vivaldi says it can "read your browsing history": that's how the ✓ knows which page you're on. The list of your saved links stays inside the extension.
+5. Vivaldi lists **Shoebox**. Vivaldi says it can "read your browsing history": that's how the ✓ knows which page you're on. The list of your saved links stays inside the extension. It also asks for **www.reddit.com**: after you save a Reddit post, it reads the post and its comments from that tab (spec 3).
 6. Pin it: click the puzzle-piece (Extensions) button in the toolbar and choose to show Shoebox in the toolbar.
 
 ## Connect it to your library
@@ -20,7 +20,7 @@ The browser extension (spec section 2.2). It saves the page you're on, or any li
 
 ## Updating it
 
-Replace the folder's contents with the new version, then press the round arrow (Reload) on the Shoebox card in `vivaldi://extensions`.
+Replace the folder's contents with the new version, then press the round arrow (Reload) on the Shoebox card in `vivaldi://extensions`. If a new version asks for more access (such as www.reddit.com in 0.2.0), Vivaldi may switch the extension off until you allow it on that card.
 
 ## For developers
 

@@ -34,6 +34,21 @@ describe("asOwner (architecture pattern 10, MU-1)", () => {
     expect(calls).toContainEqual(["insert", { type: "fetch_details", owner_id: "owner-a" }]);
   });
 
+  it("stamps every row of a batch with the owner", () => {
+    const { client, calls } = recorder();
+    asOwner(client, "owner-a").insertMany("jobs", [
+      { type: "fetch_details" },
+      { type: "read_page", owner_id: "owner-b" } as never,
+    ]);
+    expect(calls).toContainEqual([
+      "insert",
+      [
+        { type: "fetch_details", owner_id: "owner-a" },
+        { type: "read_page", owner_id: "owner-a" },
+      ],
+    ]);
+  });
+
   it("runs owner-scoped database functions for the owner only", () => {
     const { client, calls } = recorder();
     asOwner(client, "owner-a").rpc("import_raindrop_batch", {

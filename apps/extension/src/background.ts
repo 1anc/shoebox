@@ -5,7 +5,13 @@
  */
 import { createApi, SignedOutError } from "./lib/api";
 import { badgeColour } from "./lib/badge-colour";
-import type { ConnectRequest, PopupAction, PopupRequest, SaveState } from "./lib/messages";
+import type {
+  ConnectRequest,
+  PopupAction,
+  PopupRequest,
+  RedditCaptured,
+  SaveState,
+} from "./lib/messages";
 import {
   PopupSave,
   saveLink,
@@ -167,6 +173,11 @@ chrome.runtime.onConnect.addListener((port) => {
           }
         } else tellPopup(id, state);
       });
+      // A Reddit post: read its comments from the tab too (spec 3).
+      await save.sent;
+      if (tab?.id !== undefined && save.bookmarkId && isRedditPost(tab.url)) {
+        void captureReddit(tab.id, save.bookmarkId);
+      }
     });
     port.onDisconnect.addListener(() => closedPopup(id, port));
   } else if (port.name.startsWith("popup:")) {
@@ -206,6 +217,41 @@ chrome.runtime.onMessage.addListener((message: PopupAction, _sender, respond) =>
     respond({ ok: true });
   })();
   return true;
+});
+
+// Reddit posts: comments from the open tab (spec 3, capture route 1) ----------
+
+/** Reddit's post pages, the ones its page reader understands. */
+export const isRedditPost = (url: string | undefined) =>
+  !!url && /^https:\/\/(www\.)?reddit\.com\/(r|u|user)\/[^/]+\/comments\/[a-z0-9]+/i.test(url);
+
+/** The comment cap (spec 3: starts at 1,000; a Settings choice later). */
+const REDDIT_CAPTURE = { cap: 1000, timeLimitMs: 60_000, roundMs: 2500 };
+
+async function captureReddit(tabId: number, bookmarkId: string) {
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ["reddit-capture.js"] });
+    // Started, not waited for: the tab sends the result back when it's done.
+    await chrome.scripting.executeScript({
+      target: { tabId },
+      func: (options) => {
+        const run = (globalThis as { shoeboxCaptureReddit?: (o: typeof options) => Promise<void> })
+          .shoeboxCaptureReddit;
+        void run?.(options);
+      },
+      args: [{ ...REDDIT_CAPTURE, bookmarkId }],
+    });
+  } catch (error) {
+    // The tab closed or moved on; the phone's capture can fill in later.
+    console.warn("Couldn't read the Reddit tab", error);
+  }
+}
+
+chrome.runtime.onMessage.addListener((message: RedditCaptured) => {
+  if (message?.type !== "reddit-captured" || !message.capture) return;
+  void api
+    .reddit(message.bookmarkId, message.capture)
+    .catch((error: unknown) => console.warn("Couldn't send the Reddit comments", error));
 });
 
 // Right-click: save a link (spec 2.2) -------------------------------------------

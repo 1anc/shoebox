@@ -45,3 +45,11 @@ export const CONNECTED_MESSAGE = "shoebox:connected";
 
 /** What the connect page's helper sends the background. */
 export type ConnectRequest = { type: "connect-session"; session: unknown };
+
+/** What the Reddit reader in a tab sends the background (spec 3, capture route 1). */
+export type RedditCaptured = {
+  type: "reddit-captured";
+  bookmarkId: string;
+  /** Null when the page showed no post. */
+  capture: import("@shoebox/core/enrich/reddit-page").RedditCapture | null;
+};

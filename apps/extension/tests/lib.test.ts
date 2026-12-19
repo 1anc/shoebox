@@ -129,6 +129,7 @@ function fakeApi(overrides: Partial<Api> = {}): Api {
     addNote: vi.fn(async () => ({ noteAdded: true })),
     cancel: vi.fn(async () => ({ ok: true as const })),
     links: vi.fn(async () => ({ links: [] })),
+    reddit: vi.fn(async () => ({ ok: true as const, commentsSaved: 0, linksAdded: 0 })),
     ...overrides,
   };
 }
