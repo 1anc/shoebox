@@ -21,7 +21,6 @@ import {
   type RecordStore,
   type SaveRecord,
 } from "./lib/saver";
-import { openLibrary } from "./lib/open-library";
 import { SavedLinks } from "./lib/saved-links";
 import { chromeSessionStore, sessionFromConnect } from "./lib/session";
 
@@ -282,21 +281,19 @@ chrome.runtime.onMessage.addListener((message: RedditCaptured) => {
 // Right-click: save a link (spec 2.2) -------------------------------------------
 
 chrome.runtime.onInstalled.addListener(() => {
-  chrome.contextMenus.create({
-    id: "save-link",
-    title: "Save link to Shoebox",
-    contexts: ["link"],
-  });
-  // Right-click on the toolbar button (spec 2.2).
-  chrome.contextMenus.create({
-    id: "open-library",
-    title: "Open library",
-    contexts: ["action"],
+  // Clear first, so items from an older version (such as "Open library" on the
+  // toolbar button, now the browser's own "Shoebox" item via homepage_url in
+  // the manifest) don't stay behind after an update.
+  chrome.contextMenus.removeAll(() => {
+    chrome.contextMenus.create({
+      id: "save-link",
+      title: "Save link to Shoebox",
+      contexts: ["link"],
+    });
   });
 });
 
 chrome.contextMenus.onClicked.addListener(async (info) => {
-  if (info.menuItemId === "open-library") return void openLibrary();
   if (info.menuItemId !== "save-link" || !info.linkUrl) return;
   const state = await saveLink(api, outbox, saveOptions(), info.linkUrl);
   const messages: Partial<Record<SaveState["state"], string>> = {
