@@ -9,6 +9,7 @@
     <string name="undo">Undo</string>
     <string name="saved_link">Saved to library</string>
     <string name="saved_note">Saved as a note</string>
+    <string name="saved_again">Saved again</string>
     <string name="saved_not_connected">Saved on this phone. Open Shoebox to connect it.</string>
     <string name="undone">Save undone</string>
     <string name="not_saved">Not saved</string>

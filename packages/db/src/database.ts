@@ -1143,6 +1143,7 @@ export type Database = {
         Args: { bookmark: string; via: Database["public"]["Enums"]["saved_via"] };
         Returns: number;
       };
+      reddit_post_key: { Args: { normalized: string }; Returns: string };
       restore_category: { Args: { category: string }; Returns: number };
       search_bookmarks: {
         Args: { max_results?: number; query: string };

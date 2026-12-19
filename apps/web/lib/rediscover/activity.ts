@@ -9,6 +9,8 @@ import type { Database, Enum } from "@shoebox/db";
  */
 
 type Db = SupabaseClient<Database>;
+/** Supabase hands out at most 1,000 rows per request. */
+const PAGE = 1000;
 export type Device = Enum<"saved_via">;
 
 /** One line of a bookmark's Save history. */
@@ -62,4 +64,55 @@ export async function loadRepeatSaves(supabase: Db, bookmarkId: string): Promise
     .order("at", { ascending: true });
   if (error) throw new Error(`Couldn't load the Save history: ${error.message}`);
   return data;
+}
+
+/**
+ * The bookmark a repeat save belongs to, found by the id the device made for
+ * that save (spec 2.1: the phone's save sheet after "Already saved"). Null if
+ * this save isn't a repeat save, or hasn't arrived yet.
+ */
+export async function repeatSaveBookmark(
+  supabase: Db,
+  clientSaveId: string,
+): Promise<string | null> {
+  const { data, error } = await supabase
+    .from("activity_events")
+    .select("bookmark_id")
+    .eq("event", "saved")
+    .eq("client_save_id", clientSaveId)
+    .maybeSingle();
+  if (error) throw new Error(`Couldn't look up the save: ${error.message}`);
+  return data?.bookmark_id ?? null;
+}
+
+/**
+ * "Saved again · Undo" or × on the sheet (spec 2.1): takes back a repeat
+ * save, removing its Save history entry. Returns how many were taken back.
+ */
+export async function takeBackRepeatSave(supabase: Db, clientSaveId: string): Promise<number> {
+  const { data, error } = await supabase
+    .from("activity_events")
+    .delete()
+    .eq("event", "saved")
+    .eq("client_save_id", clientSaveId)
+    .select("id");
+  if (error) throw new Error(`Couldn't take back the save: ${error.message}`);
+  return data.length;
+}
+
+/** How many later saves each bookmark has, for "saved (n) times" (spec 2.1). */
+export async function repeatSaveCounts(supabase: Db): Promise<Map<string, number>> {
+  const counts = new Map<string, number>();
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await supabase
+      .from("activity_events")
+      .select("bookmark_id")
+      .eq("event", "saved")
+      .order("id")
+      .range(from, from + PAGE - 1);
+    if (error) throw new Error(`Couldn't count the saves: ${error.message}`);
+    for (const row of data) counts.set(row.bookmark_id, (counts.get(row.bookmark_id) ?? 0) + 1);
+    if (data.length < PAGE) break;
+  }
+  return counts;
 }

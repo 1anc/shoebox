@@ -1,0 +1,1 @@
+- 2026-12-18 (Claude's choice, the owner can change it): Review sits in the desktop sidebar under Browse, after Library, with the waiting count in the AI colour (amber). On the phone it is the third tab, after Library and Categories, with the same count as a small amber badge (spec 1b). Each approve or skip shows the usual Undo notice; "Approve all n" sits at the top.

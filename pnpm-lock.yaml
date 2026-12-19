@@ -23,6 +23,9 @@ importers:
       '@capacitor/core':
         specifier: 9.2.0
         version: 9.2.0
+      '@shoebox/core':
+        specifier: workspace:*
+        version: link:../../packages/core
       '@shoebox/ui':
         specifier: workspace:*
         version: link:../../packages/ui

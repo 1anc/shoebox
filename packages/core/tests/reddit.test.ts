@@ -212,4 +212,17 @@ describe("the details job for a Reddit link", () => {
       },
     ]);
   });
+  it("gives a followed share link its post's duplicate key (Issue #61)", async () => {
+    const share = "https://www.reddit.com/r/Sourdough/s/AbC123";
+    const { db, patches } = fakeOwnerDb(share);
+    const { fetcher } = fakeFetch({ [share]: { ...GENERAL_PAGE, finalUrl: POST } });
+    await fetchDetailsJob(db, "bm-1", fetcher);
+    expect(patches).toContainEqual({ normalized_url: "reddit.com/comments/1abc23" });
+  });
+
+  it("leaves other links' keys alone", async () => {
+    const { db, patches } = fakeOwnerDb(POST);
+    await fetchDetailsJob(db, "bm-1", () => Promise.reject(new Error("blocked")));
+    expect(patches.some((p) => "normalized_url" in p)).toBe(false);
+  });
 });

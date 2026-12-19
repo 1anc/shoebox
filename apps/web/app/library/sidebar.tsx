@@ -7,6 +7,7 @@ import {
   ChevronsDownUp,
   Inbox,
   Library,
+  ListChecks,
   Pin,
   Plus,
   Search,
@@ -33,6 +34,7 @@ function SideLink({
   label,
   icon,
   count,
+  countClass,
   pinned,
   current,
   title,
@@ -44,6 +46,8 @@ function SideLink({
   count?: number;
   /** Shows a pin before the count (only on pinned rows, design-decisions.md). */
   pinned?: boolean;
+  /** Colours the count, such as the AI colour for Review. */
+  countClass?: string;
   current: boolean;
   title?: string;
   onGo?: () => void;
@@ -63,7 +67,7 @@ function SideLink({
       <span className="min-w-0 flex-1 truncate">{label}</span>
       {pinned ? <Icon icon={Pin} size="sm" label="Pinned" className="text-ink-3" /> : null}
       {count !== undefined ? (
-        <span className="type-meta numbers-tabular text-ink-3">{count}</span>
+        <span className={cn("type-meta numbers-tabular text-ink-3", countClass)}>{count}</span>
       ) : null}
     </Link>
   );
@@ -73,19 +77,23 @@ function SideLink({
  * The desktop sidebar (spec 1b and 4.1): the app name and "+ New", Library,
  * Quick filters (Favorites and Archive; Trash and Reminders come with their
  * features), then Categories: the Inbox, pinned categories above a line, and
- * the full collapsible tree, always A to Z. Rediscover, Review, Insights and
- * Settings are added by their own Issues.
+ * the full collapsible tree, always A to Z. Review shows how many AI
+ * suggestions wait. Rediscover, Insights and Settings are added by their own
+ * Issues.
  */
 export function Sidebar({
   counts,
   categories,
+  reviewCount = 0,
   activeId,
   onNew,
   onGo,
 }: {
   counts: PlaceCounts;
   categories: LibraryCategory[];
-  /** The open category, "inbox", "favorites", "archive", "categories" (the Categories page), or null for the Library. */
+  /** Suggestions waiting in Review (spec 4.4). */
+  reviewCount?: number;
+  /** The open category, "inbox", "favorites", "archive", "categories" (the Categories page), "review", or null for the Library. */
   activeId: string | null;
   onNew: () => void;
   /** Called when a place is clicked, before its page arrives ("inbox", "categories", an id, or null). */
@@ -169,6 +177,15 @@ export function Sidebar({
         count={counts.library}
         current={activeId === null}
         onGo={() => onGo(null)}
+      />
+      <SideLink
+        href="/review"
+        label="Review"
+        icon={ListChecks}
+        count={reviewCount || undefined}
+        countClass="font-semibold text-ai"
+        current={activeId === "review"}
+        onGo={() => onGo("review")}
       />
 
       <div className="type-section px-space-2 pt-space-4 pb-space-1 text-ink-3">Quick filters</div>

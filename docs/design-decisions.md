@@ -119,6 +119,7 @@ The clickable prototype lives in `design/prototype/` on `main`. It is a referenc
 - 2026-12-13: One meta line, tag pills with the × inside, and "Add a note" collapsed until it's used.
 - 2026-12-13: One notes field per bookmark (no separate "why I saved it" field).
 - 2026-12-14: If a note was changed on two devices before they synced, the note keeps both texts, oldest first, each under a small grey stamp such as "Phone · Today 08:12, offline". No banner and no "pick a version" panel (the owner chose this over a banner with a picker, an automatic merge, and "newest wins").
+- 2026-12-18 (Claude, the owner agreed to showing it): the Details tab shows the description (the page's summary) in small grey text under the meta line.
 
 ## Rediscover
 
@@ -205,6 +206,7 @@ The clickable prototype lives in `design/prototype/` on `main`. It is a referenc
 
 - 2026-12-14: While a search is on its way, a spinner replaces the magnifier in the search box, from the first keystroke until the results show (the owner asked for an indicator after trying PR 76).
 - 2026-12-14: The list narrows the moment you type, by filtering the bookmarks already on screen, and the server's full results replace it when they arrive (the owner chose this after trying search). While waiting, "Nothing found" is not shown, so it never flashes before the server has answered.
+- 2026-12-18 (the owner asked why a result matched; look chosen by Claude, open to change): when a search result's title doesn't show the searched words, a small grey line under its site and date says where they were found ("In the description:", "In your note:" or "In the link:"), then a snippet of up to two lines with the words in bold.
 
 ## Filters and sort
 
@@ -238,3 +240,6 @@ These follow the prototype's Filters sheet and Sort menu. Claude chose the detai
 
 - 2026-12-15 (Claude's first version, for the owner to confirm or change): the import screen is its own page, `/import`, reached from "Import from Raindrop" at the bottom of the desktop sidebar until Settings exists. It follows the prototype's steps: choose the file, the dry run (counts, the "new + already saved + skipped = rows" check, problems, bookmarks per category), importing, then the finished screen with the count check, a spot-check of 20 random rows next to their original row, and "Undo this import" (an everyday red button, with a confirm dialog whose final button is solid red). Earlier imports are listed under the file button, each with Undo. The page says plainly whether it is the test library (previews) or the real one.
 - 2026-12-18 (the owner): every long step of the import shows a progress bar with a count and, where it can be worked out, the time left ("About 30 seconds left", after a second or two of work; "Working out the time left…" before that). That covers reading the file and checking which links are already saved, uploading the rows, and importing on the server. While uploading, the page says in plain words to keep it open until the upload finishes; once importing on the server, it says the page can be closed. The owner chose this over sending the whole file to the server first (option B), which stays an option if the wait still feels long.
+
+## Vivaldi extension
+- 2026-12-18 (the owner): The popup's button that takes back a just-saved page is a trash icon ("Move to Trash"), not ×, because the page goes to Trash. × in Shoebox means only closing or removing, never a destructive action. The popup also has an "Open library" button, and the toolbar button's right-click menu has "Open library".

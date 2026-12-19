@@ -58,7 +58,7 @@ test("the phone tab bar works on the preview", async ({ page }) => {
 
   await test.step("the Library tab is on, and + New sits above the bar", async () => {
     await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
-    await expect(tabs.getByRole("link")).toHaveText(["Library", "Categories"]);
+    await expect(tabs.getByRole("link")).toHaveText(["Library", "Categories", /Review$/]);
     await expect(tab("Library")).toHaveAttribute("aria-current", "page");
     const bar = (await tabs.boundingBox())!;
     const plus = (await page
