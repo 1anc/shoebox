@@ -1221,7 +1221,8 @@ export type Database = {
       import_source: "raindrop_csv" | "raindrop_html";
       import_status: "uploading" | "queued" | "running" | "done" | "undone";
       job_status: "queued" | "running" | "done" | "failed";
-      job_type: "fetch_details" | "import_batch" | "read_page" | "suggest_categories";
+      job_type:
+        "fetch_details" | "import_batch" | "read_page" | "suggest_categories" | "suggest_icon";
       processing_state: "pending" | "done" | "needs_details";
       saved_via: "android" | "extension" | "web" | "import";
       snapshot_kind: "page" | "raindrop" | "wayback" | "extension";
@@ -1348,7 +1349,13 @@ export const Constants = {
       import_source: ["raindrop_csv", "raindrop_html"],
       import_status: ["uploading", "queued", "running", "done", "undone"],
       job_status: ["queued", "running", "done", "failed"],
-      job_type: ["fetch_details", "import_batch", "read_page", "suggest_categories"],
+      job_type: [
+        "fetch_details",
+        "import_batch",
+        "read_page",
+        "suggest_categories",
+        "suggest_icon",
+      ],
       processing_state: ["pending", "done", "needs_details"],
       saved_via: ["android", "extension", "web", "import"],
       snapshot_kind: ["page", "raindrop", "wayback", "extension"],

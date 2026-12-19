@@ -45,6 +45,12 @@ export const jobTypes: Record<JobType, JobSpec> = {
     runner: "minute",
     retryDelays: [10 * MINUTE, HOUR, DAY],
   },
+  // Spec 4.2: an AI icon suggestion when a category is created or renamed,
+  // queued by the database. Same rules as suggest_categories.
+  suggest_icon: {
+    runner: "minute",
+    retryDelays: [10 * MINUTE, HOUR, DAY],
+  },
 };
 
 /**

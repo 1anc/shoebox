@@ -313,6 +313,7 @@ Each screen and tab appears once the feature behind it is built.
   - a "Recent" row of icons picked lately on this device
 - Change icon is in the category's right-click and ⋯ menu. Picking an icon shows an Undo notice.
 - In Phase 3, AI suggests an icon when a category is created or renamed, and for every imported category. The owner approves or changes each suggestion.
+  - The suggestions wait in Review's Icons tab: Approve uses the AI's icon, Change opens the icon picker. Both show an Undo notice. A new category that the owner already gave an icon gets no suggestion. A newer suggestion for the same category replaces one still waiting.
 - The AI prefers simple icons that stay clear at 12px (for example a croissant rather than a wheat ear for Bread).
 
 ### 4.3 Tags (Must, Phase 1; AI auto-tags Phase 3)
@@ -466,6 +467,7 @@ Each screen and tab appears once the feature behind it is built.
 ### 6.1 The bookmark page (Must, Phase 1; tabs arrive with their features)
 
 - On the phone a bookmark opens as its own screen. On desktop it opens in the right panel (section 1b).
+- On the phone, the phone's Back button (or Back gesture) closes the bookmark and returns to the list, in the app and in a phone browser. Closing it with × does the same. In the app, Back otherwise goes back to the previous Shoebox page, and leaves the app only from the first one.
 - The top bar has Back (phone) or × (desktop, at the left end), then Open original, Star and ⋯. Everything else is in the ⋯ menu.
 - Four tabs sit under the top bar: **Page · Reader · Saved copy · Details**.
   - **Page** (Must, Phase 1): the live site shown inside the app. This is where a bookmark opens, Reddit included.

@@ -13,13 +13,15 @@ const FOOD = "00000000-0000-4000-8000-00000000a001";
 const BOOKMARK = "00000000-0000-4000-8000-00000000a101";
 const NEW_ONE = "00000000-0000-4000-8000-00000000a201";
 const EXISTING = "00000000-0000-4000-8000-00000000a202";
+const ICON = "00000000-0000-4000-8000-00000000a203";
 
 const shot = (page: Page, name: string) =>
   page.screenshot({ path: join(import.meta.dirname, "results/screens", `${name}.png`) });
 
 test("Review approves, undoes and skips on the preview", async ({ page }) => {
   const owner = await resetTestUser();
-  await seedCategories(owner, [{ id: FOOD, name: "Check Food", parent_id: null }]);
+  // With an icon already, so the real icon job skips it and can't race this check.
+  await seedCategories(owner, [{ id: FOOD, name: "Check Food", parent_id: null, icon: "star" }]);
   await seedRows(owner, "bookmarks", [
     {
       id: BOOKMARK,
@@ -48,6 +50,15 @@ test("Review approves, undoes and skips on the preview", async ({ page }) => {
       target_category_id: FOOD,
       confidence: 0.8,
       reason: "Check reason: food",
+      model: "preview-check",
+    },
+    {
+      id: ICON,
+      kind: "icon",
+      category_id: FOOD,
+      value: "utensils",
+      confidence: 1,
+      reason: "Check reason: cooking",
       model: "preview-check",
     },
   ]);
@@ -101,5 +112,23 @@ test("Review approves, undoes and skips on the preview", async ({ page }) => {
       .toBe("rejected");
     expect((await readRows(owner, "bookmark_categories")).filter((l) => !l.deleted_at)).toEqual([]);
     await shot(page, "review-skipped");
+  });
+
+  await test.step("approve an AI icon (spec 4.2), then Undo", async () => {
+    await page.getByRole("radio", { name: /Icons/ }).click();
+    const icons = page.getByRole("list", { name: "Icon suggestions" });
+    await icons.getByRole("button", { name: "Approve icon for Check Food" }).click();
+    await expect
+      .poll(async () => (await readRows(owner, "categories")).find((c) => c.id === FOOD)?.icon)
+      .toBe("utensils");
+    await expect(
+      nav.getByRole("link", { name: /Check Food/ }).locator("svg.lucide-utensils"),
+    ).toBeVisible();
+    await shot(page, "review-icon-approved");
+    const notice = page.getByRole("status").filter({ hasText: "Icon set for “Check Food”" });
+    await notice.getByRole("button", { name: "Undo" }).click();
+    await expect
+      .poll(async () => (await readRows(owner, "categories")).find((c) => c.id === FOOD)?.icon)
+      .toBe("star");
   });
 });

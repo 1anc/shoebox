@@ -26,6 +26,7 @@ import type { Place } from "./load";
 import { SortMenu } from "./sort-menu";
 import { tabOf } from "./tab-bar";
 import type { LibraryBookmark } from "./types";
+import { useBackCloses } from "./use-back-closes";
 import { usePanelOpen } from "./use-panel-open";
 import { useListAddress } from "./use-list-address";
 import { useRefreshWhileProcessing } from "./use-refresh-while-processing";
@@ -94,6 +95,7 @@ export function AppShell({
   const router = useRouter();
   const active = bookmarks.find((b) => b.id === activeId) ?? null;
   const showPanel = panelOpen && active !== null;
+  useBackCloses(showPanel, () => setActiveId(null));
   useRefreshWhileProcessing(bookmarks.filter((b) => b.processing).map((b) => b.id));
 
   /**

@@ -5,7 +5,7 @@
  * background through the owner-scoped helper, never as an admin query.
  */
 import type { asOwner } from "@shoebox/db/as-owner";
-import type { Row } from "@shoebox/db";
+import type { Json, Row } from "@shoebox/db";
 import { AiError, runAi, type AiBudget, type AiSettings } from "../ai";
 import { buildTree, flatten } from "../organize";
 import { suggestCategoriesTask, type CategoryForAi, type CategoryTaskInput } from "./ai-categories";
@@ -77,19 +77,9 @@ export async function suggestCategoriesJob(
     result = await runAi(suggestCategoriesTask, input, { ...deps, now });
   } catch (err) {
     if (
-      err instanceof AiError &&
-      ["not_configured", "rate_limited", "budget_spent"].includes(err.kind)
-    ) {
-      // Not a failure: ask again later, as a fresh job (architecture pattern 1).
-      const runAfter = err.retryAt ?? new Date(now().getTime() + NOT_CONFIGURED_WAIT_MS);
-      const again = await db.insert("jobs", {
-        type: "suggest_categories",
-        bookmark_id: bookmarkId,
-        run_after: runAfter.toISOString(),
-      });
-      if (again.error) throw new Error(`Couldn't queue the next try: ${again.error.message}`);
+      await requeueIfWaiting(db, err, { type: "suggest_categories", bookmark_id: bookmarkId }, now)
+    )
       return;
-    }
     throw err;
   }
 
@@ -109,6 +99,33 @@ export async function suggestCategoriesJob(
   if (saved.error && saved.error.code !== "23505") {
     throw new Error(`Couldn't store the suggestions: ${saved.error.message}`);
   }
+}
+
+/**
+ * When AI isn't set up, is rate-limited or today's budget is spent, that is
+ * not a failure: the same job is queued again for later (architecture
+ * pattern 1). Returns true when it did that.
+ */
+export async function requeueIfWaiting(
+  db: OwnerDb,
+  err: unknown,
+  job: {
+    type: "suggest_categories" | "suggest_icon";
+    bookmark_id?: string;
+    payload?: NonNullable<Json>;
+  },
+  now: () => Date = () => new Date(),
+): Promise<boolean> {
+  if (
+    !(err instanceof AiError) ||
+    !["not_configured", "rate_limited", "budget_spent"].includes(err.kind)
+  ) {
+    return false;
+  }
+  const runAfter = err.retryAt ?? new Date(now().getTime() + NOT_CONFIGURED_WAIT_MS);
+  const again = await db.insert("jobs", { ...job, run_after: runAfter.toISOString() });
+  if (again.error) throw new Error(`Couldn't queue the next try: ${again.error.message}`);
+  return true;
 }
 
 /** Everything the AI is shown (spec 4.4), trimmed by the task itself. */

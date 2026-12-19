@@ -139,5 +139,37 @@ begin
     $q$insert into public.ai_usage (day, calls) values (current_date, 0)$q$, '42501');
 end $$;
 
+-- Spec 4.2: creating or renaming a category queues an icon suggestion job,
+-- and only one icon suggestion per category waits at a time.
+reset role;
+set role authenticated;
+do $$ begin perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a"}', false); end $$;
+insert into public.categories (id, name) values ('00000000-0000-0000-0000-0000000000c9', 'Cycling');
+update public.categories set name = 'Bikes' where id = '00000000-0000-0000-0000-0000000000c9';
+update public.categories set pinned = true where id = '00000000-0000-0000-0000-0000000000c9';
+do $$
+begin
+  if (select array_agg(payload->>'reason' order by created_at, payload->>'reason' desc) from public.jobs
+      where type = 'suggest_icon' and payload->>'category_id' = '00000000-0000-0000-0000-0000000000c9')
+     is distinct from array['insert', 'update'] then
+    raise exception 'Create and rename did not each queue one icon job';
+  end if;
+end $$;
+reset role;
+set role service_role;
+insert into public.ai_suggestions (owner_id, kind, category_id, value, confidence, model)
+  values ('00000000-0000-0000-0000-00000000000a', 'icon', '00000000-0000-0000-0000-0000000000c9', 'bike', 1, 'x');
+do $$
+begin
+  perform pg_temp.refused(
+    $q$insert into public.ai_suggestions (owner_id, kind, category_id, value, confidence, model)
+       values ('00000000-0000-0000-0000-00000000000a', 'icon', '00000000-0000-0000-0000-0000000000c9', 'bicycle', 1, 'x')$q$,
+    '23505');
+  -- The suggestion alone leaves the icon as it was.
+  if (select icon from public.categories where id = '00000000-0000-0000-0000-0000000000c9') <> '' then
+    raise exception 'An icon suggestion changed the icon';
+  end if;
+end $$;
+
 reset role;
 \echo 'All AI suggestion checks passed'
