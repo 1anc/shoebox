@@ -178,3 +178,29 @@ describe("runAi", () => {
     );
   });
 });
+
+describe("daily budget per person", () => {
+  it("counts calls per day and stops at the limit", async () => {
+    const { ownerBudget } = await import("../src/ai/budget");
+    const { fakeOwnerDb } = await import("./helpers/fake-owner-db");
+    const tables: Record<string, Record<string, unknown>[]> = { ai_usage: [] };
+    let today = new Date("2026-12-15T10:00:00Z");
+    const budget = ownerBudget(fakeOwnerDb(tables), 2, () => today);
+    expect(await budget.take("x")).toBe(true);
+    expect(await budget.take("x")).toBe(true);
+    expect(await budget.take("x")).toBe(false);
+    today = new Date("2026-12-16T00:01:00Z");
+    expect(await budget.take("x")).toBe(true);
+    expect(tables.ai_usage).toMatchObject([
+      { day: "2026-12-15", calls: 2 },
+      { day: "2026-12-16", calls: 1 },
+    ]);
+  });
+
+  it("reads the limit from AI_DAILY_BUDGET", async () => {
+    const { dailyBudgetFrom, DEFAULT_DAILY_BUDGET } = await import("../src/ai/budget");
+    expect(dailyBudgetFrom({})).toBe(DEFAULT_DAILY_BUDGET);
+    expect(dailyBudgetFrom({ AI_DAILY_BUDGET: "50" })).toBe(50);
+    expect(dailyBudgetFrom({ AI_DAILY_BUDGET: "lots" })).toBe(DEFAULT_DAILY_BUDGET);
+  });
+});
