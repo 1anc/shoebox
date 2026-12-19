@@ -68,8 +68,8 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     await expect(dialog.getByRole("status")).toHaveText(
       "Already in your library. Your note was added to it.",
     );
-    await dialog.getByRole("button", { name: "More" }).click({ timeout: 15_000 });
-    await page.getByRole("menuitem", { name: "Open it" }).click();
+    // The "already saved" box keeps its own Open it button (no save sheet).
+    await dialog.getByRole("button", { name: "Open it" }).click();
     await expect(dialog).toBeHidden();
     await expect(rows(page)).toHaveCount(1);
   });
