@@ -10,7 +10,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
   DialogTrigger,
@@ -44,7 +43,7 @@ import {
 } from "@shoebox/ui/components/tooltip";
 import { EmptyState } from "@shoebox/ui/empty-state";
 import { Icon, type IconSize } from "@shoebox/ui/icon";
-import { DangerButton } from "@shoebox/ui/shoebox/danger-button";
+import { DangerButton, DangerDialogFooter } from "@shoebox/ui/shoebox/danger-button";
 import { illustrations, type IllustrationName } from "@shoebox/ui/illustrations";
 import { CategoryPickerDemo } from "./category-picker-demo";
 import { ShoeboxComponents } from "./shoebox-components";
@@ -193,8 +192,19 @@ export default function DesignSystemPage() {
           <p className="type-small text-ink-3">
             Risky buttons are outlined with red text. Solid red is only for the last
             &ldquo;can&rsquo;t be undone&rdquo; button in a confirm dialog (open
-            &ldquo;Dialog&rdquo; below).
+            &ldquo;Dialog&rdquo; below). Red buttons always sit apart from positive ones: red on the
+            left, Open and Done on the right. In a confirm dialog, Cancel is at the left edge and
+            the red button at the right edge.
           </p>
+          <div className="flex flex-wrap items-center justify-between gap-space-2">
+            <DangerButton>
+              <Trash2 /> Move to Trash
+            </DangerButton>
+            <span className="flex gap-space-2">
+              <Button variant="outline">Open</Button>
+              <Button>Done</Button>
+            </span>
+          </div>
           <Row>
             <Button size="sm">Small</Button>
             <Button size="icon" variant="ghost" aria-label="Star">
@@ -280,10 +290,10 @@ export default function DesignSystemPage() {
                     12 bookmarks will be deleted for good. This can’t be undone.
                   </DialogDescription>
                 </DialogHeader>
-                <DialogFooter>
+                <DangerDialogFooter>
                   <Button variant="outline">Cancel</Button>
                   <DangerButton final>Empty Trash</DangerButton>
-                </DialogFooter>
+                </DangerDialogFooter>
               </DialogContent>
             </Dialog>
             <Sheet>

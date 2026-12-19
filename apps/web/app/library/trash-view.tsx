@@ -8,7 +8,6 @@ import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@shoebox/ui/components/dialog";
@@ -21,7 +20,7 @@ import {
 import { EmptyState } from "@shoebox/ui/empty-state";
 import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
-import { DangerButton } from "@shoebox/ui/shoebox/danger-button";
+import { DangerButton, DangerDialogFooter } from "@shoebox/ui/shoebox/danger-button";
 import { typeIcon } from "@shoebox/ui/shoebox/type-icon";
 import { restoreBookmark, trashBookmark } from "./bookmark-actions";
 import { restoreCategory, trashCategory } from "./category-actions";
@@ -210,14 +209,14 @@ export function TrashView({ items }: { items: TrashItem[] }) {
               afterwards.
             </DialogDescription>
           </DialogHeader>
-          <DialogFooter>
+          <DangerDialogFooter>
             <Button variant="ghost" onClick={() => setAsking(false)}>
               Cancel
             </Button>
             <DangerButton final onClick={empty}>
               Empty Trash
             </DangerButton>
-          </DialogFooter>
+          </DangerDialogFooter>
         </DialogContent>
       </Dialog>
     </main>
