@@ -18,6 +18,7 @@ import {
   drawRing,
   isCapturing,
   ringFraction,
+  captureTitle,
   type CaptureStatus,
 } from "./lib/capture-progress";
 import {
@@ -93,9 +94,15 @@ async function markTab(tabId: number, url: string | undefined) {
   const capture = (await chrome.storage.session.get(key))[key] as CaptureStatus | undefined;
   const capturing = isCapturing(capture);
   await chrome.action.setBadgeText({ tabId, text: isSaved && !capturing ? "✓" : "" });
+  // After a Reddit capture, the hover text says how many comments it kept.
   await chrome.action.setTitle({
     tabId,
-    title: isSaved ? "Shoebox: already saved" : "Save to Shoebox",
+    title:
+      capture && (capturing || capture.state !== "saving")
+        ? captureTitle(capture)
+        : isSaved
+          ? "Shoebox: already saved"
+          : "Save to Shoebox",
   });
 }
 
@@ -319,15 +326,17 @@ async function showRing(tabId: number, fraction: number | null) {
 chrome.runtime.onMessage.addListener((message: RedditProgress, sender) => {
   const tabId = sender.tab?.id;
   if (message?.type !== "reddit-progress" || tabId === undefined) return;
-  const { loaded, total, cap } = message;
+  const { loaded, total, cap, timeUsed } = message;
   void (async () => {
     // A late progress note never undoes a capture that has already finished.
     const key = captureKey(tabId);
     const current = (await chrome.storage.session.get(key))[key] as CaptureStatus | undefined;
     if (current && current.state !== "saving") return;
-    await setCaptureStatus(tabId, { state: "saving", loaded, total, cap, at: Date.now() });
+    const status: CaptureStatus = { state: "saving", loaded, total, cap, at: Date.now(), timeUsed };
+    await setCaptureStatus(tabId, status);
     await chrome.action.setBadgeText({ tabId, text: "" });
-    await showRing(tabId, ringFraction(loaded, total, cap));
+    await chrome.action.setTitle({ tabId, title: captureTitle(status) });
+    await showRing(tabId, ringFraction(loaded, total, cap, timeUsed));
   })().catch(() => {});
 });
 

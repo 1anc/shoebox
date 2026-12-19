@@ -4,7 +4,15 @@
  * ring and the popup show it even after Vivaldi restarts the background.
  */
 export type CaptureStatus =
-  | { state: "saving"; loaded: number; total: number | null; cap: number; at: number }
+  | {
+      state: "saving";
+      loaded: number;
+      total: number | null;
+      cap: number;
+      at: number;
+      /** How far through its time limit the capture is, from 0 to 1. */
+      timeUsed?: number;
+    }
   | { state: "done"; kept: number; total: number | null }
   | { state: "failed"; reason: "unreadable" | "not-sent" };
 
@@ -18,16 +26,39 @@ export const isCapturing = (status: CaptureStatus | undefined | null, now = Date
   status?.state === "saving" && now - status.at < 30_000;
 
 /**
- * How full the ring is, from 0 to 1: comments loaded against what Reddit
- * says the post has, or the cap when that's smaller. Never quite full until
- * the capture is done, so a full ring always means "done".
+ * How full the ring is, from 0 to 1. A capture stops at the comment cap, at
+ * Reddit's total, or when its time runs out, whichever comes first, so the
+ * ring follows whichever is furthest along (it jumped from a third to done
+ * when only the count was used, Dec 19). Never quite full until it's done,
+ * so a full ring always means "done".
  */
-export function ringFraction(loaded: number, total: number | null, cap: number): number {
+export function ringFraction(
+  loaded: number,
+  total: number | null,
+  cap: number,
+  timeUsed = 0,
+): number {
   const target = Math.min(total && total > 0 ? total : cap, cap);
-  return Math.min(0.95, Math.max(0.05, loaded / target));
+  return Math.min(0.95, Math.max(0.05, loaded / target, timeUsed));
 }
 
 const count = (n: number) => n.toLocaleString("en-GB");
+
+/** The toolbar button's hover text while a capture runs or after it's done. */
+export function captureTitle(status: CaptureStatus): string {
+  switch (status.state) {
+    case "saving":
+      return status.total
+        ? `Shoebox: saving comments, ${count(status.loaded)} of ${count(status.total)}`
+        : `Shoebox: saving comments, ${count(status.loaded)} so far`;
+    case "done":
+      return status.total && status.kept < status.total
+        ? `Shoebox: saved, with ${count(status.kept)} of ${count(status.total)} comments`
+        : `Shoebox: saved, with ${count(status.kept)} comments`;
+    case "failed":
+      return "Shoebox: saved, but the comments couldn't be saved";
+  }
+}
 
 /** The popup's line about the comments, in plain words. */
 export function describeCapture(status: CaptureStatus): string {
