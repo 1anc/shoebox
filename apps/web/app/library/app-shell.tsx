@@ -9,6 +9,7 @@ import { Button } from "@shoebox/ui/components/button";
 import { EmptyState } from "@shoebox/ui/empty-state";
 import { cn } from "@shoebox/ui/lib/utils";
 import { bookmarkOpened } from "./actions";
+import { applyBookmarkChange } from "./bookmark-changes";
 import { BookmarkPanel } from "./bookmark-panel";
 import { BookmarkRow } from "./bookmark-row";
 import { LibrarySearch } from "./library-search";
@@ -20,6 +21,7 @@ import { sortCookieName } from "./filter-counts";
 import { FilterRow } from "./filter-row";
 import { FiltersPanel } from "./filters-panel";
 import { useFrame } from "./frame";
+import { useInstant } from "./instant";
 import type { Place } from "./load";
 import { SortMenu } from "./sort-menu";
 import { tabOf } from "./tab-bar";
@@ -33,7 +35,7 @@ import { useRefreshWhileProcessing } from "./use-refresh-while-processing";
  * the bookmark on the right. On a narrow screen the bookmark covers the list.
  */
 export function AppShell({
-  bookmarks,
+  bookmarks: fromServer,
   place = null,
   query = "",
   filters: serverFilters = noFilters,
@@ -53,6 +55,8 @@ export function AppShell({
       ? { kind: place.id }
       : { kind: "category", id: place.id };
   const address = useListAddress({ filters: serverFilters, sort: serverSort, q: query });
+  // The list with the owner's latest actions shown at once (architecture pattern 14).
+  const [bookmarks, act] = useInstant(fromServer, applyBookmarkChange);
   const filtering = countFilters(address.filters) > 0;
   const [filtersOpen, setFiltersOpen] = useState(false);
   // What is in the search box right now. Until the server's results for it
@@ -281,6 +285,9 @@ export function AppShell({
         <BookmarkPanel
           key={active.id}
           bookmark={active}
+          at={bookmarks.indexOf(active)}
+          act={act}
+          keepsArchived={where.kind !== "archive" && address.filters.archived}
           categories={categories}
           onClose={() => setPanelOpen(false)}
         />

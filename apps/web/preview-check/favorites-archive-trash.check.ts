@@ -98,4 +98,26 @@ test("favorites, archive and Trash work on the preview", async ({ page }) => {
     await expect(list.getByRole("button", { name: /Check pasta/ })).toBeVisible();
     await expect(side("Favorites")).toContainText("1");
   });
+
+  await test.step("Archive changes the screen at once; the server confirms behind it (architecture pattern 14)", async () => {
+    await side("Library").click();
+    await list.getByRole("button", { name: /Check pasta/ }).click();
+    await panel.getByRole("button", { name: "More" }).click();
+    const menuItem = page.getByRole("menuitem", { name: "Archive" });
+    await menuItem.waitFor();
+    const started = Date.now();
+    await menuItem.click();
+    await expect(notice).toContainText("Archived");
+    await expect(list.getByRole("button", { name: /Check pasta/ })).toHaveCount(0);
+    const onScreen = Date.now() - started;
+    // The sidebar count comes from the server, so it shows when the server has answered.
+    await expect(side("Archive")).toContainText("2");
+    const confirmed = Date.now() - started;
+    test.info().annotations.push({
+      type: "timing",
+      description: `Archive: on screen after ${onScreen} ms, server confirmed after ${confirmed} ms`,
+    });
+    console.log(`Archive: on screen after ${onScreen} ms, server confirmed after ${confirmed} ms`);
+    expect(onScreen, "the screen must change before the server answers").toBeLessThan(500);
+  });
 });

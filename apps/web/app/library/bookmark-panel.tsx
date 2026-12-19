@@ -25,15 +25,22 @@ import {
   UnderlineTabsTrigger,
 } from "@shoebox/ui/shoebox/underline-tabs";
 import { restoreBookmark, setArchived, setFavorite, trashBookmark } from "./bookmark-actions";
+import type { BookmarkChange } from "./bookmark-changes";
 import { DetailsTab } from "./details-tab";
+import type { Instant } from "./instant";
 import { PageTab } from "./page-tab";
 import { ReaderTab } from "./reader-tab";
 import { SavedCopyTab } from "./saved-copy-tab";
 import type { LibraryBookmark, LibraryCategory } from "./types";
-import { useUndo } from "./undo";
 
 type BookmarkPanelProps = {
   bookmark: LibraryBookmark;
+  /** Where it is in the list, so Undo puts it back there. */
+  at: number;
+  /** Takes an action at once (instant.tsx); the server confirms behind it. */
+  act: (action: Instant<BookmarkChange>) => void;
+  /** The list keeps archived bookmarks (the Archived filter is on outside Archive). */
+  keepsArchived: boolean;
   categories: LibraryCategory[];
   onClose: () => void;
 };
@@ -51,36 +58,47 @@ type BookmarkPanelProps = {
  * each with an Undo notice (spec 4.5). Once archived or in Trash, the
  * bookmark leaves the list, and the panel closes with it.
  */
-export function BookmarkPanel({ bookmark: b, categories, onClose }: BookmarkPanelProps) {
+export function BookmarkPanel({
+  bookmark: b,
+  at,
+  act,
+  keepsArchived,
+  categories,
+  onClose,
+}: BookmarkPanelProps) {
   const isNote = b.type === "note";
   const [tab, setTab] = useState("page");
-  const say = useUndo();
-  // The star changes at once; the server's answer follows (spec 1: feedback in 100 ms).
-  const [favorite, setFavoriteShown] = useState(!!b.favorite);
+  // Every action shows at once; the server confirms behind it (spec 1: feedback
+  // in 100 ms). Archive and Move to Trash take the bookmark out of this list,
+  // so the panel closes with it.
+  const favorite = !!b.favorite;
 
-  async function star() {
-    const to = !favorite;
-    setFavoriteShown(to);
-    const done = await setFavorite(b.id, to);
-    if (!done.ok) {
-      setFavoriteShown(!to);
-      say({ text: done.error });
-    }
-  }
-
-  async function archive(to: boolean) {
-    const done = await setArchived(b.id, to);
-    if (!done.ok) return say({ text: done.error });
-    say({
-      text: to ? "Archived" : "Back in the Library",
-      back: () => setArchived(b.id, !to),
+  function star() {
+    act({
+      change: { id: b.id, set: { favorite: !favorite } },
+      run: () => setFavorite(b.id, !favorite),
     });
   }
 
-  async function trash() {
-    const done = await trashBookmark(b.id);
-    if (!done.ok) return say({ text: done.error });
-    say({ text: "Moved to Trash", back: () => restoreBookmark(b.id) });
+  function archive(to: boolean) {
+    act({
+      change: keepsArchived ? { id: b.id, set: { archived: to } } : { id: b.id, hide: true },
+      run: () => setArchived(b.id, to),
+      text: to ? "Archived" : "Back in the Library",
+      undo: {
+        change: keepsArchived ? { id: b.id, set: { archived: !to } } : { put: b, at },
+        run: () => setArchived(b.id, !to),
+      },
+    });
+  }
+
+  function trash() {
+    act({
+      change: { id: b.id, hide: true },
+      run: () => trashBookmark(b.id),
+      text: "Moved to Trash",
+      undo: { change: { put: b, at }, run: () => restoreBookmark(b.id) },
+    });
   }
 
   return (
@@ -105,7 +123,7 @@ export function BookmarkPanel({ bookmark: b, categories, onClose }: BookmarkPane
             size="icon"
             aria-label="Favorite"
             aria-pressed={favorite}
-            onClick={() => void star()}
+            onClick={star}
           >
             <Star className={favorite ? "fill-current" : undefined} />
           </Button>
@@ -117,18 +135,18 @@ export function BookmarkPanel({ bookmark: b, categories, onClose }: BookmarkPane
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               {b.archived ? (
-                <DropdownMenuItem onSelect={() => void archive(false)}>
+                <DropdownMenuItem onSelect={() => archive(false)}>
                   <ArchiveRestore />
                   Unarchive
                 </DropdownMenuItem>
               ) : (
-                <DropdownMenuItem onSelect={() => void archive(true)}>
+                <DropdownMenuItem onSelect={() => archive(true)}>
                   <Archive />
                   Archive
                 </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
-              <DropdownMenuItem variant="destructive" onSelect={() => void trash()}>
+              <DropdownMenuItem variant="destructive" onSelect={trash}>
                 <Trash2 />
                 Move to Trash
               </DropdownMenuItem>
