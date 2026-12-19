@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { nameProblem } from "@shoebox/core/organize";
 import { createSupabase } from "@/lib/supabase/server";
 import { ICONS } from "@shoebox/ui/shoebox/icon-catalog";
-import { testTrashed } from "./test-library";
+import { testServerMood, testTrashed } from "./test-library";
 
 /**
  * Creates a category (spec 2.1: "+ Create" in the picker). The database
@@ -95,10 +95,13 @@ type Done = { ok: true } | { ok: false; error: string };
  * SHOEBOX_TEST_LIBRARY) pretend they worked, so the screens around them can
  * be tested; anywhere else this says why nothing happened.
  */
-function notSetUp(): Done {
-  return process.env.SHOEBOX_TEST_LIBRARY === "1"
-    ? { ok: true }
-    : { ok: false, error: "Categories aren't set up on this copy of Shoebox yet." };
+async function notSetUp(): Promise<Done> {
+  if (process.env.SHOEBOX_TEST_LIBRARY !== "1")
+    return { ok: false, error: "Categories aren't set up on this copy of Shoebox yet." };
+  // The browser tests can slow the server down or make it refuse (pattern 14).
+  if ((await testServerMood()).fail)
+    return { ok: false, error: "Couldn't save that change. Try again." };
+  return { ok: true };
 }
 
 /** Pins or unpins a category (spec 4.1). Pinned ones show first in the sidebar. */
@@ -186,9 +189,10 @@ export async function inboxIfTrashed(ids: string[]): Promise<number> {
 export async function trashCategory(id: string): Promise<Done> {
   const supabase = await createSupabase();
   if (!supabase) {
-    if (process.env.SHOEBOX_TEST_LIBRARY === "1") testTrashed.add(id);
+    const done = await notSetUp();
+    if (done.ok) testTrashed.add(id);
     revalidatePath("/", "layout");
-    return notSetUp();
+    return done;
   }
   const { error } = await supabase.rpc("trash_category", { category: id });
   if (error) return { ok: false, error: "Couldn't move the category to Trash. Try again." };
@@ -200,9 +204,10 @@ export async function trashCategory(id: string): Promise<Done> {
 export async function restoreCategory(id: string): Promise<Done> {
   const supabase = await createSupabase();
   if (!supabase) {
-    testTrashed.delete(id);
+    const done = await notSetUp();
+    if (done.ok) testTrashed.delete(id);
     revalidatePath("/", "layout");
-    return notSetUp();
+    return done;
   }
   const { error } = await supabase.rpc("restore_category", { category: id });
   if (error) return { ok: false, error: "Couldn't bring the category back. Try again." };
