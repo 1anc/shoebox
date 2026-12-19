@@ -353,6 +353,61 @@ test("saving a Reddit post sends its comments, hidden replies included (spec 3)"
   expect(await tab.evaluate(() => window.scrollY)).toBe(0);
 });
 
+// Seen in Vivaldi (Dec 19): the save arrived but the comments never did,
+// because the background was stopped before Shoebox answered the save.
+test("a Reddit post's comments still arrive when the background is stopped mid-save", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  test.slow();
+  await connect(context, extensionId, background);
+  await context.route("https://www.reddit.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: redditPage }),
+  );
+  shoebox.setSaveDelay(3000);
+  const tab = await context.newPage();
+  await tab.goto(REDDIT_POST);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  // Stop it while Shoebox is still answering the save.
+  await expect.poll(() => shoebox.calls.some((c) => c.path === "/api/extension/save")).toBe(true);
+  const cdp = await context.newCDPSession(popup);
+  await cdp.send("ServiceWorker.enable");
+  await cdp.send("ServiceWorker.stopAllWorkers");
+  await cdp.detach();
+  await popup.close();
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/reddit")?.body, {
+      timeout: 40_000,
+    })
+    .toMatchObject({ id: "bm-1", capture: { post: { redditId: "abc123" } } });
+});
+
+// A page the reader can't make sense of is reported, not dropped without a word.
+test("a Reddit page with no readable post is reported to Shoebox", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  test.slow();
+  await connect(context, extensionId, background);
+  await context.route("https://www.reddit.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>Reddit</title><p>Nothing here</p>" }),
+  );
+  const tab = await context.newPage();
+  await tab.goto(REDDIT_POST);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/reddit")?.body, {
+      timeout: 40_000,
+    })
+    .toMatchObject({ id: "bm-1", problem: "no-post" });
+});
+
 test("the popup passes the accessibility scan", async ({ context, background, extensionId }) => {
   await connect(context, extensionId, background);
   const tab = await context.newPage();

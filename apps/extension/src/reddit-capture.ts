@@ -12,7 +12,10 @@ import { readRedditPage } from "@shoebox/core/enrich/reddit-page";
 import type { RedditCaptured } from "./lib/messages";
 
 export type CaptureOptions = {
-  bookmarkId: string;
+  /** The popup save this capture belongs to; the background finds its bookmark. */
+  clientSaveId: string;
+  url: string;
+  title: string;
   /** Spec 3: starts at 1,000 comments. */
   cap: number;
   timeLimitMs: number;
@@ -72,7 +75,9 @@ export async function captureOpenPost(options: CaptureOptions): Promise<void> {
   if (capture) capture.comments = capture.comments.slice(0, options.cap);
   const message: RedditCaptured = {
     type: "reddit-captured",
-    bookmarkId: options.bookmarkId,
+    clientSaveId: options.clientSaveId,
+    url: options.url,
+    title: options.title,
     capture,
   };
   await chrome.runtime.sendMessage(message);
