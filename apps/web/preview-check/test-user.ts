@@ -16,7 +16,7 @@ export function admin() {
   });
 }
 
-/** Makes sure the test user exists and has no bookmarks or categories left from an earlier run. */
+/** Makes sure the test user exists and has no bookmarks, categories or AI count left from an earlier run. */
 export async function resetTestUser(): Promise<string> {
   const db = admin();
   const { data: list, error } = await db.auth.admin.listUsers({ perPage: 1000 });
@@ -35,6 +35,9 @@ export async function resetTestUser(): Promise<string> {
     "bookmarks",
     "categories",
     "imports",
+    // Today's AI count, or the test user's daily AI budget runs out after a
+    // day of preview checks and suggestions stop (seen 2026-12-19).
+    "ai_usage",
   ] as const) {
     const removed = await db.from(table).delete().eq("owner_id", user.id);
     if (removed.error) throw new Error(`Couldn't clear ${table}: ${removed.error.message}`);
