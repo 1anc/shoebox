@@ -46,6 +46,13 @@ export async function POST(request: Request) {
       capture,
       "extension",
     );
+    // Counts only, so the owner and Claude can see how much of a thread was
+    // kept compared with what Reddit says it has. No titles or text.
+    console.info(
+      `Reddit capture kept: ${stored.commentsSaved} comments saved in total, ` +
+        `${capture.comments.length} sent this time, Reddit shows ${capture.post.commentCount ?? "?"}, ` +
+        `${stored.linksAdded} new links`,
+    );
     return json({ ok: true, ...stored });
   } catch (error) {
     console.error("Couldn't keep the Reddit capture", error);
