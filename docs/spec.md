@@ -57,15 +57,15 @@ Each screen and tab appears once the feature behind it is built.
 - Opening a category from the Categories tab stays inside that tab: the category's bookmarks show there, and Back returns to the tree where the owner left it. On the phone every category belongs to the Categories tab, and the Inbox to Library. "Where the owner left it" includes the open branches, the sort, Show empty and the search box.
 - A bookmark's screen keeps the tab bar at the bottom. Tapping a tab leaves the bookmark for that tab's list.
 - (Changed 2026-12-15: the tab bar moved from Phase 2 to Phase 1, so the Categories page can be reached on the phone. The owner asked for it with the overnight work.) The Categories tab is for browsing by where things live; Library is for everything, searching and filtering.
-- Pull to refresh on every list screen (Library, Inbox, quick filters, categories and the Categories page): pulling down at the top shows a small circle, and letting go past the mark reloads the screen. (Added 2026-12-18, the owner asked after trying the Android app.)
+- Pull to refresh on every list screen (Library, Inbox, Trash, categories and the Categories page): pulling down at the top shows a small circle, and letting go past the mark reloads the screen. (Added 2026-12-18, the owner asked after trying the Android app.)
 - A list also reloads by itself when the owner comes back to the app or the browser tab, and, in the Android app, as soon as a save from the share sheet has uploaded, so a shared link shows without restarting the app. (Added 2026-12-18, the owner found a shared link only showed after a restart.)
-- The Library tab's top bar has a ⋯ menu with Select many, Trash and Settings. Inside a category, that ⋯ holds Select many and the category's own actions instead. (Changed 2026-12-14: was the Categories tab's top bar.)
+- The Library tab's top bar has a ⋯ menu with Select many, Trash and Settings. Inside a category, that ⋯ holds Select many and the category's own actions instead. (Changed 2026-12-14: was the Categories tab's top bar.) Desktop has the same ⋯ menu in the Library's top bar (changed 2026-12-19). Trash shows how many items are in it. Select many and Settings join the menu with their features.
 
 **Desktop (web app in Vivaldi)**
 - A sidebar with, from the top:
   - the app name and the "+ New" button
   - Browse: Library, Rediscover, Review and Insights
-  - Quick filters: Favorites, Reminders, Archive and Trash
+  - (No Quick filters section. Changed 2026-12-19, the owner: Favorites is the quick chip under the search box, Archived is in the Filters panel, and Trash is in the Library's ⋯ menu.)
   - Categories: pinned categories first, then the full collapsible category tree (section 4.1)
   - Settings
 - The library list sits in the middle. A clicked bookmark opens in a panel on the right (section 6.1).
@@ -359,7 +359,7 @@ Each screen and tab appears once the feature behind it is built.
 
 ### 4.5 Other organizing features (Must, Phase 1)
 
-- **Favorites:** a star on any bookmark, plus a Favorites filter.
+- **Favorites:** a star on any bookmark, plus a Favorites filter. Favorites is not a screen of its own: it is the Library with the Favorites filter on, and the old `/favorites` address opens that (the owner, 2026-12-19: a filtered view reuses the Library list instead of being a separate screen).
 - **Notes:** one Markdown note field per bookmark. The save sheet's "What caught your eye?" text fills its first line.
   - The editor shows formatted text, not Markdown symbols, and saves Markdown behind the scenes.
   - It has 8 buttons: bold, italic, strikethrough, link, bullet list, numbered list, checklist and heading. On the phone they sit in a slim bar above the keyboard.
@@ -375,11 +375,11 @@ Each screen and tab appears once the feature behind it is built.
   - Deleted bookmarks and categories go to Trash and can be restored.
   - Emptying Trash removes them for good.
   - Nothing is removed from Trash automatically. Items stay there until the owner empties Trash or deletes them one by one.
-  - The Trash screen lists deleted bookmarks and categories, newest first, each with Restore and Delete forever. Desktop: under Quick filters. Phone: from the Library tab's ⋯ menu.
+  - The Trash screen lists deleted bookmarks and categories, newest first, each with Restore and Delete forever. On the phone and desktop it opens from the Library's ⋯ menu, and shows under the Library (phone tab and sidebar).
   - A category that went to Trash with its subcategories is one row ("Category and 2 subcategories"); Restore and Delete forever cover them all.
   - Delete forever shows the Undo notice first, and the item is removed only once the notice has gone without Undo.
   - Empty Trash asks once, then works the same way: everything leaves the list at once, with an Undo notice, and Trash is emptied only once the notice has gone without Undo.
-- **Archive:** archived bookmarks leave the main list but stay searchable when the Archived filter is on.
+- **Archive:** archived bookmarks leave the main list but stay searchable when the Archived filter is on. Archive is not a screen of its own: it is the Library with the Archived filter on (in the Filters panel), and the old `/archive` address opens that (the owner, 2026-12-19).
 
 ### 4.6 Should
 
@@ -430,7 +430,7 @@ Each screen and tab appears once the feature behind it is built.
   - sites and subreddits
   - toggles: favorite, unread (Phase 5), has notes, has highlights (Phase 6), archived, needs details, and reminders (Phase 5: upcoming, overdue, done)
   - each option appears once its feature is built
-- Filters and sort work the same in every list: the Library, the Inbox, a category, Favorites and Archive. Inside Archive every bookmark is archived, so the archived toggle is hidden there; inside Favorites, the favorite toggle is hidden.
+- Filters and sort work the same in every list: the Library, the Inbox and a category. Favorites and Archive are the Library with the Favorites or Archived filter on (changed 2026-12-19), so they share the Library's remembered sort. With only one of them on and nothing found, the list says so in its own words ("No favorites yet", "Nothing archived").
 - With no filter on, one-tap quick chips sit under the search box: Favorites, Reddit, Has notes and Needs details.
 - Tapping a category or tag anywhere in the app also filters by it.
 - Active filters show as chips under the search box.
@@ -681,7 +681,7 @@ Settings live on one screen, grouped by area. Every setting that's hard to under
   - Errors that repeat (3 times in a day, same error) are filed by themselves. Repeats of an already open Issue are added to it as a count, never as new Issues.
   - On a shared or self-hosted install, reports go to the repo set by the person running it; if none is set, Report a problem falls back to Copy.
 - **Notifications:** whether the phone allows Shoebox to send notifications, with a button to allow them (or to open the phone's settings if they were turned off there)
-- **Trash** (phone only; desktop has it in the sidebar)
+- **Trash** (also in the Library's ⋯ menu)
 
 ## 10. Accounts, sign-in and multi-user (Must foundations in Phase 1; sharing features in Phase 7)
 

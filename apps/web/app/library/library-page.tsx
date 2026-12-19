@@ -9,7 +9,7 @@ import { loadCategoryInfo, loadLibrary, type Place } from "./load";
 export type PageParams = Record<string, string | string[] | undefined>;
 
 /** The titles of places that aren't categories. */
-const NAMES = { inbox: "Inbox", favorites: "Favorites", archive: "Archive" } as const;
+const NAMES = { inbox: "Inbox" } as const;
 
 /**
  * The list for the Library, the Inbox or a category (spec 1b, 2.4, 4.1),

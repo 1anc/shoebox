@@ -15,6 +15,7 @@ import { LibrarySearch } from "./library-search";
 import { NewDialog } from "./new-dialog";
 import { quickFilter } from "./quick-filter";
 import { CategoryMoreButton } from "./category-manager";
+import { LibraryMoreButton } from "./library-more-menu";
 import { rememberCategorySort } from "./filter-actions";
 import { sortCookieName } from "./filter-counts";
 import { FilterRow } from "./filter-row";
@@ -29,6 +30,12 @@ import { usePanelOpen } from "./use-panel-open";
 import { useListAddress } from "./use-list-address";
 import { useRefreshWhileProcessing } from "./use-refresh-while-processing";
 
+/** "favorite" or "archived" when that switch is the only filter on, else null. */
+function onlySwitch(filters: Filters): "favorite" | "archived" | null {
+  if (countFilters(filters) !== 1) return null;
+  return filters.favorite ? "favorite" : filters.archived ? "archived" : null;
+}
+
 /**
  * The app's frame (spec 1b): sidebar on the left, the library in the middle,
  * the bookmark on the right. On a narrow screen the bookmark covers the list.
@@ -41,7 +48,7 @@ export function AppShell({
   sort: serverSort = "newest",
 }: {
   bookmarks: LibraryBookmark[];
-  /** The open category, the Inbox, Favorites or Archive; null for the whole Library. */
+  /** The open category or the Inbox; null for the whole Library. */
   place?: { id: string; name: string } | null;
   query?: string;
   /** The filters and sort in the address (spec 5.2, 5.3). */
@@ -50,11 +57,13 @@ export function AppShell({
 }) {
   const where: Place = !place
     ? { kind: "library" }
-    : place.id === "inbox" || place.id === "favorites" || place.id === "archive"
-      ? { kind: place.id }
+    : place.id === "inbox"
+      ? { kind: "inbox" }
       : { kind: "category", id: place.id };
   const address = useListAddress({ filters: serverFilters, sort: serverSort, q: query });
   const filtering = countFilters(address.filters) > 0;
+  // Favorites and Archive are the Library with one switch on (spec 4.5).
+  const only = !place && !query ? onlySwitch(address.filters) : null;
   const [filtersOpen, setFiltersOpen] = useState(false);
   // What is in the search box right now. Until the server's results for it
   // arrive, the list narrows what is already on screen (quickFilter).
@@ -161,6 +170,7 @@ export function AppShell({
           ) : null}
           <h1 className="type-page min-w-0 flex-1 truncate">{place ? place.name : "Library"}</h1>
           {openCategory ? <CategoryMoreButton category={openCategory} /> : null}
+          {!place ? <LibraryMoreButton /> : null}
         </header>
         <div className="px-gutter pb-space-3">
           <LibrarySearch
@@ -174,7 +184,6 @@ export function AppShell({
             categories={categories}
             onChange={(next) => address.go({ filters: next })}
             onOpenPanel={() => setFiltersOpen(true)}
-            inFavorites={where.kind === "favorites"}
           />
         </div>
         <div className="flex min-h-control items-center gap-space-2 px-gutter pb-space-2">
@@ -220,7 +229,19 @@ export function AppShell({
               </li>
             ))}
           </ul>
-        ) : instant ? null : filtering ? (
+        ) : instant ? null : only === "favorite" ? (
+          <EmptyState
+            icon={Star}
+            title="No favorites yet"
+            text="Press the star on a bookmark to find it here."
+          />
+        ) : only === "archived" ? (
+          <EmptyState
+            icon={Archive}
+            title="Nothing archived"
+            text="Archived bookmarks leave the Library, and show here with the Archived filter on."
+          />
+        ) : filtering ? (
           <EmptyState
             drawing="search"
             title="No bookmarks match these filters"
@@ -236,18 +257,6 @@ export function AppShell({
             drawing="search"
             title="Nothing found"
             text="Try fewer or shorter words. Search looks at titles, descriptions, notes and links."
-          />
-        ) : place?.id === "favorites" ? (
-          <EmptyState
-            icon={Star}
-            title="No favorites yet"
-            text="Press the star on a bookmark to find it here."
-          />
-        ) : place?.id === "archive" ? (
-          <EmptyState
-            icon={Archive}
-            title="Archive is empty"
-            text="Archived bookmarks leave the Library but stay here and in search."
           />
         ) : place?.id === "inbox" ? (
           <EmptyState
