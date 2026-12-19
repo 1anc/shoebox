@@ -41,8 +41,15 @@ export function useBackCloses(open: boolean, close: () => void) {
       window.shoeboxBack = () => false;
       return;
     }
+    const state = { ...(window.history.state as object) } as Record<string, unknown>;
+    if (MARK in state) {
+      // A reload with the bookmark open (Issue #86): the browser kept the
+      // mark on this step. Take it off, so Back to this step closes the bookmark.
+      delete state[MARK];
+      window.history.replaceState(state, "");
+    }
     // Keep the state Next.js keeps there, so going back needs no reload.
-    window.history.pushState({ ...(window.history.state as object), [MARK]: true }, "");
+    window.history.pushState({ ...state, [MARK]: true }, "");
     const onBack = () => {
       if (!ours()) closeRef.current();
     };
