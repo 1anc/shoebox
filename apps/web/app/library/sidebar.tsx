@@ -12,6 +12,7 @@ import {
   Plus,
   Search,
   Star,
+  Trash2,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -75,8 +76,8 @@ function SideLink({
 
 /**
  * The desktop sidebar (spec 1b and 4.1): the app name and "+ New", Library,
- * Quick filters (Favorites and Archive; Trash and Reminders come with their
- * features), then Categories: the Inbox, pinned categories above a line, and
+ * Quick filters (Favorites, Archive and Trash; Reminders come with their
+ * feature), then Categories: the Inbox, pinned categories above a line, and
  * the full collapsible tree, always A to Z. Review shows how many AI
  * suggestions wait. Rediscover, Insights and Settings are added by their own
  * Issues.
@@ -93,7 +94,7 @@ export function Sidebar({
   categories: LibraryCategory[];
   /** Suggestions waiting in Review (spec 4.4). */
   reviewCount?: number;
-  /** The open category, "inbox", "favorites", "archive", "categories" (the Categories page), "review", or null for the Library. */
+  /** The open category, "inbox", a quick filter ("favorites", "archive", "trash"), "categories" (the Categories page), "review", or null for the Library. */
   activeId: string | null;
   onNew: () => void;
   /** Called when a place is clicked, before its page arrives ("inbox", "categories", an id, or null). */
@@ -204,6 +205,14 @@ export function Sidebar({
         count={counts.archive}
         current={activeId === "archive"}
         onGo={() => onGo("archive")}
+      />
+      <SideLink
+        href="/trash"
+        label="Trash"
+        icon={Trash2}
+        count={counts.trash}
+        current={activeId === "trash"}
+        onGo={() => onGo("trash")}
       />
 
       <div className="type-section flex items-center pt-space-4 pb-space-1 pl-space-2 text-ink-3">

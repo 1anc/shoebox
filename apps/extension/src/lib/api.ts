@@ -1,3 +1,4 @@
+import type { RedditCapture } from "@shoebox/core/enrich/reddit-page";
 import type { Session, SessionStore } from "./session";
 
 /** What saving a page answers (apps/web/app/api/extension/save). */
@@ -111,6 +112,12 @@ export function createApi(store: SessionStore, fetchFn: typeof fetch = fetch, no
     cancel: (id: string, clientSaveId: string) =>
       post<{ ok: true }>("/api/extension/cancel", { id, clientSaveId }),
     links: () => call<{ links: string[] }>("/api/extension/links"),
+    /** A Reddit post and its comments, read from the open tab (spec 3). */
+    reddit: (id: string, capture: RedditCapture) =>
+      post<{ ok: true; commentsSaved: number; linksAdded: number }>("/api/extension/reddit", {
+        id,
+        capture,
+      }),
   };
 }
 

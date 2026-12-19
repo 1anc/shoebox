@@ -1,12 +1,21 @@
 "use client";
 
-import { createContext, useCallback, useContext, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { UndoNotice } from "@shoebox/ui/shoebox/undo-notice";
 
 type Result = { ok: true } | { ok: false; error: string };
 
-/** A change that just happened: its words, and how to put it back (none for a plain notice). */
-export type Change = { text: string; back?: () => Promise<Result> };
+/**
+ * A change that just happened: its words, and how to put it back (none for a
+ * plain notice). `commit` is for a change that only happens once the notice
+ * has gone without Undo, such as Delete forever: it runs when the notice
+ * closes or a newer notice replaces it.
+ */
+export type Change = {
+  text: string;
+  back?: () => Promise<Result>;
+  commit?: () => Promise<Result>;
+};
 
 const UndoContext = createContext<(change: Change) => void>(() => {});
 
@@ -21,10 +30,34 @@ export function useUndo() {
 
 export function UndoProvider({ children }: { children: ReactNode }) {
   const [shown, setShown] = useState<Change | null>(null);
-  const close = useCallback(() => setShown(null), []);
+  // The change on screen, read by the callbacks below without re-creating them.
+  const current = useRef<Change | null>(null);
+
+  const finish = useCallback((change: Change | null) => {
+    void change?.commit?.().then((done) => {
+      if (!done.ok) {
+        current.current = { text: done.error };
+        setShown(current.current);
+      }
+    });
+  }, []);
+  const show = useCallback(
+    (change: Change) => {
+      finish(current.current);
+      current.current = change;
+      setShown(change);
+    },
+    [finish],
+  );
+  const close = useCallback(() => {
+    finish(current.current);
+    current.current = null;
+    setShown(null);
+  }, [finish]);
+
   const back = shown?.back;
   return (
-    <UndoContext.Provider value={setShown}>
+    <UndoContext.Provider value={show}>
       {children}
       <UndoNotice
         text={shown?.text ?? null}
@@ -35,8 +68,10 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         onUndo={
           back
             ? () => {
+                // Undone: whatever was waiting for the notice to go never happens.
+                current.current = null;
                 void back().then((done) => {
-                  if (!done.ok) setShown({ text: done.error });
+                  if (!done.ok) show({ text: done.error });
                 });
               }
             : undefined

@@ -1,0 +1,35 @@
+<!doctype html>
+<!-- A made-up Reddit post page, shaped like Reddit's "shreddit" page in
+     December 2026 (attributes as seen in Phase 0). No real post or person. -->
+<html>
+<head><title>My first sourdough loaf : r/Sourdough</title></head>
+<body>
+<shreddit-post id="t3_abc123" post-title="My first sourdough loaf" subreddit-prefixed-name="r/Sourdough"
+  author="breadfan" post-type="image" content-href="https://i.redd.it/loaf.jpg" score="1234"
+  comment-count="6" created-timestamp="2026-12-01T10:00:00.000000+0000">
+  <img src="https://i.redd.it/loaf.jpg" alt="Loaf">
+  <img src="https://www.redditstatic.com/avatar.png" alt="">
+  <div slot="text-body"><p>Fed the starter for a week. Recipe from <a href="https://example.com/recipe">this page</a>.</p></div>
+</shreddit-post>
+<shreddit-post-flair>Help</shreddit-post-flair>
+<shreddit-comment-tree>
+  <shreddit-comment thingid="t1_c1" parentid="t3_abc123" author="crumbshot" score="42" depth="0">
+    <faceplate-timeago ts="2026-12-01T11:00:00.000Z"></faceplate-timeago>
+    <div slot="comment"><p>Great crumb! Try https://example.org/flour-guide.</p></div>
+    <shreddit-comment thingid="t1_c2" parentid="t1_c1" author="breadfan" score="10" depth="1">
+      <div slot="comment"><p>Thanks!</p></div>
+      <shreddit-comment thingid="t1_c3" parentid="t1_c2" author="deepreply" score="3" depth="2">
+        <div slot="comment"><p>The secret is <a href="https://example.net/hydration">hydration</a>.</p></div>
+      </shreddit-comment>
+    </shreddit-comment>
+  </shreddit-comment>
+  <shreddit-comment thingid="t1_c4" parentid="t3_abc123" author="[deleted]" score="1" depth="0">
+    <div slot="comment"><p>[removed]</p></div>
+  </shreddit-comment>
+  <shreddit-comment thingid="t1_c5" parentid="t3_abc123" author="modbot" score="1" depth="0">
+    <div slot="comment"><p>See <a href="https://www.reddit.com/r/Sourdough/">the sub</a> and <a href="https://www.reddit.com/user/someone/">a user</a>.</p></div>
+  </shreddit-comment>
+</shreddit-comment-tree>
+<template><shreddit-comment thingid="t1_c6" parentid="t1_c5" author="late" score="2" depth="1"><div slot="comment"><p>Loaded later</p></div></shreddit-comment></template>
+</body>
+</html>

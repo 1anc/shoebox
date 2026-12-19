@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "build": "vite build && vite build --config vite.helper.config.ts",
+    "build": "vite build && HELPER=connect vite build --config vite.helper.config.ts && HELPER=reddit vite build --config vite.helper.config.ts",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",

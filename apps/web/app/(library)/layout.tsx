@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { Frame } from "../library/frame";
 import { loadCategories } from "../library/load";
 import { loadReviewCount } from "../review/load";
+import { countTrash } from "../library/trash-load";
 
 /**
  * The Library, the Inbox and every category share this frame. Next.js keeps
@@ -9,12 +10,13 @@ import { loadReviewCount } from "../review/load";
  * counts) loads once, and again only after a change.
  */
 export default async function LibraryLayout({ children }: { children: ReactNode }) {
-  const [{ categories, counts }, reviewCount] = await Promise.all([
+  const [{ categories, counts }, trash, reviewCount] = await Promise.all([
     loadCategories(),
+    countTrash(),
     loadReviewCount(),
   ]);
   return (
-    <Frame categories={categories} counts={counts} reviewCount={reviewCount}>
+    <Frame categories={categories} counts={{ ...counts, trash }} reviewCount={reviewCount}>
       {children}
     </Frame>
   );

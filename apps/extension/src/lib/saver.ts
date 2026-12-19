@@ -63,6 +63,10 @@ export class PopupSave {
   /** Settles once Shoebox has answered (or couldn't be reached). */
   sent: Promise<void> = Promise.resolve();
   private answer: SaveAnswer | null = null;
+  /** The bookmark's id, once Shoebox has answered. */
+  get bookmarkId(): string | null {
+    return this.answer?.id ?? null;
+  }
   private page = { url: "", title: "" };
   private note = "";
   private finished = false;

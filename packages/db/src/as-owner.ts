@@ -51,5 +51,9 @@ export function asOwner(admin: AdminClient, ownerId: string) {
     insert<T extends OwnedTable>(table: T, row: Omit<Tables[T]["Insert"], "owner_id">) {
       return admin.from(table).insert({ ...row, owner_id: ownerId } as never);
     },
+    /** Adds several rows at once, all belonging to this owner. */
+    insertMany<T extends OwnedTable>(table: T, rows: Omit<Tables[T]["Insert"], "owner_id">[]) {
+      return admin.from(table).insert(rows.map((row) => ({ ...row, owner_id: ownerId })) as never);
+    },
   };
 }

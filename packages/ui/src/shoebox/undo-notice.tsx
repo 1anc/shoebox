@@ -27,6 +27,14 @@ export function UndoNotice({
   className?: string;
 }) {
   const [held, setHeld] = useState(false);
+  // A new notice starts unheld. (Pressing Undo focuses the button, and the
+  // notice disappears without a blur, which would otherwise keep the next
+  // notice on screen for good.)
+  const [shownText, setShownText] = useState(text);
+  if (shownText !== text) {
+    setShownText(text);
+    setHeld(false);
+  }
   useEffect(() => {
     if (!text || held) return;
     const timer = setTimeout(onClose, UNDO_SECONDS * 1000);
