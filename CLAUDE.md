@@ -79,7 +79,7 @@ Run these from the repository root. You need Node 22 or newer and pnpm (`corepac
 - `pnpm --filter web test:e2e`: browser tests with the accessibility scan (after `pnpm build`).
 - `pnpm --filter extension test:e2e`: the Vivaldi extension's browser tests, against a stand-in Shoebox (after `pnpm build`). The built extension is in `apps/extension/dist`.
 - `supabase/tests/run.sh`: runs every migration on an empty Postgres, then the database privacy checks. It needs a Postgres server; set `PGHOST`, `PGPORT` and `PGUSER` to reach it. CI runs it on every pull request.
-- `node --test supabase/tests/*.test.mjs`: checks that the sign-in settings sent to Supabase match `supabase/config.jsonc`.
+- `node --test supabase/tests/*.test.mjs`: checks that the sign-in settings sent to Supabase match `supabase/config.jsonc`, and runs the public search golden set (`tests/golden/`, `SRCH-2`) when Postgres is reachable.
 - Preview check (`.github/workflows/preview-check.yml`, started from the Actions tab with a preview address): signs in to a Vercel preview as a test user in the staging database, saves links and a note, and attaches screenshots to a `preview-check-N` pre-release. Run it before asking the owner to try a preview.
 - `pnpm --filter @shoebox/db gen`: regenerates the database types in `packages/db/src/database.ts` from the migrations, using the same Postgres. Run it after every migration change; CI fails if the file is out of date.
 - `node scripts/decision-log.mjs --check`: checks the decision files' names (`node --test scripts/decision-log.test.mjs` tests the script). Without `--check` it rebuilds the two full pages; only the nightly workflow commits those.
