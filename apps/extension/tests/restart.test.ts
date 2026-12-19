@@ -32,6 +32,7 @@ function fakeApi(): Api {
     cancel: vi.fn(async () => ({ ok: true as const })),
     links: vi.fn(async () => ({ links: [] })),
     reddit: vi.fn(async () => ({ ok: true as const, commentsSaved: 0, linksAdded: 0 })),
+    redditProblem: vi.fn(async () => ({ ok: true as const })),
   };
 }
 

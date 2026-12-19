@@ -118,6 +118,9 @@ export function createApi(store: SessionStore, fetchFn: typeof fetch = fetch, no
         id,
         capture,
       }),
+    /** The tab showed no post the reader understands: told, so it isn't lost without a word. */
+    redditProblem: (id: string, problem: string) =>
+      post<{ ok: true }>("/api/extension/reddit", { id, problem }),
   };
 }
 
