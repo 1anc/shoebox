@@ -165,7 +165,7 @@ Each screen and tab appears once the feature behind it is built.
 - The popup never waits for Shoebox: it says "Saved to library" at once (or "Already saved", from the extension's own list), and the note box, Done and Move to Trash work straight away. The save is kept inside the extension first and sent in the background. If the browser keeps the popup open after Done or Move to Trash, it says "Saved" or "Moved to Trash". Done, Move to Trash and the note still work if the browser stops the extension's background while the popup is open.
 - If Shoebox can't be reached, the save is kept inside the extension ("Saved, waiting to send") and sent once it can be: every minute, and whenever the popup opens.
 - The right-click save confirms with a short system notification.
-- The library opens from the extension in two ways: "Open library" in the popup's ⋯ menu (it keeps the save, like Done), and "Open library" in the toolbar button's right-click menu. Either switches to a Shoebox tab already open, or opens a new one.
+- The library opens from the extension in two ways: "Open library" in the popup's ⋯ menu (it keeps the save, like Done), and "Shoebox", the first item in the toolbar button's right-click menu. The popup item switches to a Shoebox tab already open, or opens a new one. The right-click item is drawn by the browser itself (it opens the extension's home page, Shoebox's address, in a new tab), so there is no separate "Open library" item there.
 - The toolbar mark is a ✓ on the button. The extension keeps the list of saved links itself and checks each page against it, so the pages the owner visits are never sent to Shoebox. Vivaldi describes this as "read your browsing history".
 - Connecting: the popup asks for Shoebox's address (the owner's own copy is filled in), then opens Shoebox's connect page, where the owner presses Connect once.
 - The extension is installed unpacked, in Vivaldi's Developer mode.
@@ -469,6 +469,7 @@ Each screen and tab appears once the feature behind it is built.
 
 - On the phone a bookmark opens as its own screen. On desktop it opens in the right panel (section 1b).
 - On the phone, the phone's Back button (or Back gesture) closes the bookmark and returns to the list, in the app and in a phone browser. Closing it with × does the same. In the app, Back otherwise goes back to the previous Shoebox page, and leaves the app only from the first one.
+- The open bookmark and its tab are part of the page address, so reloading the page, or opening a copied link, shows the same bookmark on the same tab, in the same place (Library, category, filters, search). A bookmark still opens on Page when the owner opens it from the list. On the phone, Back closes it after a reload too. (Added 2026-12-19, Issue #86: the owner lost their place on a reload.)
 - The top bar has Back (phone) or × (desktop, at the left end), then Open original, Star and ⋯. Everything else is in the ⋯ menu.
 - Four tabs sit under the top bar: **Page · Reader · Saved copy · Details**.
   - **Page** (Must, Phase 1): the live site shown inside the app. This is where a bookmark opens, Reddit included.
