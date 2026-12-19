@@ -50,8 +50,7 @@ export async function setBookmarkCategories(
   categoryIds: string[],
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createSupabase();
-  if (!supabase)
-    return { ok: false, error: "Categories aren't set up on this copy of Shoebox yet." };
+  if (!supabase) return notSetUp();
   const failed = { ok: false as const, error: "Couldn't change the categories. Try again." };
 
   const now = await supabase

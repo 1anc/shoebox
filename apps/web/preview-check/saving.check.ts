@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { bookmarkActivity, resetTestUser, signInPath } from "./test-user";
+import { bookmarkActivity, readRows, resetTestUser, signInPath } from "./test-user";
 
 /**
  * The saving slice on a real preview (Issue #5): sign in, "+ New" for a link,
@@ -13,6 +13,9 @@ const DETAILS_WAIT = 60_000;
 const ARTICLE = "https://en.wikipedia.org/wiki/Bread";
 const VIDEO = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const REDDIT = "https://www.reddit.com/r/Sourdough/";
+const SUGGEST_ARTICLE = "https://en.wikipedia.org/wiki/Sourdough";
+/** How long the save sheet may take to show AI suggestions on the preview. */
+const SUGGEST_WAIT = 45_000;
 const REDDIT_POST = "https://www.reddit.com/r/Sourdough/comments/1abc23/my_first_loaf/";
 
 const shot = (page: Page, name: string) =>
@@ -29,7 +32,10 @@ async function saveNew(page: Page, text: string) {
   await expect(box).toHaveValue("");
   await box.fill(text);
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog).toBeHidden({ timeout: 15_000 });
+  // The box turns into the save sheet (spec 2.1); Done closes it.
+  await expect(dialog.getByText("Saved to library")).toBeVisible({ timeout: 15_000 });
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
 }
 
 const rows = (page: Page) => page.getByRole("list", { name: "Bookmarks" }).getByRole("listitem");
@@ -62,7 +68,8 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     await expect(dialog.getByRole("status")).toHaveText(
       "Already in your library. Your note was added to it.",
     );
-    await dialog.getByRole("button", { name: "Open it" }).click();
+    await dialog.getByRole("button", { name: "More" }).click({ timeout: 15_000 });
+    await page.getByRole("menuitem", { name: "Open it" }).click();
     await expect(dialog).toBeHidden();
     await expect(rows(page)).toHaveCount(1);
   });
@@ -141,6 +148,62 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     expect(title).not.toMatch(/^reddit\.com/);
     test.info().annotations.push({ type: "reddit", description: `post title: ${title}` });
     console.log(`Reddit post title: ${title}`);
+  });
+
+  await test.step("AI category suggestions arrive in the save sheet (spec 2.1, 4.4)", async () => {
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("button", { name: "New" })
+      .click();
+    const dialog = page.getByRole("dialog", { name: "New" });
+    await dialog.getByRole("textbox", { name: "Link or note" }).fill(SUGGEST_ARTICLE);
+    const saved = Date.now();
+    await dialog.getByRole("button", { name: "Save" }).click();
+    const row = dialog.getByRole("list", { name: "Categories" });
+    const suggested = row.getByRole("button", { name: /\(suggested\)$/ });
+    // Details first, then the AI: a few seconds on a quiet preview.
+    try {
+      await expect(suggested.first()).toBeVisible({ timeout: SUGGEST_WAIT });
+    } catch (error) {
+      // Say why: a job still queued (the AI asked us to slow down, or a
+      // retry), a job that failed, or an answer below the thresholds.
+      const jobs = (await readRows(ownerId, "jobs")).filter((j) =>
+        ["fetch_details", "suggest_categories"].includes(String(j.type)),
+      );
+      const asked = await readRows(ownerId, "ai_suggestions");
+      console.log(
+        "No suggestion arrived. Jobs:",
+        JSON.stringify(
+          jobs.map(({ type, status, attempts, run_after, last_error }) => ({
+            type,
+            status,
+            attempts,
+            run_after,
+            last_error,
+          })),
+        ),
+        "Suggestions stored:",
+        asked.length,
+      );
+      throw error;
+    }
+    const seconds = ((Date.now() - saved) / 1000).toFixed(1);
+    test
+      .info()
+      .annotations.push({ type: "suggestions", description: `arrived after ${seconds} s` });
+    console.log(`Suggestions arrived after ${seconds} s`);
+    await expect(row).not.toContainText("Inbox");
+    await shot(page, "save-sheet-suggestions");
+    const name = (await suggested.first().getAttribute("aria-label")) ?? "";
+    await suggested.first().click();
+    // Added: the chip now has a × to remove it, and no longer says suggested.
+    const label = name.replace(/^Add (new category )?/, "").replace(/ \(suggested\)$/, "");
+    await expect(row.getByRole("button", { name: `Remove ${label}` })).toBeVisible({
+      timeout: 15_000,
+    });
+    await shot(page, "save-sheet-added");
+    await dialog.getByRole("button", { name: "Done" }).click();
+    await expect(dialog).toBeHidden();
   });
 
   await test.step("screenshots", async () => {
