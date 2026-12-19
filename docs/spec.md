@@ -320,7 +320,11 @@ Each screen and tab appears once the feature behind it is built.
 ### 4.3 Tags (Must, Phase 1; AI auto-tags Phase 3)
 
 - Tags are cross-cutting labels such as format (tutorial, review, discussion), purpose (to-try, reference), places and products.
-- The owner can add, rename, merge and remove tags. Tapping a tag shows everything with that tag.
+- The owner can add, rename, merge and remove tags. Tapping a tag shows the library filtered by that tag (section 5.2); a tag has no page of its own.
+  - On the Details tab, "Add tag" offers existing tags as the owner types, or makes a new one. A typed "#" is dropped. Tag names are unique ignoring capitals.
+  - A new tag shows the moment it is added, and the box clears for the next one; the save runs in the background. A bookmark's tags stay in the order they were added.
+  - Right-clicking a tag on the computer, or long-pressing it on the phone, opens its menu: Rename…, Merge into… and Remove tag, each with an Undo notice. Managing a tag never leaves the current screen. Renaming to a name another tag has is refused, with a pointer to Merge.
+  - Merging keeps the old name as an alias of the merged tag, so typing the old name later picks the merged tag.
 - For now, tags show on the bookmark's Details tab, not in the library list. Search (`#tag`) and the tag filter still work.
 - AI auto-tag rules:
   - AI tags are added without asking.

@@ -54,8 +54,12 @@ test("the star makes a bookmark a favorite, shown under Favorites", async ({ pag
   await expect
     .poll(() => page.evaluate(() => JSON.stringify(history.state ?? {})))
     .not.toContain("shoeboxBookmark");
-  await page.reload();
-  await expect(list.getByRole("button", { name: title })).toHaveCount(0);
+  // The star is saved in the background, so a reload straight away can come
+  // before the save: reload until it shows.
+  await expect(async () => {
+    await page.reload();
+    await expect(list.getByRole("button", { name: title })).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
 });
 
 test("Archive moves a bookmark out of the Library into Archive, with Undo", async ({

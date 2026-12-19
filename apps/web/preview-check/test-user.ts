@@ -32,9 +32,11 @@ export async function resetTestUser(): Promise<string> {
     "jobs",
     "activity_events",
     "bookmark_categories",
+    "bookmark_tags",
     "bookmarks",
     "categories",
     "imports",
+    "tags",
   ] as const) {
     const removed = await db.from(table).delete().eq("owner_id", user.id);
     if (removed.error) throw new Error(`Couldn't clear ${table}: ${removed.error.message}`);

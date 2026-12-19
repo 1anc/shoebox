@@ -15,7 +15,10 @@ export const testLibrary: LibraryBookmark[] = [
     savedAt: "2026-12-12T08:30:00Z",
     savedVia: "extension",
     categories: [{ id: "bread", name: "Bread", icon: "croissant" }],
-    tags: [{ name: "sourdough" }, { name: "recipe", ai: true }],
+    tags: [
+      { id: "tag-sourdough", name: "sourdough" },
+      { id: "tag-recipe", name: "recipe", ai: true },
+    ],
     note: "Try the fridge method in January.",
     favorite: true,
     canFrame: false,
@@ -29,7 +32,7 @@ export const testLibrary: LibraryBookmark[] = [
     description: "A 12U rack with a quiet NAS, a UPS and three mini PCs.",
     savedAt: "2026-12-11T19:05:00Z",
     categories: [{ id: "homelab", name: "Homelab", icon: "server" }],
-    tags: [{ name: "power", ai: true }],
+    tags: [{ id: "tag-power", name: "power", ai: true }],
     canFrame: false,
   },
   {
@@ -56,7 +59,7 @@ export const testLibrary: LibraryBookmark[] = [
     type: "article",
     savedAt: "2026-12-08T15:20:00Z",
     categories: [{ name: "Paris", icon: "landmark" }],
-    tags: [{ name: "cafe" }],
+    tags: [{ id: "tag-cafe", name: "cafe" }],
     canFrame: false,
   },
   {
@@ -97,6 +100,8 @@ type TestChange = {
   trashed?: boolean;
   /** Deleted forever from Trash. */
   gone?: boolean;
+  /** The bookmark's tags after adding or removing some. */
+  tags?: LibraryBookmark["tags"];
 };
 
 /**

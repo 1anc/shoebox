@@ -10,7 +10,14 @@ import {
 import { createSupabase } from "@/lib/supabase/server";
 import { changedTestLibrary, testTrashed } from "./test-library";
 import { sampleFilter, sampleSort } from "./test-filter";
-import type { CategoryRef, LibraryBookmark, LibraryCategory, PlaceCounts } from "./types";
+import type {
+  CategoryRef,
+  LibraryBookmark,
+  LibraryCategory,
+  LibraryTag,
+  PlaceCounts,
+  TagRef,
+} from "./types";
 
 /** How many bookmarks the list loads for now. Paging comes with the full list (#6). */
 const PAGE_SIZE = 200;
@@ -87,18 +94,44 @@ const COLUMNS =
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
+/** A bookmark's tag links with their tags (spec 4.3). */
+const TAG_LINKS =
+  "bookmark_tags(removed_at, added_by, created_at, tags!tag_id(id, name, deleted_at))";
+
 /**
- * The same columns plus each bookmark's category links, so the list and its
- * category labels arrive in one request instead of two.
+ * The same columns plus each bookmark's category and tag links, so the list,
+ * its category labels and the tags arrive in one request instead of three.
  */
-const WITH_LINKS = `${COLUMNS}, bookmark_categories(deleted_at, categories(id, name, icon, deleted_at))`;
+const WITH_LINKS = `${COLUMNS}, bookmark_categories(deleted_at, categories(id, name, icon, deleted_at)), ${TAG_LINKS}`;
+
+type TagLinkRow = {
+  removed_at: string | null;
+  created_at: string;
+  added_by: Row<"bookmark_tags">["added_by"];
+  tags: Pick<Row<"tags">, "id" | "name" | "deleted_at"> | null;
+};
 
 type LinkedRow = ListedRow & {
   bookmark_categories: {
     deleted_at: string | null;
     categories: Pick<Row<"categories">, "id" | "name" | "icon" | "deleted_at"> | null;
   }[];
+  bookmark_tags: TagLinkRow[];
 };
+
+/**
+ * Live links to live tags, in the order they were added (the owner found
+ * A to Z confusing while adding several, 2026-12-19).
+ */
+function toTagRefs(links: TagLinkRow[]): TagRef[] {
+  return [...links]
+    .sort((x, y) => x.created_at.localeCompare(y.created_at))
+    .flatMap((l) =>
+      !l.removed_at && l.tags && !l.tags.deleted_at
+        ? [{ id: l.tags.id, name: l.tags.name, ai: l.added_by === "ai" || undefined }]
+        : [],
+    );
+}
 
 /** A row with its links, as the list shows it: only live links to live categories. */
 function toLinkedBookmark(row: LinkedRow): LibraryBookmark {
@@ -111,6 +144,7 @@ function toLinkedBookmark(row: LinkedRow): LibraryBookmark {
   return {
     ...toLibraryBookmark(row),
     categories: refs.sort((x, y) => x.name.localeCompare(y.name)),
+    tags: toTagRefs(row.bookmark_tags),
   };
 }
 
@@ -249,11 +283,10 @@ async function loadList(
                 .order("saved_at", { ascending: false })
                 .limit(PAGE_SIZE);
     if (error) throw new Error(`Couldn't load the library: ${error.message}`);
-    return (data ?? []).map((row) =>
-      "bookmark_categories" in row
-        ? toLinkedBookmark(row as unknown as LinkedRow)
-        : toLibraryBookmark(row as ListedRow),
-    );
+    // Inbox rows come without links: their tags are added after.
+    if (place.kind === "inbox")
+      return withTags((data ?? []).map((r) => toLibraryBookmark(r as ListedRow)));
+    return (data ?? []).map((row) => toLinkedBookmark(row as unknown as LinkedRow));
   }
 
   // Ranked full-text search, limited to the person's own bookmarks by Row
@@ -279,7 +312,7 @@ async function loadList(
     const keep = new Set((inside.data ?? []).map((b) => b.id));
     found = data.filter((b) => keep.has(b.id));
   }
-  return withCategories(found.map(toLibraryBookmark));
+  return withTags(await withCategories(found.map(toLibraryBookmark)));
 }
 
 /** The test bookmarks of a place, archived ones included (the filters decide). */
@@ -432,4 +465,52 @@ async function withCategories(list: LibraryBookmark[]): Promise<LibraryBookmark[
     ...b,
     categories: (byBookmark.get(b.id) ?? []).sort((x, y) => x.name.localeCompare(y.name)),
   }));
+}
+
+/** Adds each bookmark's live tags (spec 4.3). */
+async function withTags(list: LibraryBookmark[]): Promise<LibraryBookmark[]> {
+  const supabase = await createSupabase();
+  if (!supabase || !list.length) return list;
+  const { data, error } = await supabase
+    .from("bookmark_tags")
+    .select("bookmark_id, removed_at, added_by, created_at, tags!tag_id(id, name, deleted_at)")
+    .in(
+      "bookmark_id",
+      list.map((b) => b.id),
+    )
+    .is("removed_at", null);
+  if (error) throw new Error(`Couldn't load tags: ${error.message}`);
+  return list.map((b) => ({
+    ...b,
+    tags: toTagRefs(data.filter((l) => l.bookmark_id === b.id)),
+  }));
+}
+
+/**
+ * Every live tag, A to Z, with how many live bookmarks have it (spec 4.3),
+ * for adding tags and for an open tag's title and ⋯ menu.
+ */
+export async function loadTags(): Promise<LibraryTag[]> {
+  const supabase = await createSupabase();
+  if (!supabase) {
+    if (process.env.SHOEBOX_TEST_LIBRARY !== "1") return [];
+    const all = new Map<string, LibraryTag>();
+    for (const b of await live())
+      for (const t of b.tags) {
+        const tag = all.get(t.id) ?? { id: t.id, name: t.name, aliases: [], count: 0 };
+        tag.count += 1;
+        all.set(t.id, tag);
+      }
+    return [...all.values()].sort((x, y) => x.name.localeCompare(y.name));
+  }
+  const [tags, counts] = await Promise.all([
+    supabase.from("tags").select("id, name, aliases").is("deleted_at", null),
+    supabase.rpc("tag_counts"),
+  ]);
+  if (tags.error) throw new Error(`Couldn't load tags: ${tags.error.message}`);
+  if (counts.error) throw new Error(`Couldn't count tags: ${counts.error.message}`);
+  const n = new Map(counts.data.map((c) => [c.tag_id, c.bookmarks]));
+  return tags.data
+    .map((t) => ({ ...t, count: n.get(t.id) ?? 0 }))
+    .sort((x, y) => x.name.localeCompare(y.name));
 }

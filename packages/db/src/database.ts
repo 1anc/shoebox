@@ -249,6 +249,75 @@ export type Database = {
           },
         ];
       };
+      bookmark_tags: {
+        Row: {
+          added_by: Database["public"]["Enums"]["added_by"];
+          bookmark_id: string;
+          confidence: number | null;
+          created_at: string;
+          id: string;
+          merged_from: string | null;
+          owner_id: string;
+          removed_at: string | null;
+          tag_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          added_by?: Database["public"]["Enums"]["added_by"];
+          bookmark_id: string;
+          confidence?: number | null;
+          created_at?: string;
+          id?: string;
+          merged_from?: string | null;
+          owner_id?: string;
+          removed_at?: string | null;
+          tag_id: string;
+          updated_at?: string;
+        };
+        Update: {
+          added_by?: Database["public"]["Enums"]["added_by"];
+          bookmark_id?: string;
+          confidence?: number | null;
+          created_at?: string;
+          id?: string;
+          merged_from?: string | null;
+          owner_id?: string;
+          removed_at?: string | null;
+          tag_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "bookmark_tags_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookmark_tags_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "inbox_bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookmark_tags_merged_from_fkey";
+            columns: ["merged_from"];
+            isOneToOne: false;
+            referencedRelation: "tags";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "bookmark_tags_tag_id_fkey";
+            columns: ["tag_id"];
+            isOneToOne: false;
+            referencedRelation: "tags";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       bookmarks: {
         Row: {
           client_save_id: string | null;
@@ -869,6 +938,48 @@ export type Database = {
           },
         ];
       };
+      tags: {
+        Row: {
+          aliases: string[];
+          created_at: string;
+          deleted_at: string | null;
+          id: string;
+          merged_into: string | null;
+          name: string;
+          owner_id: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          aliases?: string[];
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          merged_into?: string | null;
+          name: string;
+          owner_id?: string;
+          updated_at?: string;
+        };
+        Update: {
+          aliases?: string[];
+          created_at?: string;
+          deleted_at?: string | null;
+          id?: string;
+          merged_into?: string | null;
+          name?: string;
+          owner_id?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "tags_merged_into_fkey";
+            columns: ["merged_into"];
+            isOneToOne: false;
+            referencedRelation: "tags";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
     };
     Views: {
       inbox_bookmarks: {
@@ -1147,6 +1258,7 @@ export type Database = {
       };
       job_clock_tick: { Args: Record<PropertyKey, never>; Returns: boolean };
       job_worker_secret_matches: { Args: { token: string }; Returns: boolean };
+      merge_tags: { Args: { source: string; target: string }; Returns: number };
       record_open: {
         Args: { bookmark: string; via: Database["public"]["Enums"]["saved_via"] };
         Returns: number;
@@ -1205,9 +1317,17 @@ export type Database = {
         }[];
       };
       snapshots_due: { Args: Record<PropertyKey, never>; Returns: number };
+      tag_counts: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          bookmarks: number;
+          tag_id: string;
+        }[];
+      };
       trash_category: { Args: { category: string }; Returns: number };
       undo_category_suggestion: { Args: { suggestion: string }; Returns: undefined };
       undo_import: { Args: { target_import: string }; Returns: undefined };
+      unmerge_tags: { Args: { source: string; target: string }; Returns: number };
     };
     Enums: {
       activity_event: "saved" | "opened" | "opened_copy" | "shared";
