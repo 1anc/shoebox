@@ -4,7 +4,7 @@ Why: the owner found that adding a tag did nothing for about a second, which fel
 
 How: one shared helper, `useInstant` in `apps/web/app/library/instant.tsx` (architecture pattern 14), built on React's own `useOptimistic`, so no new library. It is shared like the Undo notice. The star, Archive, Move to Trash and their Undo use it first; the other actions move onto it one area at a time, in small pull requests.
 
-Exceptions that still wait for the server, with a "working…" state: signing in, connecting the phone or extension, imports, Empty Trash and Delete forever (they happen only once their Undo notice has gone), and results only the server can work out (AI suggestions, search results, Reader text).
+Delete forever and Empty Trash already change the screen at once; the server deletes only once their Undo notice has gone, because a deletion can't be taken back. Exceptions that still wait for the server, with a "working…" state: signing in, connecting the phone or extension, imports, and results only the server can work out (AI suggestions, search results, Reader text).
 
 Downsides accepted: for about a second the screen can show a change the server later refuses; the screen then goes back and says so. Closing the page within that moment might lose the change if the request has not reached the server yet.
 
