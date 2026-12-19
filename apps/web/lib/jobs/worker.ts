@@ -7,6 +7,8 @@ import { jobTypes, nextRetry, type JobType } from "@shoebox/core/jobs";
 import { aiSettings } from "@shoebox/core/ai";
 import { dailyBudgetFrom, ownerBudget } from "@shoebox/core/ai/budget";
 import { suggestCategoriesJob } from "@shoebox/core/organize/suggest-categories-job";
+import { suggestIconJob, type IconJobPayload } from "@shoebox/core/organize/suggest-icon-job";
+import { ICONS } from "@shoebox/ui/shoebox/icon-catalog";
 import { createAdmin } from "./admin";
 import { registerLiveWorker } from "./clock";
 
@@ -23,12 +25,21 @@ const handlers: Record<JobType, (db: OwnerDb, job: Job) => Promise<void>> = {
       settings: aiSettings(),
       budget: ownerBudget(db, dailyBudgetFrom()),
     }),
+  suggest_icon: (db, job) =>
+    suggestIconJob(db, job.payload as IconJobPayload, {
+      settings: aiSettings(),
+      budget: ownerBudget(db, dailyBudgetFrom()),
+      icons: ICON_CHOICES,
+    }),
 };
 
 function importIdOf(job: Job): string {
   const payload = job.payload as { import_id?: unknown } | null;
   return typeof payload?.import_id === "string" ? payload.import_id : "";
 }
+
+/** The icons AI may suggest: exactly the ones the icon picker offers (spec 4.2). */
+const ICON_CHOICES = ICONS.map((i) => ({ name: i.name, words: i.words }));
 
 /** Jobs claimed per round, and the time left for starting another round. */
 const BATCH = 5;
@@ -54,8 +65,26 @@ export async function runDueJobs(admin: AdminClient | null = createAdmin()): Pro
   return ran;
 }
 
+/** How long a job of a type this version doesn't know waits before it is offered again. */
+const UNKNOWN_TYPE_WAIT_MS = 10 * 60_000;
+
 async function runOne(admin: AdminClient, job: Job): Promise<void> {
   const db = asOwner(admin, job.owner_id);
+  if (!Object.hasOwn(handlers, job.type)) {
+    // Previews share one staging database, so an older preview can claim a
+    // job type that a newer branch added. Hand it back untouched, without
+    // using up a try, for a worker that knows it.
+    await db
+      .update("jobs", {
+        status: "queued",
+        attempts: Math.max(0, job.attempts - 1),
+        run_after: new Date(Date.now() + UNKNOWN_TYPE_WAIT_MS).toISOString(),
+        last_error: `This version of the worker doesn't know the job type ${job.type}`,
+      })
+      .eq("id", job.id);
+    console.warn(`Job ${job.type} ${job.id} handed back: unknown type`);
+    return;
+  }
   try {
     await handlers[job.type](db, job);
     await db.update("jobs", { status: "done", last_error: null }).eq("id", job.id);

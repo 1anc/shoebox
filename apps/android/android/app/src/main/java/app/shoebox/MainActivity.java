@@ -4,8 +4,10 @@ import android.content.Intent;
 import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.Bundle;
+import android.webkit.WebBackForwardList;
 import android.webkit.WebView;
 import androidx.activity.EdgeToEdge;
+import androidx.activity.OnBackPressedCallback;
 import java.lang.ref.WeakReference;
 import com.getcapacitor.BridgeActivity;
 import com.getcapacitor.BridgeWebViewClient;
@@ -26,7 +28,42 @@ public class MainActivity extends BridgeActivity {
         EdgeToEdge.enable(this);
         bridge.setWebViewClient(new SignInKeeper());
         UploadWorker.start(this);
+        getOnBackPressedDispatcher().addCallback(this, backButton);
         handle(getIntent());
+    }
+
+    /** The phone's Back: the page first, then the page before, then leave (Back.java). */
+    private final OnBackPressedCallback backButton = new OnBackPressedCallback(true) {
+        @Override
+        public void handleOnBackPressed() {
+            WebView view = bridge == null ? null : bridge.getWebView();
+            if (view == null) {
+                leave();
+                return;
+            }
+            view.evaluateJavascript(
+                    "typeof window.shoeboxBack === 'function' && window.shoeboxBack() === true",
+                    handled -> {
+                        if ("true".equals(handled)) return;
+                        if (canGoBack(view)) view.goBack();
+                        else leave();
+                    });
+        }
+    };
+
+    private boolean canGoBack(WebView view) {
+        WebBackForwardList pages = view.copyBackForwardList();
+        int here = pages.getCurrentIndex();
+        if (here < 1) return false;
+        Session session = Session.load(this);
+        return Back.canReturnTo(session == null ? null : session.site, pages.getItemAtIndex(here - 1).getUrl());
+    }
+
+    /** Android's own Back: the app goes away. */
+    private void leave() {
+        backButton.setEnabled(false);
+        getOnBackPressedDispatcher().onBackPressed();
+        backButton.setEnabled(true);
     }
 
     @Override

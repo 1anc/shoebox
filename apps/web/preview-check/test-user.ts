@@ -57,7 +57,7 @@ export async function signInPath(): Promise<string> {
 /** Adds categories for the test user straight into staging, parents first. */
 export async function seedCategories(
   ownerId: string,
-  categories: { id: string; name: string; parent_id: string | null }[],
+  categories: { id: string; name: string; parent_id: string | null; icon?: string }[],
 ): Promise<void> {
   const { error } = await admin()
     .from("categories")

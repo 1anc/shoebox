@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabase } from "@/lib/supabase/server";
+import { setCategoryIcon } from "../library/category-actions";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -66,3 +67,31 @@ export async function skipSuggestions(ids: string[], skip = true): Promise<Resul
 }
 
 const notSetUp = { ok: false as const, error: "Review isn't set up on this copy of Shoebox yet." };
+
+/**
+ * Decides an icon suggestion (spec 4.2): sets the category's icon to the AI's
+ * pick (approved) or to the one the owner chose instead (the AI's is then skipped).
+ * With `undo`, puts the old icon back and the suggestion waits again.
+ */
+export async function decideIcon(
+  suggestionId: string,
+  categoryId: string,
+  icon: string,
+  outcome: "approved" | "rejected" | "undo",
+): Promise<Result> {
+  const supabase = await createSupabase();
+  if (!supabase) return TEST() ? { ok: true } : notSetUp;
+  const set = await setCategoryIcon(categoryId, icon);
+  if (!set.ok) return set;
+  const { error } = await supabase
+    .from("ai_suggestions")
+    .update(
+      outcome === "undo"
+        ? { status: "pending", decided_at: null }
+        : { status: outcome, decided_at: new Date().toISOString() },
+    )
+    .eq("id", suggestionId);
+  if (error) return { ok: false, error: "Couldn't save that. Try again." };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}

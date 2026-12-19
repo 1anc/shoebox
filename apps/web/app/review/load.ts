@@ -20,6 +20,9 @@ export type ReviewItem = {
   suggestions: ReviewSuggestion[];
 };
 
+/** An AI icon suggestion for a category (spec 4.2). */
+export type IconReviewItem = { id: string; categoryId: string; icon: string; reason: string };
+
 /** How many bookmarks Review loads at once. */
 const MAX_SUGGESTIONS = 300;
 
@@ -75,6 +78,30 @@ export const testReview: ReviewItem[] = [
   },
 ];
 
+/** Made-up icon suggestions for the browser tests. */
+export const testIconReview: IconReviewItem[] = [
+  { id: "i1", categoryId: "food", icon: "utensils", reason: "Cooking and eating" },
+];
+
+/** Pending icon suggestions, newest first. */
+export async function loadIconReview(): Promise<IconReviewItem[]> {
+  const supabase = await createSupabase();
+  if (!supabase) return process.env.SHOEBOX_TEST_LIBRARY === "1" ? testIconReview : [];
+  const { data, error } = await supabase
+    .from("ai_suggestions")
+    .select("id, category_id, value, reason")
+    .eq("kind", "icon")
+    .eq("status", "pending")
+    .order("created_at", { ascending: false })
+    .limit(MAX_SUGGESTIONS);
+  if (error) throw new Error(`Couldn't load icon suggestions: ${error.message}`);
+  return (data ?? []).flatMap((r) =>
+    r.category_id && r.value
+      ? [{ id: r.id, categoryId: r.category_id, icon: r.value, reason: r.reason }]
+      : [],
+  );
+}
+
 /** Pending category suggestions, grouped by bookmark, newest first. */
 export async function loadReview(): Promise<ReviewItem[]> {
   const supabase = await createSupabase();
@@ -119,13 +146,13 @@ export async function loadReviewCount(): Promise<number> {
   const supabase = await createSupabase();
   if (!supabase) {
     return process.env.SHOEBOX_TEST_LIBRARY === "1"
-      ? testReview.reduce((n, i) => n + i.suggestions.length, 0)
+      ? testReview.reduce((n, i) => n + i.suggestions.length, 0) + testIconReview.length
       : 0;
   }
   const { count } = await supabase
     .from("ai_suggestions")
     .select("id", { count: "exact", head: true })
-    .eq("kind", "category")
+    .in("kind", ["category", "icon"])
     .eq("status", "pending");
   return count ?? 0;
 }

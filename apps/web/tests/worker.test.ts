@@ -3,13 +3,13 @@ import type { AdminClient } from "@shoebox/db/as-owner";
 import { runDueJobs } from "../lib/jobs/worker";
 
 /** A stand-in database with one due fetch_details job, recording every change. */
-function fakeDatabase(bookmarkUrl: string, attempts = 1) {
+function fakeDatabase(bookmarkUrl: string, attempts = 1, type = "fetch_details") {
   const changes: { table: string; patch: unknown; filters: unknown[][] }[] = [];
   let claimed = false;
   const job = {
     id: "job-1",
     owner_id: "owner-a",
-    type: "fetch_details",
+    type,
     bookmark_id: "bm-1",
     attempts,
   };
@@ -64,6 +64,18 @@ describe("the job worker", () => {
     await runDueJobs(admin);
     expect(changes.find((c) => c.table === "bookmarks")?.patch).toEqual({
       processing_state: "needs_details",
+    });
+  });
+
+  it("hands back a job type this version doesn't know, without using up a try", async () => {
+    // Previews share staging, so an older preview's worker can claim a job
+    // type added by a newer branch. It must not crash or fail that job.
+    const { admin, changes } = fakeDatabase("https://example.com", 1, "made_up_job");
+    expect(await runDueJobs(admin)).toBe(1);
+    expect(changes.find((c) => c.table === "jobs")?.patch).toMatchObject({
+      status: "queued",
+      attempts: 0,
+      last_error: expect.stringMatching(/doesn't know/),
     });
   });
 

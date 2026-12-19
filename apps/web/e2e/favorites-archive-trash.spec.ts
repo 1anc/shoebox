@@ -44,9 +44,18 @@ test("the star makes a bookmark a favorite, shown under Favorites", async ({ pag
   await expect(list.getByRole("button", { name: /Sleep spindles/ })).toHaveCount(0);
 
   // Unstar it again: it leaves Favorites.
-  await (await openBookmark(page, title)).getByRole("button", { name: "Favorite" }).click();
-  // The star changes on screen at once and is saved in the background, so a
-  // reload straight away can come before the save: reload until it shows.
+  const again = await openBookmark(page, title);
+  await again.getByRole("button", { name: "Favorite" }).click();
+  // It leaves the list, so its open screen closes too. On a phone that takes
+  // the bookmark's step off the history first (Issue #64); reloading during
+  // that step would land on the page before.
+  await expect(list.getByRole("button", { name: title })).toHaveCount(0);
+  await expect(again).toHaveCount(0);
+  await expect
+    .poll(() => page.evaluate(() => JSON.stringify(history.state ?? {})))
+    .not.toContain("shoeboxBookmark");
+  // The star is saved in the background, so a reload straight away can come
+  // before the save: reload until it shows.
   await expect(async () => {
     await page.reload();
     await expect(list.getByRole("button", { name: title })).toHaveCount(0, { timeout: 1000 });
