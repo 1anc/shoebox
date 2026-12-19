@@ -22,7 +22,7 @@ The app is called **Shoebox**. This file says what it does. How it looks is in `
 ## 1. Global UX rules (apply everywhere)
 
 - The app opens straight to the bookmark list, loaded from a copy on the device, then syncs in the background. No blocking spinner on start.
-- Every tap gets visible feedback within 100 ms. An action shows its result at once (a star fills in, a bookmark leaves the list, a tag appears) while the server confirms in the background. If the server refuses, the screen goes back and a notice says what happened in plain English. Only actions whose result the server must work out first, such as signing in, imports and AI suggestions, show a "working…" state instead.
+- Every tap gets visible feedback within 100 ms. An action shows its result at once (a star fills in, a bookmark leaves the list, a tag appears) while the server confirms in the background. If the server refuses, the screen goes back and a notice says what happened in plain English. Closing or reloading the page while a change is still being saved asks "Leave page?" first. Only actions whose result the server must work out first, such as signing in, imports and AI suggestions, show a "working…" state instead.
 - Use Undo instead of "Are you sure?" dialogs. Destructive actions show a 6-second Undo bar. Emptying Trash is the one exception: it asks once, and then also shows the Undo bar.
 - No spinner ever blocks saving.
 - Every screen defines four states: empty, loading, offline and error. An error says what happened and what the owner can do, in plain English.

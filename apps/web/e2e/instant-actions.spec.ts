@@ -99,3 +99,37 @@ test("a change the server refuses goes back, with a plain-English notice", async
   });
   await expect(list.getByRole("button", { name: title })).toBeVisible();
 });
+
+test("closing the page while a change is still saving asks first", async ({ page }, info) => {
+  const title = mine(info.project.name);
+  await page.goto("/");
+  await slowServer(page);
+  const panel = await openBookmark(page, title);
+  await panel.getByRole("button", { name: "Favorite" }).click();
+  // The server is still working: the browser asks before the page goes.
+  const asked = page.waitForEvent("dialog");
+  await page.close({ runBeforeUnload: true });
+  const dialog = await asked;
+  expect(dialog.type()).toBe("beforeunload");
+  await dialog.dismiss();
+  expect(page.isClosed()).toBe(false);
+});
+
+test("once the server has answered, the page closes without asking", async ({ page }, info) => {
+  const title = mine(info.project.name);
+  await page.goto("/");
+  const panel = await openBookmark(page, title);
+  await panel.getByRole("button", { name: "Favorite" }).click();
+  await expect(
+    page.getByRole("list", { name: "Bookmarks" }).getByRole("button", { name: title }),
+  ).toBeVisible();
+  await page.waitForTimeout(1000);
+  let asked = false;
+  page.on("dialog", (d) => {
+    asked = true;
+    void d.accept();
+  });
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(() => page.isClosed()).toBe(true);
+  expect(asked).toBe(false);
+});
