@@ -15,4 +15,11 @@
     <string name="not_saved">Not saved</string>
     <string name="nothing_to_save">Nothing to save</string>
     <string name="connect_untrusted">That connect link isn\'t from Shoebox, so it was ignored.</string>
+    <string name="update_title">Update available</string>
+    <string name="update_text">Shoebox %1$s is ready. Android will ask you to confirm the update.</string>
+    <string name="update_now">Update</string>
+    <string name="update_later">Later</string>
+    <string name="update_downloading">Downloading the update…</string>
+    <string name="update_allow">Allow Shoebox to install updates, then go back to Shoebox.</string>
+    <string name="update_failed">The update didn\'t download. Shoebox will offer it again next time you open it.</string>
 </resources>

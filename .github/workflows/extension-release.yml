@@ -1,0 +1,51 @@
+name: Extension release
+
+# Each extension change merged to main is built and put on the
+# "extension-latest" pre-release, where the extension folder's
+# update-shoebox.command fetches it (apps/extension/README.md).
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/extension/**
+      - packages/core/**
+      - packages/ui/**
+      - .github/workflows/extension-release.yml
+  workflow_dispatch:
+
+concurrency:
+  group: extension-release
+  cancel-in-progress: false
+
+permissions:
+  contents: write # to put the zip on the pre-release
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter extension build
+      - name: Zip the extension folder
+        run: |
+          chmod +x apps/extension/dist/update-shoebox.command
+          cd apps/extension/dist && zip -qr ../shoebox-extension.zip .
+      - name: Put it on the extension-latest pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(node -p "require('./apps/extension/dist/manifest.json').version")
+          notes="Shoebox for Vivaldi $version, built from ${GITHUB_SHA::7}. To update, double-click update-shoebox.command in your extension folder."
+          if gh release view extension-latest >/dev/null 2>&1; then
+            gh release edit extension-latest --title "Vivaldi extension $version" --notes "$notes"
+          else
+            gh release create extension-latest --prerelease --title "Vivaldi extension $version" --notes "$notes" --target "$GITHUB_SHA"
+          fi
+          gh release upload extension-latest apps/extension/shoebox-extension.zip --clobber

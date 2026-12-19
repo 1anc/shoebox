@@ -1,0 +1,3 @@
+**2026-12-19: "Update available" reads one fixed release, `android-<live|preview>-latest`.**
+
+The first version read the 30 newest releases. Every preview check also makes a release, so the app's builds soon fall out of that list, and the release list isn't strictly newest first. Now the Android workflow, for a build from main, also moves the release `android-<app>-latest` to that build (delete and create again), and the app reads only that one (`/releases/tags/android-<flavor>-latest`): one small request, whatever else is in the list. The numbered releases stay, for downloading one build by hand. While the release is being moved (a few seconds), the app finds none and simply asks again later.

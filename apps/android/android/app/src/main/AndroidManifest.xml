@@ -4,6 +4,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The upload job waits for a connection (spec 2.1, SAVE-2). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- "Update available": hands a newer build from GitHub to Android's installer (Updates.java). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <application
         android:allowBackup="false"
@@ -51,6 +53,9 @@
                 <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
+
+        <!-- Android's answer about an update: confirm, or say it failed (UpdateResult.java). -->
+        <receiver android:name=".UpdateResult" android:exported="false" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
