@@ -158,6 +158,7 @@ Each screen and tab appears once the feature behind it is built.
 - The popup shows the same fields as the phone's save sheet.
 - The toolbar badge shows a mark when the current page is already saved.
 - On reddit.com, the extension reads the post and its comments from the open, logged-in tab (section 3). This is the most reliable capture route.
+  - Right after a Reddit post is saved from the popup, the extension opens the post's hidden "more replies" pieces in that tab, as clicking them would, without moving the page. It stops at the comment cap, after a minute, or when nothing new loads. Then it sends the post, the comments and the links mentioned to Shoebox. A later capture of the same post adds to the earlier one.
 - When a "needs details" bookmark is opened in Vivaldi, the extension fills in the missing details automatically.
 - Opening the popup saves the page at once, as the share sheet does. Done or clicking away keeps it, with the note typed; the Move to Trash button (a trash icon) takes back a page the popup has just saved (it goes to Trash). A page that was saved before is never taken back or changed, except for new note text added below the old note.
 - The popup never waits for Shoebox: it says "Saved to library" at once (or "Already saved", from the extension's own list), and the note box, Done and Move to Trash work straight away. The save is kept inside the extension first and sent in the background. If the browser keeps the popup open after Done or Move to Trash, it says "Saved" or "Moved to Trash". Done, Move to Trash and the note still work if the browser stops the extension's background while the popup is open.
@@ -413,7 +414,7 @@ Each screen and tab appears once the feature behind it is built.
 
 **Acceptance checks**
 - `SRCH-1` On the 9,000 imported bookmarks, results appear in about 300 ms after typing stops, on the phone and on desktop. Offline, title matches still appear.
-- `SRCH-2` Golden set: The owner supplies 20 to 30 real searches, each with the bookmark they expect at the top. They run in CI on every pull request, and a change that worsens any of them can't be merged. The owner supplies them before Phase 1 ends.
+- `SRCH-2` Golden set: The owner supplies 20 to 30 real searches, each with the bookmark they expect at the top. They run on every pull request, and a change that worsens any of them can't be merged. The owner supplies them before Phase 1 ends. The real searches stay private; a public set of searches over a made-up library runs alongside them (`tests/golden/`).
 - `SRCH-3` A typo of one letter still finds the bookmark.
 - `SRCH-4` Searching "Rezept" finds a German page titled "Rezepte", and "recipe" finds "recipes".
 

@@ -109,8 +109,16 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - name: Privacy checks
         run: supabase/tests/run.sh
-      - name: Sign-in settings match supabase/config.jsonc
+      - name: Sign-in settings match supabase/config.jsonc, public search golden set
         run: node --test supabase/tests/*.test.mjs
+      - name: Private search golden set (shows numbers only)
+        env:
+          GOLDEN_PASSPHRASE: ${{ secrets.GOLDEN_PASSPHRASE }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_BUCKET: ${{ secrets.R2_BUCKET }}
+        run: tests/golden/run-private.sh
       - name: Generated database types are up to date
         run: |
           pnpm --filter @shoebox/db gen

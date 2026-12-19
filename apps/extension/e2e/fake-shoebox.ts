@@ -100,6 +100,8 @@ export function startFakeShoebox(port: number) {
       case "/api/extension/note":
       case "/api/extension/cancel":
         return send(200, { ok: true, noteAdded: true });
+      case "/api/extension/reddit":
+        return send(200, { ok: true, commentsSaved: 1, linksAdded: 0 });
       default:
         response.writeHead(404);
         response.end();

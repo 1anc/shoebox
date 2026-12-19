@@ -581,6 +581,72 @@ export type Database = {
           },
         ];
       };
+      mentioned_links: {
+        Row: {
+          bookmark_id: string;
+          comment_reddit_id: string | null;
+          created_at: string;
+          id: string;
+          link_text: string | null;
+          normalized_url: string;
+          owner_id: string;
+          saved_bookmark_id: string | null;
+          url: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          bookmark_id: string;
+          comment_reddit_id?: string | null;
+          created_at?: string;
+          id?: string;
+          link_text?: string | null;
+          normalized_url: string;
+          owner_id?: string;
+          saved_bookmark_id?: string | null;
+          url: string;
+        };
+        Update: {
+          bookmark_id?: string;
+          comment_reddit_id?: string | null;
+          created_at?: string;
+          id?: string;
+          link_text?: string | null;
+          normalized_url?: string;
+          owner_id?: string;
+          saved_bookmark_id?: string | null;
+          url?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "mentioned_links_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "mentioned_links_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "inbox_bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "mentioned_links_saved_bookmark_id_fkey";
+            columns: ["saved_bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "mentioned_links_saved_bookmark_id_fkey";
+            columns: ["saved_bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "inbox_bookmarks";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       page_content: {
         Row: {
           bookmark_id: string;
@@ -638,6 +704,97 @@ export type Database = {
           },
           {
             foreignKeyName: "page_content_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "inbox_bookmarks";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      reddit_posts: {
+        Row: {
+          author: string | null;
+          body: string;
+          bookmark_id: string;
+          captured_at: string;
+          captured_by: string;
+          comment_count: number | null;
+          comments_key: string | null;
+          comments_saved: number;
+          created_at: string;
+          flair: string | null;
+          id: string;
+          linked_url: string | null;
+          next_recapture_at: string | null;
+          nsfw: boolean;
+          owner_id: string;
+          post_type: string;
+          posted_at: string | null;
+          reddit_id: string;
+          score: number | null;
+          subreddit: string | null;
+          title: string;
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          author?: string | null;
+          body?: string;
+          bookmark_id: string;
+          captured_at?: string;
+          captured_by: string;
+          comment_count?: number | null;
+          comments_key?: string | null;
+          comments_saved?: number;
+          created_at?: string;
+          flair?: string | null;
+          id?: string;
+          linked_url?: string | null;
+          next_recapture_at?: string | null;
+          nsfw?: boolean;
+          owner_id?: string;
+          post_type?: string;
+          posted_at?: string | null;
+          reddit_id: string;
+          score?: number | null;
+          subreddit?: string | null;
+          title?: string;
+          updated_at?: string;
+        };
+        Update: {
+          author?: string | null;
+          body?: string;
+          bookmark_id?: string;
+          captured_at?: string;
+          captured_by?: string;
+          comment_count?: number | null;
+          comments_key?: string | null;
+          comments_saved?: number;
+          created_at?: string;
+          flair?: string | null;
+          id?: string;
+          linked_url?: string | null;
+          next_recapture_at?: string | null;
+          nsfw?: boolean;
+          owner_id?: string;
+          post_type?: string;
+          posted_at?: string | null;
+          reddit_id?: string;
+          score?: number | null;
+          subreddit?: string | null;
+          title?: string;
+          updated_at?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "reddit_posts_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "reddit_posts_bookmark_id_fkey";
             columns: ["bookmark_id"];
             isOneToOne: false;
             referencedRelation: "inbox_bookmarks";
