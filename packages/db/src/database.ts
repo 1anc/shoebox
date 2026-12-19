@@ -1049,6 +1049,14 @@ export type Database = {
         };
       };
       date_span: { Args: { date_filter: string; tz: string }; Returns: Record<string, unknown> };
+      delete_category_forever: { Args: { category: string }; Returns: number };
+      empty_trash: {
+        Args: Record<PropertyKey, never>;
+        Returns: {
+          bookmarks: number;
+          categories: number;
+        }[];
+      };
       filter_bookmarks: {
         Args: { filters: Json; max_results?: number; query?: string; seed?: string; sort?: string };
         Returns: {

@@ -56,9 +56,9 @@ export function useFrame() {
 }
 
 /** Places with their own address, besides categories (spec 1b: Inbox, Quick filters, the Categories page, Review). */
-const PLACES = ["inbox", "favorites", "archive", "categories", "review"];
+const PLACES = ["inbox", "favorites", "archive", "trash", "categories", "review"];
 
-/** The place an address shows: a category id, "inbox", "favorites", "archive", "categories", "review", or null for the Library. */
+/** The place an address shows: a category id, "inbox", a quick filter, "categories", "review", or null for the Library. */
 function placeOf(path: string): string | null {
   const named = path.slice(1);
   if (PLACES.includes(named)) return named;

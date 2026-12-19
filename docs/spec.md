@@ -23,7 +23,7 @@ The app is called **Shoebox**. This file says what it does. How it looks is in `
 
 - The app opens straight to the bookmark list, loaded from a copy on the device, then syncs in the background. No blocking spinner on start.
 - Every tap gets visible feedback within 100 ms.
-- Use Undo instead of "Are you sure?" dialogs. Destructive actions show a 6-second Undo bar. Emptying Trash is the one exception and asks once.
+- Use Undo instead of "Are you sure?" dialogs. Destructive actions show a 6-second Undo bar. Emptying Trash is the one exception: it asks once, and then also shows the Undo bar.
 - No spinner ever blocks saving.
 - Every screen defines four states: empty, loading, offline and error. An error says what happened and what the owner can do, in plain English.
 - Phone: important controls sit within thumb reach, with large tap targets (at least 48 dp). Desktop: keyboard shortcuts for the main actions (Should, Phase 6).
@@ -374,6 +374,9 @@ Each screen and tab appears once the feature behind it is built.
   - Emptying Trash removes them for good.
   - Nothing is removed from Trash automatically. Items stay there until the owner empties Trash or deletes them one by one.
   - The Trash screen lists deleted bookmarks and categories, newest first, each with Restore and Delete forever. Desktop: under Quick filters. Phone: from the Library tab's ⋯ menu.
+  - A category that went to Trash with its subcategories is one row ("Category and 2 subcategories"); Restore and Delete forever cover them all.
+  - Delete forever shows the Undo notice first, and the item is removed only once the notice has gone without Undo.
+  - Empty Trash asks once, then works the same way: everything leaves the list at once, with an Undo notice, and Trash is emptied only once the notice has gone without Undo.
 - **Archive:** archived bookmarks leave the main list but stay searchable when the Archived filter is on.
 
 ### 4.6 Should

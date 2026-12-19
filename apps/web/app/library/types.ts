@@ -51,4 +51,22 @@ export type LibraryBookmark = {
 };
 
 /** How many bookmarks each place in the sidebar holds (spec 1b). */
-export type PlaceCounts = { library: number; inbox: number; favorites: number; archive: number };
+export type PlaceCounts = {
+  library: number;
+  inbox: number;
+  favorites: number;
+  archive: number;
+  trash: number;
+};
+
+/** One row on the Trash screen (spec 4.5): a deleted bookmark or category. */
+export type TrashItem = { id: string; title: string; deletedAt: string } & (
+  | { kind: "bookmark"; type: BookmarkType; site: string }
+  | {
+      kind: "category";
+      /** A Lucide icon name; empty for the default folder. */
+      icon: string;
+      /** How many subcategories went to Trash with it. */
+      subcategories: number;
+    }
+);
