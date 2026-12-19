@@ -141,7 +141,7 @@ export async function importProgress(importId: string): Promise<ImportProgress |
       status: "done",
       rows: 19,
       finished: 19,
-      result: { imported: 18, merged: 1, skipped: 0, rows: 19 },
+      result: { imported: 17, merged: 2, skipped: 0, rows: 19 },
     };
   }
   const imp = await supabase

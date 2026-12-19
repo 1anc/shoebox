@@ -87,7 +87,8 @@ describe("planning the import (spec 8.0, 8.1)", () => {
   it("gives every row exactly one outcome (IMP-5)", () => {
     const { rows, toImport, sameLinkInFile, skipped } = plan.counts;
     expect(toImport + sameLinkInFile + skipped).toBe(rows);
-    expect(plan.counts).toMatchObject({ rows: 19, toImport: 18, sameLinkInFile: 1, skipped: 0 });
+    // One link twice, and one Reddit post saved twice with different link forms (Issue #61).
+    expect(plan.counts).toMatchObject({ rows: 19, toImport: 17, sameLinkInFile: 2, skipped: 0 });
   });
 
   it("puts Unsorted bookmarks in the Inbox", () => {
