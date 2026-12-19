@@ -15,21 +15,21 @@ import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.List;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * "Update available" (spec 2.1, architecture: Android). The app looks at the
- * repository's GitHub releases for a newer build of itself, made from main,
- * and offers it. Update downloads it and hands it to Android's installer,
+ * "Update available" (spec 1c, architecture: Android). The app reads the
+ * repository's GitHub release `android-<live|preview>-latest`, which the
+ * Android workflow moves to each new build made from main, and offers the
+ * build in it when it's newer. Update downloads it and hands it to Android's installer,
  * which asks the owner to confirm. Android only installs it if it is signed
  * with the same key as the app already on the phone.
  */
 final class Updates {
     private Updates() {}
 
-    private static final String RELEASES = "https://api.github.com/repos/1anc/shoebox/releases?per_page=30";
+    private static final String RELEASES = "https://api.github.com/repos/1anc/shoebox/releases/tags/android-";
     private static final long CHECK_EVERY_MS = 60L * 60 * 1000;
     private static final long LATER_MS = 24L * 60 * 60 * 1000;
     private static final String PREFS = "updates";
@@ -50,31 +50,27 @@ final class Updates {
         return BuildConfig.VERSION_CODE - 1000;
     }
 
-    /**
-     * The build number of a release of this version of the app (live or test)
-     * made from main, or -1. Builds made from a branch are for trying a change
-     * before it merges, so they are never offered.
-     */
-    static int buildOf(String flavor, String tag, String notes) {
-        String prefix = "android-" + flavor + "-";
-        if (tag == null || !tag.startsWith(prefix)) return -1;
-        if (notes == null || !notes.startsWith("Built from main,")) return -1;
+    /** The build number in an APK's name (android.yml: shoebox-12.apk, shoebox-test-12.apk), or -1. */
+    static int buildOfApk(String name) {
+        if (name == null || !name.endsWith(".apk")) return -1;
+        String stem = name.substring(0, name.length() - 4);
         try {
-            return Integer.parseInt(tag.substring(prefix.length()));
+            return Integer.parseInt(stem.substring(stem.lastIndexOf('-') + 1));
         } catch (NumberFormatException e) {
             return -1;
         }
     }
 
-    /** The newest release with a higher build number than `current`, or null. Each entry: tag, notes, APK link. */
-    static Release newest(List<String[]> releases, String flavor, int current) {
-        Release best = null;
-        for (String[] r : releases) {
-            int build = buildOf(flavor, r[0], r[1]);
-            if (build <= current || r[2] == null || r[2].isEmpty()) continue;
-            if (best == null || build > best.build) best = new Release(build, r[2]);
-        }
-        return best;
+    /**
+     * The build to offer from the newest release, or null: only a build made
+     * from main (builds from a branch are for trying a change before it merges)
+     * and only one newer than `current`.
+     */
+    static Release pick(String notes, String apkName, String apkUrl, int current) {
+        if (notes == null || !notes.startsWith("Built from main,")) return null;
+        int build = buildOfApk(apkName);
+        if (build <= current || apkUrl == null || apkUrl.isEmpty()) return null;
+        return new Release(build, apkUrl);
     }
 
     /** Whether to ask about `build` now: not if the owner said Later to it in the last day. */
@@ -107,7 +103,7 @@ final class Updates {
 
     private static Release find() {
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(RELEASES).openConnection();
+            HttpURLConnection c = (HttpURLConnection) new URL(RELEASES + BuildConfig.FLAVOR + "-latest").openConnection();
             c.setRequestProperty("Accept", "application/vnd.github+json");
             c.setRequestProperty("User-Agent", "Shoebox-Android");
             c.setConnectTimeout(10_000);
@@ -118,19 +114,14 @@ final class Updates {
                 byte[] buf = new byte[16_384];
                 for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n);
             }
-            JSONArray list = new JSONArray(body.toString("UTF-8"));
-            List<String[]> releases = new java.util.ArrayList<>();
-            for (int i = 0; i < list.length(); i++) {
-                JSONObject r = list.getJSONObject(i);
-                String apk = "";
-                JSONArray assets = r.optJSONArray("assets");
-                for (int j = 0; assets != null && j < assets.length(); j++) {
-                    JSONObject a = assets.getJSONObject(j);
-                    if (a.optString("name").endsWith(".apk")) apk = a.optString("browser_download_url");
-                }
-                releases.add(new String[] {r.optString("tag_name"), r.optString("body"), apk});
+            JSONObject release = new JSONObject(body.toString("UTF-8"));
+            JSONArray assets = release.optJSONArray("assets");
+            for (int i = 0; assets != null && i < assets.length(); i++) {
+                JSONObject a = assets.getJSONObject(i);
+                if (!a.optString("name").endsWith(".apk")) continue;
+                return pick(release.optString("body"), a.optString("name"), a.optString("browser_download_url"), currentBuild());
             }
-            return newest(releases, BuildConfig.FLAVOR, currentBuild());
+            return null;
         } catch (Exception e) {
             return null; // No connection or GitHub busy: try again next time.
         }
