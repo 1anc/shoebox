@@ -24,10 +24,10 @@ async function openPopup(
  * before the click finishes, which Playwright reports as an error; that's
  * only a problem if the popup stays open.
  */
-async function clickClosing(popup: Page, name: string) {
+async function clickClosing(popup: Page, name: string, role: "button" | "menuitem" = "button") {
   const closed = popup.waitForEvent("close");
   await popup
-    .getByRole("button", { name })
+    .getByRole(role, { name })
     .click()
     .catch((error: unknown) => {
       if (!popup.isClosed()) throw error;
@@ -188,7 +188,8 @@ test("× still takes the save back after the background was stopped", async ({
   const popup = await openPopup(context, extensionId, background, tab);
   await expect(popup.getByRole("status")).toHaveText("Saved to library");
   await stopBackground(popup, shoebox);
-  await clickClosing(popup, "Move to Trash");
+  await popup.getByRole("button", { name: "More" }).click();
+  await clickClosing(popup, "Move to Trash", "menuitem");
   await expect
     .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/cancel")?.body)
     .toMatchObject({ id: "bm-1" });
@@ -205,7 +206,8 @@ test("Cancel (×) takes a new save back (SAVE-6)", async ({
   await tab.goto(`${ADDRESS}/page/new`);
   const popup = await openPopup(context, extensionId, background, tab);
   await expect(popup.getByRole("status")).toHaveText("Saved to library");
-  await clickClosing(popup, "Move to Trash");
+  await popup.getByRole("button", { name: "More" }).click();
+  await clickClosing(popup, "Move to Trash", "menuitem");
   await expect
     .poll(() => {
       const save = shoebox.calls.find((c) => c.path === "/api/extension/save");
@@ -281,8 +283,9 @@ test("Open library keeps the save and opens Shoebox (spec 2.2)", async ({
   // The page tab is a Shoebox tab here, so it's the one brought forward.
   await tab.goto("about:blank");
   const library = context.waitForEvent("page");
+  await popup.getByRole("button", { name: "More" }).click();
   await popup
-    .getByRole("button", { name: "Open library" })
+    .getByRole("menuitem", { name: "Open library" })
     .click()
     .catch(() => {});
   await expect(await library).toHaveURL(`${ADDRESS}/`);
@@ -420,9 +423,9 @@ test("the popup passes the accessibility scan", async ({ context, background, ex
   ).toEqual([]);
 });
 
-// Red buttons sit apart from safe ones (design decision 2026-12-19): Move to
-// Trash at the bottom left, Open library and Done on the right.
-test("Move to Trash is red, at the bottom left, apart from Open library and Done", async ({
+// Open library and Move to Trash are kept out of sight in the ⋯ menu (design
+// decisions 2026-12-19), with Move to Trash last.
+test("Open library and Move to Trash are in the ⋯ menu; Done is the one button", async ({
   context,
   background,
   extensionId,
@@ -432,14 +435,8 @@ test("Move to Trash is red, at the bottom left, apart from Open library and Done
   await tab.goto(`${ADDRESS}/page/new`);
   const popup = await openPopup(context, extensionId, background, tab);
   await expect(popup.getByRole("status")).toHaveText("Saved to library");
-  const trash = popup.getByRole("button", { name: "Move to Trash" });
-  await expect(trash).toHaveAttribute("data-danger", "everyday");
-  const a = await trash.boundingBox();
-  const b = await popup.getByRole("button", { name: "Open library" }).boundingBox();
-  const done = await popup.getByRole("button", { name: "Done" }).boundingBox();
-  if (!a || !b || !done) throw new Error("button not on screen");
-  expect(Math.abs(a.y - b.y)).toBeLessThan(4);
-  expect(Math.abs(b.y - done.y)).toBeLessThan(4);
-  expect(b.x - (a.x + a.width)).toBeGreaterThanOrEqual(24);
-  expect(done.x).toBeGreaterThan(b.x);
+  await expect(popup.getByRole("button", { name: "Move to Trash" })).toHaveCount(0);
+  await expect(popup.getByRole("button", { name: "Open library" })).toHaveCount(0);
+  await popup.getByRole("button", { name: "More" }).click();
+  await expect(popup.getByRole("menuitem")).toHaveText(["Open library", "Move to Trash"]);
 });
