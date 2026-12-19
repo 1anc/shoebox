@@ -25,13 +25,30 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
   // Changes show at once; the server's list replaces them when it arrives.
   const [shown, setShown] = useState<TagRef[]>(b.tags);
   const [from, setFrom] = useState(b.tags);
-  if (from !== b.tags) {
-    setFrom(b.tags);
-    setShown(b.tags);
-  }
   const [adding, setAdding] = useState(false);
   const [typed, setTyped] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
+  // Tags still being saved: tapping or × waits until the save is done.
+  const [saving, setSaving] = useState<Set<string>>(new Set());
+  const mark = (id: string, on: boolean) =>
+    setSaving((now) => {
+      const next = new Set(now);
+      if (on) next.add(id);
+      else next.delete(id);
+      return next;
+    });
+  if (from !== b.tags) {
+    setFrom(b.tags);
+    // Tags still being saved stay on screen after the server's list.
+    setShown([
+      ...b.tags,
+      ...shown.filter(
+        (t) =>
+          saving.has(t.id) &&
+          !b.tags.some((x) => x.id === t.id || x.name.toLowerCase() === t.name.toLowerCase()),
+      ),
+    ]);
+  }
 
   const q = typed.trim().replace(/^#+/, "").toLowerCase();
   const offered = all
@@ -49,12 +66,39 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
     (t) => t.name.toLowerCase() === q || t.aliases.some((x) => x.toLowerCase() === q),
   );
 
-  async function add(name: string) {
+  // The tag shows at once and the box clears for the next one; the save runs
+  // in the background (the owner found waiting for it slow, 2026-12-19). If the
+  // save fails, the tag is taken off again and the problem shows.
+  async function add(typedName: string) {
     setProblem(null);
-    const done = await addTag(b.id, name);
-    if (!done.ok) return setProblem(done.error);
-    setShown((now) => (now.some((t) => t.id === done.tag.id) ? now : [...now, done.tag]));
+    const name = typedName.trim().replace(/^#+/, "").trim();
+    if (!name) return;
+    if (name.length > 50) return setProblem("Tag names can be at most 50 characters.");
+    const key = name.toLowerCase();
+    const known = all.find(
+      (t) => t.name.toLowerCase() === key || t.aliases.some((x) => x.toLowerCase() === key),
+    );
+    const guess: TagRef = known
+      ? { id: known.id, name: known.name }
+      : { id: `adding-${key}`, name };
+    if (shown.some((t) => t.id === guess.id || t.name.toLowerCase() === key)) {
+      setTyped("");
+      return;
+    }
+    setShown((now) => [...now, guess]);
     setTyped("");
+    mark(guess.id, true);
+    const done = await addTag(b.id, name);
+    mark(guess.id, false);
+    if (!done.ok) {
+      setShown((now) => now.filter((t) => t.id !== guess.id));
+      return setProblem(done.error);
+    }
+    setShown((now) =>
+      now.some((t) => t.id === done.tag.id && t !== guess)
+        ? now.filter((t) => t !== guess)
+        : now.map((t) => (t === guess ? done.tag : t)),
+    );
   }
 
   async function remove(t: TagRef) {
@@ -75,9 +119,13 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
             <Tag
               name={t.name}
               ai={t.ai}
-              onOpen={() => router.push(`/t/${t.id}`)}
+              onOpen={() => {
+                if (!saving.has(t.id)) router.push(`/t/${t.id}`);
+              }}
               openLabel={`Show everything tagged ${t.name}`}
-              onRemove={() => void remove(t)}
+              onRemove={() => {
+                if (!saving.has(t.id)) void remove(t);
+              }}
             />
           </li>
         ))}

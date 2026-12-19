@@ -48,6 +48,40 @@ test("Add tag offers existing tags and makes new ones", async ({ page }) => {
   await expect(box).toHaveValue("");
 });
 
+test("a new tag shows at once, and tags keep the order they were added", async ({ page }) => {
+  await openDetails(page, /hip mobility/);
+  const tags = page.getByRole("list", { name: "Tags", exact: true });
+  // Slow every save down, so only an instant screen change passes.
+  let saved = 0;
+  await page.route("**/*", async (route) => {
+    const save = route.request().method() === "POST" && !!route.request().headers()["next-action"];
+    if (save) await new Promise((done) => setTimeout(done, 2000));
+    await route.fallback();
+  });
+  page.on("requestfinished", (r) => {
+    // Only the two tag saves (the app sends them one after the other).
+    if (/"(zebra|apple)"/.test(r.postData() ?? "")) saved += 1;
+  });
+  await tags.getByRole("button", { name: "Add tag" }).click();
+  const box = page.getByRole("textbox", { name: "Add a tag" });
+  await box.fill("zebra");
+  await box.press("Enter");
+  await expect(tags).toContainText("zebra", { timeout: 500 });
+  await expect(box).toHaveValue("");
+  await box.fill("apple");
+  await box.press("Enter");
+  await expect(tags).toContainText("apple", { timeout: 500 });
+  await expect(tags.getByRole("listitem").first()).toContainText("zebra");
+  // Once both saves are done, a fresh load keeps the order they were added, not A to Z.
+  await expect.poll(() => saved, { timeout: 10_000 }).toBe(2);
+  await expect(async () => {
+    await openDetails(page, /hip mobility/);
+    const again = page.getByRole("list", { name: "Tags", exact: true });
+    await expect(again.getByRole("listitem").nth(0)).toContainText("zebra", { timeout: 1000 });
+    await expect(again.getByRole("listitem").nth(1)).toContainText("apple", { timeout: 1000 });
+  }).toPass();
+});
+
 test("× takes a tag off, and Undo puts it back", async ({ page }) => {
   const tags = await openDetails(page, /sourdough starter/);
   await tags.getByRole("button", { name: "Remove tag sourdough" }).click();

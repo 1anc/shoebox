@@ -102,7 +102,8 @@ const COLUMNS =
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** A bookmark's tag links with their tags (spec 4.3). */
-const TAG_LINKS = "bookmark_tags(removed_at, added_by, tags!tag_id(id, name, deleted_at))";
+const TAG_LINKS =
+  "bookmark_tags(removed_at, added_by, created_at, tags!tag_id(id, name, deleted_at))";
 
 /**
  * The same columns plus each bookmark's category and tag links, so the list,
@@ -112,6 +113,7 @@ const WITH_LINKS = `${COLUMNS}, bookmark_categories(deleted_at, categories(id, n
 
 type TagLinkRow = {
   removed_at: string | null;
+  created_at: string;
   added_by: Row<"bookmark_tags">["added_by"];
   tags: Pick<Row<"tags">, "id" | "name" | "deleted_at"> | null;
 };
@@ -124,15 +126,18 @@ type LinkedRow = ListedRow & {
   bookmark_tags: TagLinkRow[];
 };
 
-/** Live links to live tags, A to Z. */
+/**
+ * Live links to live tags, in the order they were added (the owner found
+ * A to Z confusing while adding several, 2026-12-19).
+ */
 function toTagRefs(links: TagLinkRow[]): TagRef[] {
-  return links
+  return [...links]
+    .sort((x, y) => x.created_at.localeCompare(y.created_at))
     .flatMap((l) =>
       !l.removed_at && l.tags && !l.tags.deleted_at
         ? [{ id: l.tags.id, name: l.tags.name, ai: l.added_by === "ai" || undefined }]
         : [],
-    )
-    .sort((x, y) => x.name.localeCompare(y.name));
+    );
 }
 
 /** A row with its links, as the list shows it: only live links to live categories. */
@@ -505,7 +510,7 @@ async function withTags(list: LibraryBookmark[]): Promise<LibraryBookmark[]> {
   if (!supabase || !list.length) return list;
   const { data, error } = await supabase
     .from("bookmark_tags")
-    .select("bookmark_id, removed_at, added_by, tags!tag_id(id, name, deleted_at)")
+    .select("bookmark_id, removed_at, added_by, created_at, tags!tag_id(id, name, deleted_at)")
     .in(
       "bookmark_id",
       list.map((b) => b.id),
