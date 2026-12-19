@@ -44,6 +44,10 @@ test.describe("swiping between a bookmark's tabs", () => {
 
     await swipe(page, "right");
     await expect(selected("Saved copy")).toBeVisible();
+    // The swiped-to tab is kept in the address, so a reload keeps it (Issue #86).
+    await expect(page).toHaveURL(/view=copy/);
+    await page.reload();
+    await expect(selected("Saved copy")).toBeVisible();
   });
 
   test("a swipe that starts on the live page in the Page tab works too", async ({ page }) => {

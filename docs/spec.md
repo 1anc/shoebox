@@ -469,6 +469,7 @@ Each screen and tab appears once the feature behind it is built.
 
 - On the phone a bookmark opens as its own screen. On desktop it opens in the right panel (section 1b).
 - On the phone, the phone's Back button (or Back gesture) closes the bookmark and returns to the list, in the app and in a phone browser. Closing it with × does the same. In the app, Back otherwise goes back to the previous Shoebox page, and leaves the app only from the first one.
+- The open bookmark and its tab are part of the page address, so reloading the page, or opening a copied link, shows the same bookmark on the same tab, in the same place (Library, category, filters, search). A bookmark still opens on Page when the owner opens it from the list. On the phone, Back closes it after a reload too. (Added 2026-12-19, Issue #86: the owner lost their place on a reload.)
 - The top bar has Back (phone) or × (desktop, at the left end), then Open original, Star and ⋯. Everything else is in the ⋯ menu.
 - Four tabs sit under the top bar: **Page · Reader · Saved copy · Details**.
   - On the phone, swiping left or right moves to the next or previous tab, also when the swipe starts on the live page in the Page tab. A sideways swipe that the shown site uses itself (for example a picture carousel) stays with the site.
