@@ -31,6 +31,14 @@ import { ReaderTab } from "./reader-tab";
 import { SavedCopyTab } from "./saved-copy-tab";
 import type { LibraryBookmark, LibraryCategory } from "./types";
 import { useUndo } from "./undo";
+import { useSwipePanes } from "./use-swipe-panes";
+
+/** The tabs in order, left to right: swiping moves to a neighbour (spec 6.1). */
+const TABS = ["page", "reader", "copy", "details"] as const;
+type Tab = (typeof TABS)[number];
+
+/** One tab's pane: as wide as the row, snapping into place. */
+const PANE = "flex min-h-0 w-full flex-none snap-start snap-always flex-col";
 
 type BookmarkPanelProps = {
   bookmark: LibraryBookmark;
@@ -53,7 +61,8 @@ type BookmarkPanelProps = {
  */
 export function BookmarkPanel({ bookmark: b, categories, onClose }: BookmarkPanelProps) {
   const isNote = b.type === "note";
-  const [tab, setTab] = useState("page");
+  const [tab, setTab] = useState<Tab>("page");
+  const { setRow, near } = useSwipePanes(TABS, tab, setTab);
   const say = useUndo();
   // The star changes at once; the server's answer follows (spec 1: feedback in 100 ms).
   const [favorite, setFavoriteShown] = useState(!!b.favorite);
@@ -141,7 +150,11 @@ export function BookmarkPanel({ bookmark: b, categories, onClose }: BookmarkPane
           <DetailsTab bookmark={b} categories={categories} />
         </div>
       ) : (
-        <UnderlineTabs value={tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
+        <UnderlineTabs
+          value={tab}
+          onValueChange={(v) => setTab(v as Tab)}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <UnderlineTabsList aria-label="Bookmark views" className="flex-none px-space-2">
             <UnderlineTabsTrigger value="page">Page</UnderlineTabsTrigger>
             <UnderlineTabsTrigger value="reader">Reader</UnderlineTabsTrigger>
@@ -156,18 +169,33 @@ export function BookmarkPanel({ bookmark: b, categories, onClose }: BookmarkPane
               ) : null}
             </UnderlineTabsTrigger>
           </UnderlineTabsList>
-          <UnderlineTabsContent value="page" className="flex min-h-0 flex-1 flex-col">
-            <PageTab bookmark={b} onShowCopy={() => setTab("copy")} />
-          </UnderlineTabsContent>
-          <UnderlineTabsContent value="copy" className="flex min-h-0 flex-1 flex-col">
-            <SavedCopyTab bookmark={b} />
-          </UnderlineTabsContent>
-          <UnderlineTabsContent value="reader" className="flex min-h-0 flex-1 flex-col">
-            <ReaderTab bookmark={b} />
-          </UnderlineTabsContent>
-          <UnderlineTabsContent value="details" className="min-h-0 flex-1 overflow-y-auto">
-            <DetailsTab bookmark={b} categories={categories} />
-          </UnderlineTabsContent>
+          <div
+            ref={setRow}
+            className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] lg:overflow-x-hidden"
+          >
+            <UnderlineTabsContent forceMount value="page" inert={tab !== "page"} className={PANE}>
+              {near("page") ? <PageTab bookmark={b} onShowCopy={() => setTab("copy")} /> : null}
+            </UnderlineTabsContent>
+            <UnderlineTabsContent
+              forceMount
+              value="reader"
+              inert={tab !== "reader"}
+              className={PANE}
+            >
+              {near("reader") ? <ReaderTab bookmark={b} /> : null}
+            </UnderlineTabsContent>
+            <UnderlineTabsContent forceMount value="copy" inert={tab !== "copy"} className={PANE}>
+              {near("copy") ? <SavedCopyTab bookmark={b} /> : null}
+            </UnderlineTabsContent>
+            <UnderlineTabsContent
+              forceMount
+              value="details"
+              inert={tab !== "details"}
+              className={`${PANE} overflow-y-auto`}
+            >
+              {near("details") ? <DetailsTab bookmark={b} categories={categories} /> : null}
+            </UnderlineTabsContent>
+          </div>
         </UnderlineTabs>
       )}
     </section>
