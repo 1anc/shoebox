@@ -36,7 +36,7 @@ test("tags work on the preview", async ({ page }) => {
     await page.goto("/");
     await list.getByRole("button", { name: title }).click();
     await panel.getByRole("tab", { name: /Details/ }).click();
-    return panel.getByRole("list", { name: "Tags" });
+    return panel.getByRole("list", { name: "Tags", exact: true });
   }
 
   async function add(title: RegExp, name: string) {
