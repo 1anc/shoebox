@@ -13,7 +13,13 @@ import type {
   RedditProgress,
   SaveState,
 } from "./lib/messages";
-import { captureKey, drawRing, ringFraction, type CaptureStatus } from "./lib/capture-progress";
+import {
+  captureKey,
+  drawRing,
+  isCapturing,
+  ringFraction,
+  type CaptureStatus,
+} from "./lib/capture-progress";
 import {
   PopupSave,
   saveLink,
@@ -83,7 +89,11 @@ async function refreshSavedLinks() {
 async function markTab(tabId: number, url: string | undefined) {
   await ready;
   const isSaved = saved.has(url);
-  await chrome.action.setBadgeText({ tabId, text: isSaved ? "✓" : "" });
+  // While a Reddit capture's ring is filling, the ✓ waits until it's done (the owner's choice).
+  const key = captureKey(tabId);
+  const capture = (await chrome.storage.session.get(key))[key] as CaptureStatus | undefined;
+  const capturing = isCapturing(capture);
+  await chrome.action.setBadgeText({ tabId, text: isSaved && !capturing ? "✓" : "" });
   await chrome.action.setTitle({
     tabId,
     title: isSaved ? "Shoebox: already saved" : "Save to Shoebox",
@@ -311,8 +321,15 @@ chrome.runtime.onMessage.addListener((message: RedditProgress, sender) => {
   const tabId = sender.tab?.id;
   if (message?.type !== "reddit-progress" || tabId === undefined) return;
   const { loaded, total, cap } = message;
-  void setCaptureStatus(tabId, { state: "saving", loaded, total, cap });
-  void showRing(tabId, ringFraction(loaded, total, cap)).catch(() => {});
+  void (async () => {
+    // A late progress note never undoes a capture that has already finished.
+    const key = captureKey(tabId);
+    const current = (await chrome.storage.session.get(key))[key] as CaptureStatus | undefined;
+    if (current && current.state !== "saving") return;
+    await setCaptureStatus(tabId, { state: "saving", loaded, total, cap, at: Date.now() });
+    await chrome.action.setBadgeText({ tabId, text: "" });
+    await showRing(tabId, ringFraction(loaded, total, cap));
+  })().catch(() => {});
 });
 
 chrome.runtime.onMessage.addListener((message: RedditCaptured, sender) => {
@@ -322,6 +339,9 @@ chrome.runtime.onMessage.addListener((message: RedditCaptured, sender) => {
     if (tabId === undefined) return;
     await setCaptureStatus(tabId, status);
     await showRing(tabId, null).catch(() => {});
+    // The ring is gone: the ✓ comes back.
+    const tab = await chrome.tabs.get(tabId).catch(() => null);
+    if (tab) await markTab(tabId, tab.url);
   };
   void (async () => {
     await ready;

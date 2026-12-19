@@ -390,10 +390,13 @@ test("a Reddit post's hidden replies are opened gently, a couple at a time", asy
   await tab.goto(REDDIT_POST);
   const popup = await openPopup(context, extensionId, background, tab);
   await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect.poll(() => badgeOf(background, REDDIT_POST)).toBe("");
   await expect
     .poll(() => shoebox.calls.some((c) => c.path === "/api/extension/reddit"), { timeout: 60_000 })
     .toBe(true);
   const clicks = await tab.evaluate(() => (window as unknown as { clicks: number[] }).clicks);
+  // The ✓ waits while the ring fills, and is back once the comments are done.
+  await expect.poll(() => badgeOf(background, REDDIT_POST)).toBe("✓");
   // All of them opened in the end, but never more than 2 within 2 seconds.
   expect(clicks).toHaveLength(8);
   for (let i = 2; i < clicks.length; i++) expect(clicks[i]! - clicks[i - 2]!).toBeGreaterThan(2000);

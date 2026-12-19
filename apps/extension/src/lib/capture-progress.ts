@@ -4,11 +4,18 @@
  * ring and the popup show it even after Vivaldi restarts the background.
  */
 export type CaptureStatus =
-  | { state: "saving"; loaded: number; total: number | null; cap: number }
+  | { state: "saving"; loaded: number; total: number | null; cap: number; at: number }
   | { state: "done"; kept: number; total: number | null }
   | { state: "failed"; reason: "unreadable" | "not-sent" };
 
 export const captureKey = (tabId: number) => `capture:${tabId}`;
+
+/**
+ * Whether a capture is still under way: it sends progress every few seconds,
+ * so one silent for half a minute has stopped (the tab's script was cut off).
+ */
+export const isCapturing = (status: CaptureStatus | undefined | null, now = Date.now()) =>
+  status?.state === "saving" && now - status.at < 30_000;
 
 /**
  * How full the ring is, from 0 to 1: comments loaded against what Reddit

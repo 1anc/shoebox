@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server } from "node:http";
+import { normalizeLink } from "@shoebox/core/url";
 
 /**
  * A stand-in for Shoebox's web app in the browser tests: the connect page,
@@ -84,9 +85,8 @@ export function startFakeShoebox(port: number) {
       case "/api/extension/save": {
         await new Promise((resolve) => setTimeout(resolve, saveDelay));
         const page = body as { url: string };
-        // Like Shoebox's duplicate key (packages/core/src/url.ts): no scheme, no port.
-        const link = new URL(page.url);
-        const key = `${link.hostname}${link.pathname.replace(/\/$/, "")}`;
+        // Shoebox's own duplicate key, so the extension's ✓ matches (Reddit posts too).
+        const key = normalizeLink(page.url);
         const already = links.has(key);
         links.add(key);
         // Like Shoebox: a repeat save answers with the same bookmark.

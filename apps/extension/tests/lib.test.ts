@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { createApi, OfflineError, SignedOutError, type Api } from "../src/lib/api";
 import { badgeColour, oklchToHex } from "../src/lib/badge-colour";
-import { describeCapture, ringFraction } from "../src/lib/capture-progress";
+import { describeCapture, isCapturing, ringFraction } from "../src/lib/capture-progress";
 import type { SaveState } from "../src/lib/messages";
 import { PopupSave, sendQueued, type QueuedSave } from "../src/lib/saver";
 import { isWebPage, SavedLinks } from "../src/lib/saved-links";
@@ -268,10 +268,10 @@ describe("Reddit capture progress (spec 3)", () => {
   });
 
   it("says in plain words how far it got", () => {
-    expect(describeCapture({ state: "saving", loaded: 120, total: 1299, cap: 1000 })).toBe(
+    expect(describeCapture({ state: "saving", loaded: 120, total: 1299, cap: 1000, at: 0 })).toBe(
       "Saving comments: 120 of 1,299. Keep this tab open.",
     );
-    expect(describeCapture({ state: "saving", loaded: 12, total: null, cap: 1000 })).toBe(
+    expect(describeCapture({ state: "saving", loaded: 12, total: null, cap: 1000, at: 0 })).toBe(
       "Saving comments: 12 so far. Keep this tab open.",
     );
     expect(describeCapture({ state: "done", kept: 423, total: 1299 })).toBe(
@@ -281,5 +281,13 @@ describe("Reddit capture progress (spec 3)", () => {
     expect(describeCapture({ state: "failed", reason: "unreadable" })).toBe(
       "Couldn't read the comments on this page.",
     );
+  });
+
+  it("counts a capture silent for half a minute as stopped, so the ✓ comes back", () => {
+    const saving = { state: "saving" as const, loaded: 1, total: 2, cap: 1000, at: 1_000 };
+    expect(isCapturing(saving, 20_000)).toBe(true);
+    expect(isCapturing(saving, 40_000)).toBe(false);
+    expect(isCapturing({ state: "done", kept: 1, total: 2 }, 2_000)).toBe(false);
+    expect(isCapturing(null)).toBe(false);
   });
 });
