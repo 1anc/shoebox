@@ -94,7 +94,7 @@ export async function suggestCategoriesJob(
     reason: s.reason,
     model: result.model,
   }));
-  const saved = await db.insert("ai_suggestions", rows as never);
+  const saved = await db.insertMany("ai_suggestions", rows);
   // A suggestion made meanwhile by another run is fine to lose.
   if (saved.error && saved.error.code !== "23505") {
     throw new Error(`Couldn't store the suggestions: ${saved.error.message}`);

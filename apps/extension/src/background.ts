@@ -173,10 +173,11 @@ chrome.runtime.onConnect.addListener((port) => {
           }
         } else tellPopup(id, state);
       });
-      // A Reddit post: read its comments from the tab too (spec 3).
-      await save.sent;
-      if (tab?.id !== undefined && save.bookmarkId && isRedditPost(tab.url)) {
-        void captureReddit(tab.id, save.bookmarkId);
+      // A Reddit post: read its comments from the tab too (spec 3). Started
+      // now, not after Shoebox answers: Vivaldi can stop the background
+      // before then, and the tab carries on by itself.
+      if (tab?.id !== undefined && tab.url && isRedditPost(tab.url) && save.started) {
+        void captureReddit(tab.id, { clientSaveId: id, url: tab.url, title: tab.title ?? "" });
       }
     });
     port.onDisconnect.addListener(() => closedPopup(id, port));
@@ -228,7 +229,10 @@ export const isRedditPost = (url: string | undefined) =>
 /** The comment cap (spec 3: starts at 1,000; a Settings choice later). */
 const REDDIT_CAPTURE = { cap: 1000, timeLimitMs: 60_000, roundMs: 2500 };
 
-async function captureReddit(tabId: number, bookmarkId: string) {
+async function captureReddit(
+  tabId: number,
+  save: { clientSaveId: string; url: string; title: string },
+) {
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ["reddit-capture.js"] });
     // Started, not waited for: the tab sends the result back when it's done.
@@ -239,7 +243,7 @@ async function captureReddit(tabId: number, bookmarkId: string) {
           .shoeboxCaptureReddit;
         void run?.(options);
       },
-      args: [{ ...REDDIT_CAPTURE, bookmarkId }],
+      args: [{ ...REDDIT_CAPTURE, ...save }],
     });
   } catch (error) {
     // The tab closed or moved on; the phone's capture can fill in later.
@@ -247,11 +251,32 @@ async function captureReddit(tabId: number, bookmarkId: string) {
   }
 }
 
+/**
+ * The bookmark a capture belongs to. The background may have restarted since
+ * the save, so it looks in the kept record, and failing that sends the save
+ * again: the same save id never makes a second bookmark.
+ */
+async function bookmarkFor(message: RedditCaptured): Promise<string> {
+  const save = live.get(message.clientSaveId);
+  if (save) await save.sent;
+  const known = save?.bookmarkId ?? (await records.get(message.clientSaveId))?.answer?.id;
+  if (known) return known;
+  const answer = await api.save({
+    url: message.url,
+    title: message.title,
+    clientSaveId: message.clientSaveId,
+  });
+  return answer.id;
+}
+
 chrome.runtime.onMessage.addListener((message: RedditCaptured) => {
-  if (message?.type !== "reddit-captured" || !message.capture) return;
-  void api
-    .reddit(message.bookmarkId, message.capture)
-    .catch((error: unknown) => console.warn("Couldn't send the Reddit comments", error));
+  if (message?.type !== "reddit-captured") return;
+  void (async () => {
+    await ready;
+    const id = await bookmarkFor(message);
+    if (message.capture) await api.reddit(id, message.capture);
+    else await api.redditProblem(id, "no-post");
+  })().catch((error: unknown) => console.warn("Couldn't send the Reddit comments", error));
 });
 
 // Right-click: save a link (spec 2.2) -------------------------------------------

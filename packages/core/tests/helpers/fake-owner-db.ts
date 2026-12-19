@@ -81,16 +81,28 @@ export function fakeOwnerDb(tables: Tables, unique?: (table: string, row: RowDat
     ownerId: "owner",
     select: (table: string, columns: string) => new Query(tables, table, columns),
     update: (table: string, patch: RowData) => new Query(tables, table, "*", patch),
-    insert: async (table: string, row: RowData | RowData[]) => {
-      const rows = Array.isArray(row) ? row : [row];
-      if (rows.some((r) => unique?.(table, r))) {
-        return { data: null, error: { code: "23505", message: "duplicate" } };
+    // Like asOwner: insert takes one row (it spreads it, so an array turns
+    // into columns named "0", "1"… and the database refuses it, bug #71);
+    // insertMany takes a list.
+    insert: async (table: string, row: RowData) => {
+      if (Array.isArray(row)) {
+        return {
+          data: null,
+          error: { code: "PGRST204", message: `Could not find the '0' column of '${table}'` },
+        };
       }
-      (tables[table] ??= []).push(
-        ...rows.map((r) => ({ id: `${table}-${tables[table]?.length ?? 0}`, ...r })),
-      );
-      return { data: null, error: null };
+      return save(table, [row]);
     },
+    insertMany: async (table: string, rows: RowData[]) => save(table, rows),
   };
+  async function save(table: string, rows: RowData[]) {
+    if (rows.some((r) => unique?.(table, r))) {
+      return { data: null, error: { code: "23505", message: "duplicate" } };
+    }
+    (tables[table] ??= []).push(
+      ...rows.map((r) => ({ id: `${table}-${tables[table]?.length ?? 0}`, ...r })),
+    );
+    return { data: null, error: null };
+  }
   return db as unknown as ReturnType<typeof asOwner>;
 }
