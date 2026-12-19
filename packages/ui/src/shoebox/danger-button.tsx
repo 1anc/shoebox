@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { Button } from "../components/button";
+import { DialogFooter } from "../components/dialog";
 import { cn } from "../lib/utils";
 
 type DangerButtonProps = Omit<ComponentProps<typeof Button>, "variant"> & {
@@ -17,6 +18,11 @@ type DangerButtonProps = Omit<ComponentProps<typeof Button>, "variant"> & {
  * in Settings, look like a normal outlined button with red text. Solid red is
  * kept for the final confirm, so it stands out as the one step you can't undo.
  * Use this instead of shadcn's `variant="destructive"` directly.
+ *
+ * It always sits apart from positive buttons such as Open or Done
+ * (design decision 2026-12-19, 010-general-look-and-feel): on a screen, red on
+ * the left and the positive ones on the right; in a confirm dialog, use
+ * `DangerDialogFooter`.
  */
 export function DangerButton({ final = false, className, ...rest }: DangerButtonProps) {
   return (
@@ -31,6 +37,22 @@ export function DangerButton({ final = false, className, ...rest }: DangerButton
         final && "dark:hover:bg-destructive/50",
         className,
       )}
+      {...rest}
+    />
+  );
+}
+
+/**
+ * The footer of a dialog that asks before removing something (option C,
+ * design decision 2026-12-19). Put Cancel first and the red `DangerButton`
+ * second: Cancel sits at the left edge and the red button at the right edge,
+ * with space between, on desktop and phone alike (one row, never stacked).
+ */
+export function DangerDialogFooter({ className, ...rest }: ComponentProps<typeof DialogFooter>) {
+  return (
+    <DialogFooter
+      data-danger-footer=""
+      className={cn("flex-row justify-between sm:justify-between", className)}
       {...rest}
     />
   );

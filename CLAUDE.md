@@ -50,6 +50,10 @@ These rules let Shoebox be improved one piece at a time, during the phases and a
 6. **Big changes go behind a feature switch.** A replacement for something that already works (for example a new search ranking) is built behind a switch, off by default in live, so the old and new versions run side by side until the owner is happy. Switches go through the one feature-switch helper (architecture pattern 13). Once the owner keeps the new version, the switch and the old code are removed in a follow-up PR.
 7. **Log why.** Every decision about how something works goes in the decision log (a new file in `docs/decisions/`), so a later change knows the reason before undoing it. Read the relevant entries before changing a module.
 
+## Design rules (app-wide)
+
+- Anything that deletes or removes (Move to Trash, Delete forever, Empty Trash, Undo an import) uses `DangerButton` and sits apart from positive buttons: red on the left, Open and Done on the right. A confirm dialog uses `DangerDialogFooter`: Cancel at the left edge, the red button at the right edge. In menus the red item goes last, after a dividing line. Details: `docs/design-decisions/010-general-look-and-feel/`.
+
 ## Decision files
 
 Each decision is its own small file, so pull requests never clash over a shared log.
