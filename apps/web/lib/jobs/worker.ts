@@ -67,7 +67,12 @@ export async function runDueJobs(
         p_bookmark_id: options.first,
         max_jobs: BATCH,
       });
-      if (error) throw new Error(`Couldn't claim the save's jobs: ${error.message}`);
+      // Never stop the usual run over this, for example while the new
+      // function isn't in the database yet.
+      if (error) {
+        console.error(`Couldn't claim the save's jobs: ${error.message}`);
+        break;
+      }
       if (!jobs.length) break;
       await Promise.all(jobs.map((job) => runOne(admin, job)));
       ran += jobs.length;
