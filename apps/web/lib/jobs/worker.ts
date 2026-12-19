@@ -65,8 +65,26 @@ export async function runDueJobs(admin: AdminClient | null = createAdmin()): Pro
   return ran;
 }
 
+/** How long a job of a type this version doesn't know waits before it is offered again. */
+const UNKNOWN_TYPE_WAIT_MS = 10 * 60_000;
+
 async function runOne(admin: AdminClient, job: Job): Promise<void> {
   const db = asOwner(admin, job.owner_id);
+  if (!Object.hasOwn(handlers, job.type)) {
+    // Previews share one staging database, so an older preview can claim a
+    // job type that a newer branch added. Hand it back untouched, without
+    // using up a try, for a worker that knows it.
+    await db
+      .update("jobs", {
+        status: "queued",
+        attempts: Math.max(0, job.attempts - 1),
+        run_after: new Date(Date.now() + UNKNOWN_TYPE_WAIT_MS).toISOString(),
+        last_error: `This version of the worker doesn't know the job type ${job.type}`,
+      })
+      .eq("id", job.id);
+    console.warn(`Job ${job.type} ${job.id} handed back: unknown type`);
+    return;
+  }
   try {
     await handlers[job.type](db, job);
     await db.update("jobs", { status: "done", last_error: null }).eq("id", job.id);
