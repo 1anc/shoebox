@@ -23,7 +23,8 @@
     "./enrich/read-page-job": "./src/enrich/read-page-job.ts",
     "./ai/budget": "./src/ai/budget.ts",
     "./organize/ai-categories": "./src/organize/ai-categories.ts",
-    "./organize/suggest-categories-job": "./src/organize/suggest-categories-job.ts"
+    "./organize/suggest-categories-job": "./src/organize/suggest-categories-job.ts",
+    "./organize/suggest-icon-job": "./src/organize/suggest-icon-job.ts"
   },
   "scripts": {
     "lint": "eslint .",

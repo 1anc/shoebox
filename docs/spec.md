@@ -312,6 +312,7 @@ Each screen and tab appears once the feature behind it is built.
   - a "Recent" row of icons picked lately on this device
 - Change icon is in the category's right-click and ⋯ menu. Picking an icon shows an Undo notice.
 - In Phase 3, AI suggests an icon when a category is created or renamed, and for every imported category. The owner approves or changes each suggestion.
+  - The suggestions wait in Review's Icons tab: Approve uses the AI's icon, Change opens the icon picker. Both show an Undo notice. A new category that the owner already gave an icon gets no suggestion. A newer suggestion for the same category replaces one still waiting.
 - The AI prefers simple icons that stay clear at 12px (for example a croissant rather than a wheat ear for Bread).
 
 ### 4.3 Tags (Must, Phase 1; AI auto-tags Phase 3)

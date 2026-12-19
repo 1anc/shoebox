@@ -1,0 +1,3 @@
+**2026-12-19: AI icon suggestions are queued by the database (Issue #27 in the archived repository, spec 4.2).**
+
+A trigger on `categories` queues a `suggest_icon` job whenever a category is created or renamed, so every way a category appears (the app, the Vivaldi extension, the Raindrop import, an approved "+ new" suggestion) gets one without each having to remember. The AI chooses only from the icon picker's own list (about 580 Lucide names), and the answer is checked against that list, so it can never suggest an emoji or an icon the picker can't show. Choosing "Change" in Review marks the AI's icon as skipped and uses the owner's pick. A new category that already has an icon gets no suggestion, and only one icon suggestion per category waits at a time.

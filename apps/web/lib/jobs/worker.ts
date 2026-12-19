@@ -7,6 +7,8 @@ import { jobTypes, nextRetry, type JobType } from "@shoebox/core/jobs";
 import { aiSettings } from "@shoebox/core/ai";
 import { dailyBudgetFrom, ownerBudget } from "@shoebox/core/ai/budget";
 import { suggestCategoriesJob } from "@shoebox/core/organize/suggest-categories-job";
+import { suggestIconJob, type IconJobPayload } from "@shoebox/core/organize/suggest-icon-job";
+import { ICONS } from "@shoebox/ui/shoebox/icon-catalog";
 import { createAdmin } from "./admin";
 import { registerLiveWorker } from "./clock";
 
@@ -23,12 +25,21 @@ const handlers: Record<JobType, (db: OwnerDb, job: Job) => Promise<void>> = {
       settings: aiSettings(),
       budget: ownerBudget(db, dailyBudgetFrom()),
     }),
+  suggest_icon: (db, job) =>
+    suggestIconJob(db, job.payload as IconJobPayload, {
+      settings: aiSettings(),
+      budget: ownerBudget(db, dailyBudgetFrom()),
+      icons: ICON_CHOICES,
+    }),
 };
 
 function importIdOf(job: Job): string {
   const payload = job.payload as { import_id?: unknown } | null;
   return typeof payload?.import_id === "string" ? payload.import_id : "";
 }
+
+/** The icons AI may suggest: exactly the ones the icon picker offers (spec 4.2). */
+const ICON_CHOICES = ICONS.map((i) => ({ name: i.name, words: i.words }));
 
 /** Jobs claimed per round, and the time left for starting another round. */
 const BATCH = 5;
