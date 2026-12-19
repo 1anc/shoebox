@@ -349,6 +349,8 @@ test("saving a Reddit post sends its comments, hidden replies included (spec 3)"
     "c6",
   ]);
   expect(sent.capture.comments.find((c) => c.id === "c7")?.body).toBe("I was hidden");
+  // The popup, still open, says how many were kept (spec 3).
+  await expect(popup.getByText("Saved 7 comments.")).toBeVisible();
   // The page wasn't moved.
   expect(await tab.evaluate(() => window.scrollY)).toBe(0);
 });

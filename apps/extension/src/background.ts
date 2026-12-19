@@ -10,8 +10,10 @@ import type {
   PopupAction,
   PopupRequest,
   RedditCaptured,
+  RedditProgress,
   SaveState,
 } from "./lib/messages";
+import { captureKey, drawRing, ringFraction, type CaptureStatus } from "./lib/capture-progress";
 import {
   PopupSave,
   saveLink,
@@ -95,6 +97,8 @@ async function markAllTabs() {
 }
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+  // A new page in the tab: an earlier Reddit capture's progress no longer applies.
+  if (change.url) void chrome.storage.session.remove(captureKey(tabId));
   if (change.url || change.status === "complete") void markTab(tabId, tab.url);
 });
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
@@ -177,6 +181,7 @@ chrome.runtime.onConnect.addListener((port) => {
       // now, not after Shoebox answers: Vivaldi can stop the background
       // before then, and the tab carries on by itself.
       if (tab?.id !== undefined && tab.url && isRedditPost(tab.url) && save.started) {
+        void chrome.storage.session.remove(captureKey(tab.id));
         void captureReddit(tab.id, { clientSaveId: id, url: tab.url, title: tab.title ?? "" });
       }
     });
@@ -269,14 +274,73 @@ async function bookmarkFor(message: RedditCaptured): Promise<string> {
   return answer.id;
 }
 
-chrome.runtime.onMessage.addListener((message: RedditCaptured) => {
+// Progress for the toolbar ring and the popup ------------------------------------
+
+async function setCaptureStatus(tabId: number, status: CaptureStatus) {
+  await chrome.storage.session.set({ [captureKey(tabId)]: status });
+}
+
+let iconPicture: Promise<ImageBitmap> | null = null;
+function icon(): Promise<ImageBitmap> {
+  iconPicture ??= fetch(chrome.runtime.getURL("icons/icon-32.png"))
+    .then((response) => response.blob())
+    .then((blob) => createImageBitmap(blob));
+  return iconPicture;
+}
+
+/** Draws the ring on this tab's toolbar icon; null puts the plain icon back. */
+async function showRing(tabId: number, fraction: number | null) {
+  if (fraction === null) {
+    await chrome.action.setIcon({
+      tabId,
+      path: { 16: "icons/icon-16.png", 32: "icons/icon-32.png" },
+    });
+    return;
+  }
+  const picture = await icon();
+  await chrome.action.setIcon({
+    tabId,
+    imageData: {
+      16: drawRing(picture, 16, fraction, badgeColour()),
+      32: drawRing(picture, 32, fraction, badgeColour()),
+    },
+  });
+}
+
+chrome.runtime.onMessage.addListener((message: RedditProgress, sender) => {
+  const tabId = sender.tab?.id;
+  if (message?.type !== "reddit-progress" || tabId === undefined) return;
+  const { loaded, total, cap } = message;
+  void setCaptureStatus(tabId, { state: "saving", loaded, total, cap });
+  void showRing(tabId, ringFraction(loaded, total, cap)).catch(() => {});
+});
+
+chrome.runtime.onMessage.addListener((message: RedditCaptured, sender) => {
   if (message?.type !== "reddit-captured") return;
+  const tabId = sender.tab?.id;
+  const finish = async (status: CaptureStatus) => {
+    if (tabId === undefined) return;
+    await setCaptureStatus(tabId, status);
+    await showRing(tabId, null).catch(() => {});
+  };
   void (async () => {
     await ready;
     const id = await bookmarkFor(message);
-    if (message.capture) await api.reddit(id, message.capture);
-    else await api.redditProblem(id, "no-post");
-  })().catch((error: unknown) => console.warn("Couldn't send the Reddit comments", error));
+    if (message.capture) {
+      const answer = await api.reddit(id, message.capture);
+      await finish({
+        state: "done",
+        kept: answer.commentsSaved,
+        total: message.capture.post.commentCount ?? null,
+      });
+    } else {
+      await api.redditProblem(id, "no-post");
+      await finish({ state: "failed", reason: "unreadable" });
+    }
+  })().catch(async (error: unknown) => {
+    console.warn("Couldn't send the Reddit comments", error);
+    await finish({ state: "failed", reason: "not-sent" }).catch(() => {});
+  });
 });
 
 // Right-click: save a link (spec 2.2) -------------------------------------------

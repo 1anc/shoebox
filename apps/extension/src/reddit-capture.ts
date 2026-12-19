@@ -9,7 +9,7 @@
  * or when nothing new has loaded for a few rounds.
  */
 import { readRedditPage } from "@shoebox/core/enrich/reddit-page";
-import type { RedditCaptured } from "./lib/messages";
+import type { RedditCaptured, RedditProgress } from "./lib/messages";
 
 export type CaptureOptions = {
   /** The popup save this capture belongs to; the background finds its bookmark. */
@@ -73,8 +73,26 @@ function openHiddenReplies(): number {
 const commentCount = () => document.querySelectorAll("shreddit-comment").length;
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
+/** What Reddit says the post has, from the post's own element. */
+function redditTotal(): number | null {
+  const value = Number(document.querySelector("shreddit-post")?.getAttribute("comment-count"));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+
+function tellProgress(options: CaptureOptions) {
+  const message: RedditProgress = {
+    type: "reddit-progress",
+    loaded: Math.min(commentCount(), options.cap),
+    total: redditTotal(),
+    cap: options.cap,
+  };
+  // Only a progress hint: a background that's asleep just misses one.
+  chrome.runtime.sendMessage(message).catch(() => {});
+}
+
 export async function captureOpenPost(options: CaptureOptions): Promise<void> {
   const started = Date.now();
+  tellProgress(options);
   let quietRounds = 0;
   let last = commentCount();
   while (commentCount() < options.cap && Date.now() - started < options.timeLimitMs) {
@@ -82,6 +100,7 @@ export async function captureOpenPost(options: CaptureOptions): Promise<void> {
     await wait(options.roundMs);
     const now = commentCount();
     quietRounds = clicked === 0 && now === last ? quietRounds + 1 : 0;
+    tellProgress(options);
     last = now;
     if (quietRounds >= 3) break;
   }
