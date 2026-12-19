@@ -1,1 +1,0 @@
-- 2026-12-19: Everywhere in the app, a destructive action (Move to Trash, Delete…) uses the danger button style and sits apart from the positive actions, for example on the left while Open and Done are on the right. Secondary help text goes behind an ⓘ rather than always showing (the owner).

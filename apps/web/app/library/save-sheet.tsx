@@ -1,8 +1,15 @@
 "use client";
 
-import { Check, Info, Plus } from "lucide-react";
+import { ArrowUpRight, Check, Info, MoreHorizontal, Plus, Trash2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@shoebox/ui/components/dropdown-menu";
 import {
   DialogDescription,
   DialogFooter,
@@ -13,7 +20,6 @@ import { Popover, PopoverContent, PopoverTrigger } from "@shoebox/ui/components/
 import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
 import { CategoryAddChip, CategoryChip } from "@shoebox/ui/shoebox/category-chip";
-import { DangerButton } from "@shoebox/ui/shoebox/danger-button";
 import { approveSuggestions, skipSuggestions, undoApprovals } from "../review/actions";
 import { restoreBookmark, trashBookmark } from "./bookmark-actions";
 import { setBookmarkCategories } from "./category-actions";
@@ -182,6 +188,33 @@ export function SaveSheet({
           Saved to library
         </DialogDescription>
       </DialogHeader>
+      {/* Less-used actions stay out of the way, left of the dialog's ×
+          (the owner: no big buttons for something just saved). */}
+      <div className="absolute top-space-3 right-12">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="More">
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              onSelect={() => {
+                void keepRef.current();
+                onOpenIt();
+              }}
+            >
+              <ArrowUpRight />
+              Open it
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={() => void toTrash()}>
+              <Trash2 />
+              Move to Trash
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
       <div className="rounded-md border border-line px-space-3 py-space-2">
         <p className="type-title truncate">{title}</p>
         {sheet?.siteName || hostOf(typed) ? (
@@ -265,18 +298,7 @@ export function SaveSheet({
         />
       </label>
 
-      <DialogFooter className="flex-row items-center gap-space-2 sm:justify-start">
-        <DangerButton onClick={() => void toTrash()}>Move to Trash</DangerButton>
-        <span className="flex-1" />
-        <Button
-          variant="outline"
-          onClick={() => {
-            void keepRef.current();
-            onOpenIt();
-          }}
-        >
-          Open it
-        </Button>
+      <DialogFooter className="flex-row justify-end">
         <Button
           onClick={() => {
             void keepRef.current();

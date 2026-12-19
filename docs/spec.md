@@ -73,7 +73,7 @@ Each screen and tab appears once the feature behind it is built.
 
 **"+ New"** is the one way to add something by hand, on phone and desktop. A link becomes a bookmark, text becomes a text note (section 2.5), and a link with text becomes a bookmark with the text as its note. This is the same rule as the share sheet.
 
-After Save, the "+ New" box stays open as a small save sheet, like the share sheet (section 2.1), because the bookmark is already saved: "Saved to library", the title (the link until the title arrives), Categories, a Note box, and Move to Trash on the left with Open it and Done on the right (added 2026-12-19, the owner chose this layout).
+After Save, the "+ New" box stays open as a small save sheet, like the share sheet (section 2.1), because the bookmark is already saved: "Saved to library", the title (the link until the title arrives), Categories, a Note box, and Done. Open it and Move to Trash wait in a ⋯ menu at the top, red item last, since neither is used much right after saving (added 2026-12-19, the owner chose this layout).
 - Categories shows the bookmark's categories as small chips, each with a × to remove it, then a "+ Choose" chip that opens the category picker. Inbox is not shown as a chip: it only means "no category".
 - A few seconds after Save, the AI's category suggestions (section 4.4) appear in the same row as dashed amber chips. Pressing one adds it; its × skips it. A suggested new category shows a folder with a plus instead of its own icon, and is made when the owner adds it. An ⓘ next to "Categories" explains this. Suggestions left alone wait in Review.
 - The note is kept a moment after typing stops, and when the sheet closes in any way.

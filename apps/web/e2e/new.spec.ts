@@ -50,11 +50,15 @@ test("the save sheet adds and skips suggested categories", async ({ page }) => {
   await row.getByRole("button", { name: "Remove Food" }).click();
   await expect(row).not.toContainText("Food");
 
-  // Danger apart from the positive actions (the owner, 2026-12-19).
-  await expect(dialog.getByRole("button", { name: "Move to Trash" })).toHaveAttribute(
-    "data-danger",
-    "everyday",
-  );
+  // Open it and Move to Trash wait in the ⋯ menu, red last (the owner,
+  // 2026-12-19): Done is the only button.
+  await expect(dialog.getByRole("button", { name: "Move to Trash" })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "More" }).click();
+  const items = page.getByRole("menuitem");
+  await expect(items).toHaveText(["Open it", "Move to Trash"]);
+  await expect(items.last()).toHaveAttribute("data-variant", "destructive");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
   await dialog.getByRole("button", { name: "Done" }).click();
   await expect(dialog).toBeHidden();
 });
