@@ -1,3 +1,5 @@
+import type { SavedLink } from "./already-saved";
+
 /**
  * The save sheet's line to the phone side (android/.../SaveSheet.java),
  * which puts `ShoeboxSheet` on the page. The sheet is a plain web view, not
@@ -15,12 +17,24 @@ export type SheetStart = {
   connected: boolean;
   categories: SheetCategory[];
   suggested: string[];
+  /** What was shared, to check against the saved links (already-saved.ts). */
+  text?: string;
+  subject?: string;
 };
 
-export type SheetPicks = { categoryIds: string[]; note: string };
+export type SheetPicks = {
+  categoryIds: string[];
+  note: string;
+  /** The link was already saved: the phone says "Saved again · Undo". */
+  already?: boolean;
+  /** Today in the phone's own time, for the dated line in the note. */
+  savedOn?: string;
+};
 
 type NativeSheet = {
   start(): string;
+  /** The saved link with this key, as JSON, or "" when it isn't saved. */
+  lookup(key: string): string;
   update(picks: string): void;
   done(): void;
   cancel(): void;
@@ -40,6 +54,11 @@ export const sheet = {
   start(): SheetStart | null {
     const raw = window.ShoeboxSheet?.start();
     return raw ? (JSON.parse(raw) as SheetStart) : null;
+  },
+  /** The phone's copy of the saved links, checked at once, even offline (SAVE-4). */
+  lookup(key: string): SavedLink | null {
+    const raw = window.ShoeboxSheet?.lookup?.(key);
+    return raw ? (JSON.parse(raw) as SavedLink) : null;
   },
   /** Kept on the phone at every change, so Back or a swipe keeps what's picked (SAVE-3). */
   update(picks: SheetPicks) {

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Frame } from "../library/frame";
 import { loadCategories } from "../library/load";
+import { loadReviewCount } from "../review/load";
 import { countTrash } from "../library/trash-load";
 
 /**
@@ -9,9 +10,13 @@ import { countTrash } from "../library/trash-load";
  * counts) loads once, and again only after a change.
  */
 export default async function LibraryLayout({ children }: { children: ReactNode }) {
-  const [{ categories, counts }, trash] = await Promise.all([loadCategories(), countTrash()]);
+  const [{ categories, counts }, trash, reviewCount] = await Promise.all([
+    loadCategories(),
+    countTrash(),
+    loadReviewCount(),
+  ]);
   return (
-    <Frame categories={categories} counts={{ ...counts, trash }}>
+    <Frame categories={categories} counts={{ ...counts, trash }} reviewCount={reviewCount}>
       {children}
     </Frame>
   );

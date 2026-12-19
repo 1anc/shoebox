@@ -1,9 +1,11 @@
 import { extensionAuth as bearerAuth, json, readBody, text } from "@/lib/extension/auth";
+import { takeBackRepeatSave } from "@/lib/rediscover/activity";
 
 /**
  * "Saved · Undo" on the phone (spec 2.1, SAVE-7): takes back the save just
  * made. It goes to Trash, like any removal (product rule 3). Only the
- * bookmark this save created can be taken back: a link saved before stays.
+ * bookmark this save created can be taken back: a link saved before stays,
+ * and only this save's entry leaves its Save history ("Saved again · Undo").
  */
 export async function POST(request: Request) {
   const auth = await bearerAuth(request);
@@ -17,6 +19,11 @@ export async function POST(request: Request) {
     .is("deleted_at", null)
     .select("id");
   if (error) return json({ ok: false, error: "Couldn't undo the save. Try again." }, 500);
-  // Nothing to take back: a repeat save of a link already in the library, or undone already.
-  return json({ ok: true, undone: data.length });
+  if (data.length) return json({ ok: true, undone: data.length });
+  // A repeat save of a link already in the library: the bookmark stays (spec 2.1).
+  try {
+    return json({ ok: true, undone: await takeBackRepeatSave(auth.supabase, clientSaveId) });
+  } catch {
+    return json({ ok: false, error: "Couldn't undo the save. Try again." }, 500);
+  }
 }

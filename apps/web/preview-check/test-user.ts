@@ -134,3 +134,25 @@ export async function bookmarkActivity(ownerId: string, titleLike: string) {
   if (events.error) throw new Error(`Couldn't read its activity: ${events.error.message}`);
   return { ...b, events: events.data };
 }
+
+/** Adds rows for the test user straight into staging (AI suggestions, for example). */
+export async function seedRows(
+  ownerId: string,
+  table: "bookmarks" | "ai_suggestions",
+  rows: Record<string, unknown>[],
+): Promise<void> {
+  const { error } = await admin()
+    .from(table)
+    .insert(rows.map((r) => ({ ...r, owner_id: ownerId })) as never);
+  if (error) throw new Error(`Couldn't add test ${table}: ${error.message}`);
+}
+
+/** Reads the test user's rows from staging, to check what a screen did. */
+export async function readRows(
+  ownerId: string,
+  table: "ai_suggestions" | "bookmark_categories" | "categories",
+) {
+  const { data, error } = await admin().from(table).select("*").eq("owner_id", ownerId);
+  if (error) throw new Error(`Couldn't read ${table}: ${error.message}`);
+  return data as Record<string, unknown>[];
+}

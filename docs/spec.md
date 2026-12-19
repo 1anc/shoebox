@@ -127,14 +127,15 @@ Each screen and tab appears once the feature behind it is built.
   - text with no link: it is saved as a text note (section 2.5)
 - If a photo, screenshot or file is shared, it is saved as a bookmark with the file attached (section 2.7).
 - Each save gets its own id on the phone before it is sent. If a retry sends the same save twice, the server keeps one.
-- If the link is already saved (checked instantly, even offline, against the phone's copy of saved links), the usual save sheet opens with a banner: "Already saved · first on (date) · saved (n) times". Nothing is ever duplicated.
+- If the link is already saved (checked instantly, even offline, against the phone's copy of saved links), the usual save sheet opens with a banner: "Already saved · first on (date) · saved (n) times". The count includes this save. Nothing is ever duplicated.
+  - The phone's copy of saved links holds each link with its first save date, save count, categories and note. It is fetched after each upload and when the app opens, and downloaded again only when something changed. The phone checks its shares against it itself, so what it shares is never sent to be checked.
   - The categories it's already in are pre-ticked.
   - The existing note shows under the banner, first 3 lines, with "more" to expand it.
-  - The "What caught your eye?" box is empty. Text typed there is added to the note under a dated line, so the earlier note is never overwritten.
+  - The "What caught your eye?" box is empty. Text typed there is added below the note under a dated line ("Saved again on 18 Dec 2026", in the phone's own time), so the earlier note is never overwritten.
   - Swipe away, Back or Done records the save in its Save history (date, time, device) and adds any new categories, note text or reminder. Existing categories are never removed.
   - Tapping the banner opens the existing bookmark, to read it, edit the old note, or see the full Save history.
   - Cancel (X) records nothing.
-  - A "Saved again · Undo" notice confirms it.
+  - A "Saved again · Undo" notice confirms it. Undo takes this save out of the Save history; the bookmark stays.
   - The bookmark shows a "Save history": the first save, then each later save with date, time and device (phone, Vivaldi or web). Repeat saves count as interest, so Rediscover surfaces those items a little more.
   - The first entry is the bookmark's own save date, which never changes. Saving the same link again from "+ New" in the web app or from the Vivaldi extension adds an entry too, already in Phase 1. The same save sent twice (a lost connection) adds only one entry.
 
@@ -250,7 +251,8 @@ Each screen and tab appears once the feature behind it is built.
   - snapshotted, in one tap
 
 **Reddit links**
-- Short share links from the Reddit app (`reddit.com/r/…/s/…`) are followed to the real post before the duplicate check.
+- A Reddit post is recognised by its post ID, whatever form its link takes: with or without its title words, any subreddit spelling, `old.`/`m.`, `redd.it/…`, a gallery link or a single comment's link. So sharing the same post from a Reddit app and from the browser finds the one bookmark.
+- Short share links from the Reddit app (`reddit.com/r/…/s/…`) are followed to the real post before the duplicate check. (Today they are followed by the background job after saving, so a second copy can still be made if the post was saved before under another link; the copy is not merged automatically.)
 - A link to a single comment saves the whole post, and the bookmark opens Reader at that comment.
 
 **Capture routes, most reliable first**
@@ -341,6 +343,7 @@ Each screen and tab appears once the feature behind it is built.
 - Suggestions never apply themselves. They wait in a Review list. The owner approves or skips each one, singly or in bulk.
 - AI is asked once per bookmark, so a skipped suggestion never comes back. It returns at most 3 existing categories, never one the bookmark is already in, and drops weak guesses. A "+ new" category that already exists becomes a suggestion of that category.
 - Approving a "+ new" suggestion that other bookmarks also got creates the category once; their suggestions then point at it.
+- Review is in the desktop sidebar under Browse and is a tab on the phone, each showing the number of waiting suggestions. Each approval or skip shows an Undo notice; Undo of a "+ new" approval also puts the new category in Trash if nothing else is in it. "Approve all" approves every waiting suggestion at once.
 - If AI isn't set up yet, is rate-limited, or today's AI budget is used up, the bookmark simply waits and is asked later. Saving is never affected.
 - For the Raindrop import:
   - each Raindrop collection becomes a category, and bookmarks stay where they were

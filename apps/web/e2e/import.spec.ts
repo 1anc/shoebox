@@ -17,14 +17,14 @@ test("a Raindrop export shows a dry run, then imports (spec 8.0, 8.1)", async ({
   await page.getByLabel("Raindrop export file").setInputFiles(sample);
 
   const dry = page.getByRole("region", { name: "Dry run" });
-  await expect(dry).toContainText("19 found: 18 new, 1 already saved");
-  await expect(dry).toContainText("18 + 1 + 0 = 19, matching the 19 rows in the file");
+  await expect(dry).toContainText("19 found: 17 new, 2 already saved");
+  await expect(dry).toContainText("17 + 2 + 0 = 19, matching the 19 rows in the file");
   await expect(dry).toContainText("3 from Unsorted go to the Inbox");
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
 
   await dry.getByRole("button", { name: "Import 19 rows" }).click();
   const done = page.getByRole("region", { name: "Import finished" });
-  await expect(done).toContainText("18 new, 1 merged, 0 skipped, of 19 rows");
+  await expect(done).toContainText("17 new, 2 merged, 0 skipped, of 19 rows");
   await expect(done.getByRole("button", { name: "Undo this import" })).toBeVisible();
 });
 

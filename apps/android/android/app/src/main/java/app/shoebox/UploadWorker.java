@@ -75,6 +75,8 @@ public final class UploadWorker extends Worker {
         queue.tidy();
         // New categories made elsewhere show on the next save sheet.
         CategoryCache.refresh(getApplicationContext());
+        // And so do links saved here or elsewhere, for "Already saved".
+        LinkCache.refresh(getApplicationContext());
         return retry ? Result.retry() : Result.success();
     }
 
@@ -85,7 +87,8 @@ public final class UploadWorker extends Worker {
             JSONObject body = new JSONObject()
                     .put("clientSaveId", sheet.clientSaveId)
                     .put("categoryIds", new JSONArray(sheet.categoryIds == null ? "[]" : sheet.categoryIds))
-                    .put("note", sheet.note == null ? "" : sheet.note);
+                    .put("note", sheet.note == null ? "" : sheet.note)
+                    .put("savedOn", sheet.savedOn == null ? "" : sheet.savedOn);
             Api.Reply reply = Api.call(getApplicationContext(), "/api/phone/sheet", body);
             if (reply.ok()) {
                 queue.markSheetSent(sheet.clientSaveId);

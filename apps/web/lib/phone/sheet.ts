@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@shoebox/db";
+import { mergeNote } from "@shoebox/core/capture";
 import { nameProblem } from "@shoebox/core/organize";
+import { repeatSaveBookmark } from "@/lib/rediscover/activity";
 
 /**
  * The phone's save sheet (spec 2.1): the categories it offers, "+ Create",
@@ -68,25 +70,57 @@ export function noteWithSheet(existing: string, added: string): string | null {
 }
 
 /**
+ * After "Already saved" (spec 2.1): the sheet's text goes below the earlier
+ * note, under a dated line, so nothing written before is overwritten.
+ * `savedOn` is the date as the phone shows it, in the phone's own time.
+ */
+export function noteForRepeat(existing: string, added: string, savedOn: string): string | null {
+  const add = added.trim();
+  if (!add) return null;
+  return mergeNote(existing, `Saved again on ${savedOn.trim() || "a later day"}\n${add}`);
+}
+
+/** The bookmark a save from the phone belongs to: its own, or the one it saved again. */
+async function bookmarkOfSave(
+  supabase: Db,
+  clientSaveId: string,
+): Promise<{ id: string; note: string; repeat: boolean } | null | "error"> {
+  const own = await supabase
+    .from("bookmarks")
+    .select("id, note")
+    .eq("client_save_id", clientSaveId)
+    .maybeSingle();
+  if (own.error) return "error";
+  if (own.data) return { id: own.data.id, note: own.data.note ?? "", repeat: false };
+  try {
+    const id = await repeatSaveBookmark(supabase, clientSaveId);
+    if (!id) return null;
+    const saved = await supabase.from("bookmarks").select("id, note").eq("id", id).maybeSingle();
+    if (saved.error) return "error";
+    return saved.data ? { id, note: saved.data.note ?? "", repeat: true } : null;
+  } catch {
+    return "error";
+  }
+}
+
+/**
  * Applies what the owner picked on the sheet to the save it belongs to. Categories
  * are only ever added here, never taken away (spec 2.1: a re-save never
- * removes categories). Sending the same picks twice changes nothing.
+ * removes categories). Sending the same picks twice changes nothing. A save of
+ * a link that was already saved applies to that bookmark (SAVE-4).
  */
 export async function applySheet(
   supabase: Db,
   clientSaveId: string,
   categoryIds: string[],
   note: string,
+  savedOn = "",
 ): Promise<{ ok: true; id: string } | { ok: false; status: number; error: string }> {
-  const found = await supabase
-    .from("bookmarks")
-    .select("id, note")
-    .eq("client_save_id", clientSaveId)
-    .maybeSingle();
-  if (found.error) return { ok: false, status: 500, error: "Couldn't find the save." };
+  const found = await bookmarkOfSave(supabase, clientSaveId);
+  if (found === "error") return { ok: false, status: 500, error: "Couldn't find the save." };
   // Not there yet: the phone sends the save first, so this is only a retry's race.
-  if (!found.data) return { ok: false, status: 404, error: "That save hasn't arrived yet." };
-  const id = found.data.id;
+  if (!found) return { ok: false, status: 404, error: "That save hasn't arrived yet." };
+  const id = found.id;
 
   if (categoryIds.length) {
     const now = await supabase
@@ -112,7 +146,9 @@ export async function applySheet(
     }
   }
 
-  const merged = noteWithSheet(found.data.note ?? "", note);
+  const merged = found.repeat
+    ? noteForRepeat(found.note, note, savedOn)
+    : noteWithSheet(found.note, note);
   if (merged !== null) {
     const out = await supabase.from("bookmarks").update({ note: merged }).eq("id", id);
     if (out.error) return { ok: false, status: 500, error: "Couldn't add the note." };

@@ -10,11 +10,11 @@ test.beforeEach(async ({ page }) => {
 test.describe("phone tab bar (spec 1b)", () => {
   test.skip(({ isMobile }) => !isMobile, "The tab bar is phone only");
 
-  test("shows Library and Categories, and moves between them", async ({ page }) => {
+  test("shows Library, Categories and Review, and moves between them", async ({ page }) => {
     await page.goto("/");
     const tabs = page.getByRole("navigation", { name: "Tabs" });
-    // Rediscover, Review and Insights appear with their features.
-    await expect(tabs.getByRole("link")).toHaveText(["Library", "Categories"]);
+    // Rediscover and Insights appear with their features.
+    await expect(tabs.getByRole("link")).toHaveText(["Library", "Categories", /Review$/]);
     await expect(tabs.getByRole("link", { name: "Library" })).toHaveAttribute(
       "aria-current",
       "page",

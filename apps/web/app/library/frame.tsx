@@ -55,10 +55,10 @@ export function useFrame() {
   return useContext(FrameContext);
 }
 
-/** Places with their own address, besides categories (spec 1b: Inbox, Quick filters, the Categories page). */
-const PLACES = ["inbox", "favorites", "archive", "trash", "categories"];
+/** Places with their own address, besides categories (spec 1b: Inbox, Quick filters, the Categories page, Review). */
+const PLACES = ["inbox", "favorites", "archive", "trash", "categories", "review"];
 
-/** The place an address shows: a category id, "inbox", a quick filter, "categories", or null for the Library. */
+/** The place an address shows: a category id, "inbox", a quick filter, "categories", "review", or null for the Library. */
 function placeOf(path: string): string | null {
   const named = path.slice(1);
   if (PLACES.includes(named)) return named;
@@ -75,10 +75,13 @@ function placeOf(path: string): string | null {
 export function Frame({
   categories,
   counts,
+  reviewCount = 0,
   children,
 }: {
   categories: LibraryCategory[];
   counts: PlaceCounts;
+  /** Suggestions waiting in Review (spec 4.4). */
+  reviewCount?: number;
   children: ReactNode;
 }) {
   const here = placeOf(usePathname());
@@ -128,6 +131,7 @@ export function Frame({
             <Sidebar
               counts={counts}
               categories={categories}
+              reviewCount={reviewCount}
               activeId={activeId}
               onNew={() => setNewRequests((n) => n + 1)}
               onGo={setGoing}
@@ -147,6 +151,7 @@ export function Frame({
           </div>
           <TabBar
             current={tabOf(activeId)}
+            reviewCount={reviewCount}
             onGo={(place) => {
               setTabTaps((n) => n + 1);
               setGoing(place);

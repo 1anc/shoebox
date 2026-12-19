@@ -26,14 +26,14 @@ test("importing a Raindrop export works on the preview", async ({ page }) => {
   const dry = page.getByRole("region", { name: "Dry run" });
   await test.step("dry run", async () => {
     await page.getByLabel("Raindrop export file").setInputFiles(sample);
-    await expect(dry).toContainText("19 found: 18 new, 1 already saved");
+    await expect(dry).toContainText("19 found: 17 new, 2 already saved");
     await shot(page, "import-1-dry-run");
   });
 
   const done = page.getByRole("region", { name: "Import finished" });
   await test.step("import, count check and spot-check", async () => {
     await dry.getByRole("button", { name: "Import 19 rows" }).click();
-    await expect(done).toContainText("18 new, 1 merged, 0 skipped, of 19 rows", {
+    await expect(done).toContainText("17 new, 2 merged, 0 skipped, of 19 rows", {
       timeout: 90_000,
     });
     // 12 categories hold bookmarks directly; Self and Travel › Trips are only parents.

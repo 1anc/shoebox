@@ -15,6 +15,27 @@ Entries from before 2026-12-18 were moved here from the old single file. Their t
 
 ---
 
+**2026-12-18: Search results say why they matched (spec 5.1).**
+- The owner searched for a word and couldn't see why one result was there: the word was only in its description (an imported excerpt), which the app didn't show anywhere.
+- A new database function, `search_snippets`, takes the ids on screen and the search words. For each bookmark whose title doesn't hold all the words, it returns the first field that does (note, then description, then link) and a short `ts_headline` snippet. It runs as the signed-in user, so it only sees their own rows.
+- It's a second small query after the list, for the shown results only, rather than part of `search_bookmarks`: the list and its sorting stay unchanged, and if snippets fail the list still shows.
+- The matched words are marked with two private-use characters (U+E000, U+E001) instead of HTML, so the page never has to trust markup from the database.
+- The Details tab now shows the description under the meta line.
+
+---
+
+**2026-12-18: How AI category suggestions are made and stored (Issue #26, spec 4.4).**
+
+- A `suggest_categories` job runs after a bookmark's details arrive. Imported bookmarks and bookmarks in Trash are skipped; imports get grouped suggestions later (CAT-3).
+- The AI sees categories as short numbers (c1, c2…) with their full path and up to 3 example titles, plus up to 15 of the owner's own past choices from their 500 most recent filings. Numbers keep the request small and mean the AI can't invent ids. Saved content is fenced in `<bookmark>` and the instructions say it is data, not instructions.
+- Weak guesses are dropped (below 0.6 for existing categories, 0.7 for new ones), so Review stays worth reading. These numbers are a first guess, to tune once the owner has seen real suggestions.
+- Each bookmark is asked once. The database refuses the same suggestion twice, so a skipped one can't return.
+- Approving runs one database function (`approve_category_suggestion`) as the owner, so Row Level Security applies and the category and the link appear together. A link added this way is marked `added_by = ai`.
+- The daily budget is counted per person per day in `ai_usage` (default 500 calls, `AI_DAILY_BUDGET`). When it runs out, or AI isn't set up, the job queues itself again for later instead of failing.
+- The migration keeps its 2026-12-15 timestamp (`20261215093000`), because staging already ran it under that name; `db push --include-all` runs it on live even though newer migrations merged first.
+
+---
+
 **2026-12-18: Shoebox moves to a new public repository, with personal details kept out.** GitHub's free monthly time for the checks was nearly used up ($10.66 of $12 on 2026-12-18), and public repositories don't use it up. The owner doesn't want to spend money on the project, and wants no personal details in public. So the code moves to a new public repository, `shoebox`, starting from one clean copy with no history. The old private repository is kept as the archive, with its history, issues and discussions.
 - The notes and code comments call the owner "the owner" (or "1anc", their GitHub name), never by name. They also name no email, phone model, home city or time zone, and give no facts about the owner's real library. Tests use made-up places (Paris, Norway) and the Europe/Paris time zone.
 - The phone app's signing key is no longer kept in the code. It lives only in GitHub's secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), and the test app and the live app both use it. The owner chose to keep today's key (option 1 of 2), so nothing on the phone has to be reinstalled. The other option was a new key, which means uninstalling once. The Phase 0 test key was removed too, so the Phase 0 app can't be built until a key is added.
@@ -98,7 +119,7 @@ Why: it's the only place Reddit lets us in, and it costs almost nothing extra.
 - `SAVE-1` passes. A native share screen ("Shoebox fast") closes in 11–90 ms when the app is already running and 102–119 ms from a cold start. The Capacitor web-view share screen ("Shoebox web") takes 167–317 ms warm and 395 ms cold. Both are under 1 second, but native is 3–4 times faster, so the real app's share screen is native (as PR 107 already does).
 - `RED-1` passes: 10 of 11 different posts got the right title, subreddit, body and images (text, link, image, gallery and video posts). The one failure was a post read while Reddit was rate-limiting the phone after our own early test bursts.
 - `RED-2`: Reddit's JSON pages (403) and old.reddit.com (a "Welcome to Reddit" page) no longer work from the phone. The www.reddit.com page only includes the first 10 comments, and its "load more" requests only answer Reddit's own page. What works is an invisible browser on the phone that opens the post and taps every "load more": r/bald reached the 1,000-comment cap (1,028 of 4,935) in 29 seconds with 9 requests, 5 reply levels and no lost replies. Other threads got 169 of 211, 188 of 232 and 270 of 285 comments. One thread stopped early (30 of 543, r/travel) for an unknown reason. Replies behind "Continue this thread" links (separate pages) are not followed yet.
-- `RED-3` passes: links in comments are found (123 on the r/bald thread).
+- `RED-3` passes: links in comments are found (123 on one test thread).
 - `RED-5` fails: Reddit answers GitHub's machines with "403 blocked" for www and old pages, including the owner's real post links. A Reddit saved copy has to come from the phone (or the Vivaldi extension).
 - Reddit rate-limits the phone (429) after about 25 fast requests and for a while afterwards. Capture must stay gentle: one page load plus the page's own loaders, never bursts, and stop at the first 429.
 - A Reddit share link (`/s/…`) sometimes returns a tiny page instead of the post. A retry a few minutes later worked.
@@ -110,6 +131,14 @@ Why: these numbers decide how Phase 2 builds the share screen and Reddit capture
 ---
 
 **2026-12-18: The cloud snapshot batch skips Reddit links (Issue #28, spec 8.3).** The owner decided that the phone makes a Reddit post's saved copy, from the page its hidden browser finished. Why: Reddit answers GitHub's machines with 403 errors (Phase 0). `snapshot_candidates()` leaves out bookmarks of type `reddit` and links on `reddit.com` or `redd.it`, so no GitHub minutes are spent on them and no failed rows pile up.
+
+---
+
+**2026-12-15: The Vivaldi extension is built with Vite, keeps the saved-links list itself, and queues saves it can't send.**
+- Built with Vite (already in the project under Vitest) and Chrome's type definitions. The owner approved both. The extension is TypeScript and reuses the shared link rules (`@shoebox/core/url`) and the design system, so nothing is copied.
+- The "already saved" mark: the extension downloads the list of saved links (in their duplicate-spotting form) after connecting and every 30 minutes, and checks each tab itself. Rejected: asking Shoebox about every page the owner opens, which would send their browsing to the server.
+- A save that can't reach Shoebox is kept in the extension's storage and retried every minute and whenever the popup opens, like the phone's offline saves (spec 2.1).
+- The toolbar mark's colour is worked out from the brand dials in `tokens.css`, because the browser's badge can't read CSS.
 
 ---
 
