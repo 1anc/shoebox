@@ -25,22 +25,32 @@ $$;
 -- already saved twice under different links, only the first save gets the
 -- key; the later copies keep theirs, so nothing is merged or removed without
 -- the owner (product rule 3). Bookmarks in Trash keep their key too.
-with keyed as (
+-- Fresh statistics, so the check for a key that's already taken uses the
+-- one-per-link index instead of scanning the library for every row.
+analyze public.bookmarks;
+
+with keyed as materialized (
   select id, owner_id, saved_at, public.reddit_post_key(normalized_url) as post_key
   from public.bookmarks
   where deleted_at is null and normalized_url <> ''
-), ranked as (
-  select k.id, k.post_key,
-    row_number() over (partition by k.owner_id, k.post_key order by k.saved_at, k.id) as n,
-    exists (
-      select 1 from public.bookmarks other
-      where other.owner_id = k.owner_id and other.deleted_at is null
-        and other.normalized_url = k.post_key and other.id <> k.id
-    ) as taken
-  from keyed k
-  where k.post_key is not null
+), firsts as (
+  select id, owner_id, post_key
+  from (
+    select k.*, row_number() over (partition by owner_id, post_key order by saved_at, id) as n
+    from keyed k
+    where post_key is not null
+  ) ranked
+  where n = 1
 )
 update public.bookmarks b
-set normalized_url = r.post_key
-from ranked r
-where b.id = r.id and r.n = 1 and not r.taken and b.normalized_url <> r.post_key;
+set normalized_url = f.post_key
+from firsts f
+where b.id = f.id
+  and b.normalized_url <> f.post_key
+  and not exists (
+    select 1 from public.bookmarks other
+    where other.owner_id = f.owner_id
+      and other.deleted_at is null
+      and other.normalized_url <> ''
+      and other.normalized_url = f.post_key
+  );
