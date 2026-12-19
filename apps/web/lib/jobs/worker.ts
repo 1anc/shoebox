@@ -50,11 +50,29 @@ const BUDGET_MS = 45_000;
  * and stops well before the Vercel function's time limit. Returns how many
  * jobs it ran.
  */
-export async function runDueJobs(admin: AdminClient | null = createAdmin()): Promise<number> {
+export async function runDueJobs(
+  admin: AdminClient | null = createAdmin(),
+  options: { first?: string } = {},
+): Promise<number> {
   if (!admin) return 0;
   await registerLiveWorker(admin);
   const started = Date.now();
   let ran = 0;
+  // A save runs its own bookmark's jobs first: its details, then the AI
+  // suggestions those queue, so they reach the open save sheet in seconds
+  // even when older jobs are waiting (spec 2.1, 4.4).
+  if (options.first) {
+    while (Date.now() - started < BUDGET_MS) {
+      const { data: jobs, error } = await admin.rpc("claim_bookmark_jobs", {
+        p_bookmark_id: options.first,
+        max_jobs: BATCH,
+      });
+      if (error) throw new Error(`Couldn't claim the save's jobs: ${error.message}`);
+      if (!jobs.length) break;
+      await Promise.all(jobs.map((job) => runOne(admin, job)));
+      ran += jobs.length;
+    }
+  }
   while (Date.now() - started < BUDGET_MS) {
     const { data: jobs, error } = await admin.rpc("claim_jobs", { max_jobs: BATCH });
     if (error) throw new Error(`Couldn't claim jobs: ${error.message}`);
