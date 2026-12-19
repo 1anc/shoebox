@@ -20,12 +20,9 @@ async function saveAndOpen(page: Page) {
   await dialog.getByRole("textbox", { name: "Link or note" }).fill(LINK);
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog).toBeHidden({ timeout: 15_000 });
+  // A new save opens by itself (on the phone it covers the list).
   const panel = page.getByRole("region", { name: "Bookmark" });
-  if (!(await panel.isVisible())) {
-    const row = page.getByRole("list", { name: "Bookmarks" }).getByRole("listitem").first();
-    await row.getByRole("button").first().click();
-  }
-  await expect(panel).toBeVisible();
+  await expect(panel).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(/[?&]open=/);
   return panel;
 }
