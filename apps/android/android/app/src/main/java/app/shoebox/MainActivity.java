@@ -72,6 +72,8 @@ public class MainActivity extends BridgeActivity {
         onScreen = new WeakReference<>(this);
         // Saves shared while the app was in the background show up straight away.
         refreshPage();
+        // A newer build of the app on GitHub? Offer it (Updates.java).
+        Updates.check(this);
         // The save sheet's copies of the categories and saved links catch up with changes made elsewhere.
         new Thread(() -> {
             CategoryCache.refresh(getApplicationContext());
