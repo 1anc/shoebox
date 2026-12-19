@@ -49,7 +49,10 @@ export type ConnectRequest = { type: "connect-session"; session: unknown };
 /** What the Reddit reader in a tab sends the background (spec 3, capture route 1). */
 export type RedditCaptured = {
   type: "reddit-captured";
-  bookmarkId: string;
+  /** The popup save it belongs to (the bookmark may not be known yet). */
+  clientSaveId: string;
+  url: string;
+  title: string;
   /** Null when the page showed no post. */
   capture: import("@shoebox/core/enrich/reddit-page").RedditCapture | null;
 };

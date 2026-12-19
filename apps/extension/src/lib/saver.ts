@@ -68,6 +68,10 @@ export class PopupSave {
     return this.answer?.id ?? null;
   }
   private page = { url: "", title: "" };
+  /** Whether the page is being saved (not refused as signed out or unsaveable). */
+  get started(): boolean {
+    return this.page.url !== "";
+  }
   private note = "";
   private finished = false;
 

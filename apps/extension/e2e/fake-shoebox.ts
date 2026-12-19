@@ -42,6 +42,7 @@ export function startFakeShoebox(port: number) {
   /** How long the save call takes, like a slow cold start on a preview. */
   let saveDelay = 0;
   let nextId = 1;
+  const ids = new Map<string, string>();
 
   const server: Server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
@@ -88,9 +89,11 @@ export function startFakeShoebox(port: number) {
         const key = `${link.hostname}${link.pathname.replace(/\/$/, "")}`;
         const already = links.has(key);
         links.add(key);
+        // Like Shoebox: a repeat save answers with the same bookmark.
+        if (!ids.has(key)) ids.set(key, `bm-${nextId++}`);
         return send(200, {
           ok: true,
-          id: `bm-${nextId++}`,
+          id: ids.get(key),
           already,
           normalizedUrl: key,
           savedAt: "2026-12-01T10:00:00Z",
