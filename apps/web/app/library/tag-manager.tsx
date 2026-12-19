@@ -1,8 +1,7 @@
 "use client";
 
-import { Combine, Ellipsis, Pencil, Trash2 } from "lucide-react";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { Combine, Pencil, Trash2 } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import {
   Dialog,
@@ -13,12 +12,12 @@ import {
   DialogTitle,
 } from "@shoebox/ui/components/dialog";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@shoebox/ui/components/dropdown-menu";
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@shoebox/ui/components/context-menu";
 import { Input } from "@shoebox/ui/components/input";
 import { useFrame } from "./frame";
 import { deleteTag, mergeTags, renameTag, unmergeTags } from "./tag-actions";
@@ -28,12 +27,13 @@ import { useUndo } from "./undo";
 type Action = "rename" | "merge";
 
 /**
- * The ⋯ button on an open tag (spec 4.3): Rename…, Merge into… and Remove
- * tag, each with an Undo notice. Merging keeps the old name as an alias, so
- * typing it later finds the merged tag.
+ * Managing a tag (spec 4.3): right-click a tag pill on the computer, or
+ * long-press it on the phone, for Rename…, Merge into… and Remove tag, each
+ * with an Undo notice. There is no separate tag page (the owner, 2026-12-19).
+ * Merging keeps the old name as an alias, so typing it later finds the
+ * merged tag.
  */
-export function TagMoreButton({ tag }: { tag: LibraryTag }) {
-  const router = useRouter();
+export function TagMenu({ tag, children }: { tag: LibraryTag; children: ReactNode }) {
   const say = useUndo();
   const { tags } = useFrame();
   const [action, setAction] = useState<Action | null>(null);
@@ -70,28 +70,18 @@ export function TagMoreButton({ tag }: { tag: LibraryTag }) {
 
   async function merge(into: LibraryTag) {
     if (!(await run(() => mergeTags(tag.id, into.id)))) return;
-    router.push(`/t/${into.id}`);
     say({
       text: `Merged #${tag.name} into #${into.name}`,
-      back: async () => {
-        const done = await unmergeTags(tag.id, into.id);
-        if (done.ok) router.push(`/t/${tag.id}`);
-        return done;
-      },
+      back: () => unmergeTags(tag.id, into.id),
     });
   }
 
   async function remove() {
     const done = await deleteTag(tag.id);
     if (!done.ok) return say({ text: done.error });
-    router.push("/");
     say({
       text: `Removed #${tag.name} from ${tag.count === 1 ? "1 bookmark" : `${tag.count} bookmarks`}`,
-      back: async () => {
-        const back = await deleteTag(tag.id, false);
-        if (back.ok) router.push(`/t/${tag.id}`);
-        return back;
-      },
+      back: () => deleteTag(tag.id, false),
     });
   }
 
@@ -100,28 +90,28 @@ export function TagMoreButton({ tag }: { tag: LibraryTag }) {
 
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label={`More for #${tag.name}`}>
-            <Ellipsis />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => start("rename")}>
+      <ContextMenu>
+        <ContextMenuTrigger asChild>
+          <span className="inline-flex" data-tag-menu={tag.name}>
+            {children}
+          </span>
+        </ContextMenuTrigger>
+        <ContextMenuContent>
+          <ContextMenuItem onSelect={() => start("rename")}>
             <Pencil />
             Rename…
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => start("merge")}>
+          </ContextMenuItem>
+          <ContextMenuItem onSelect={() => start("merge")}>
             <Combine />
             Merge into…
-          </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => void remove()}>
+          </ContextMenuItem>
+          <ContextMenuSeparator />
+          <ContextMenuItem variant="destructive" onSelect={() => void remove()}>
             <Trash2 />
             Remove tag
-          </DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+          </ContextMenuItem>
+        </ContextMenuContent>
+      </ContextMenu>
 
       <Dialog open={action === "rename"} onOpenChange={(o) => !o && setAction(null)}>
         <DialogContent>

@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { readFilters, readSort, safeTimeZone, type Sort } from "@shoebox/core/search/filters";
 import { AppShell } from "./app-shell";
 import { sortCookieName, TIME_ZONE_COOKIE } from "./filter-counts";
-import { loadCategoryInfo, loadLibrary, loadTagName, type Place } from "./load";
+import { loadCategoryInfo, loadLibrary, type Place } from "./load";
 
 /** A page address's query, as Next.js hands it over. */
 export type PageParams = Record<string, string | string[] | undefined>;
@@ -29,19 +29,12 @@ export async function LibraryPage({
 }) {
   const jar = await cookies();
   const filters = readFilters(params);
-  const [info, tagName] = await Promise.all([
-    place.kind === "category" ? loadCategoryInfo(place.id) : null,
-    place.kind === "tag" ? loadTagName(place.id) : null,
-  ]);
+  const info = place.kind === "category" ? await loadCategoryInfo(place.id) : null;
   if (place.kind === "category" && info === null) notFound();
-  if (place.kind === "tag" && tagName === null) notFound();
-  // A tag's list has no remembered sort of its own (newest first).
   const remembered: Sort | null =
     place.kind === "category"
       ? (info?.sort ?? null)
-      : place.kind === "tag"
-        ? null
-        : (readSort({ sort: jar.get(sortCookieName(place.kind))?.value }) ?? null);
+      : (readSort({ sort: jar.get(sortCookieName(place.kind))?.value }) ?? null);
   const asked = readSort(params);
   // A search starts on Best match; the owner can pick another sort for it (spec 5.3).
   const sort: Sort = query.trim()
@@ -63,11 +56,9 @@ export async function LibraryPage({
       place={
         place.kind === "category"
           ? { id: place.id, name: info?.name ?? "" }
-          : place.kind === "tag"
-            ? { id: place.id, name: `#${tagName ?? ""}`, tag: true }
-            : place.kind === "library"
-              ? null
-              : { id: place.kind, name: NAMES[place.kind] }
+          : place.kind === "library"
+            ? null
+            : { id: place.kind, name: NAMES[place.kind] }
       }
       query={query}
       filters={filters}

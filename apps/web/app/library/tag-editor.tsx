@@ -1,12 +1,12 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Tag } from "@shoebox/ui/shoebox/tag";
 import { useFrame } from "./frame";
 import { addTag, removeTag, restoreTag } from "./tag-actions";
+import { TagMenu } from "./tag-manager";
 import type { LibraryBookmark, TagRef } from "./types";
 import { useUndo } from "./undo";
 
@@ -14,12 +14,11 @@ import { useUndo } from "./undo";
 const SUGGESTIONS = 6;
 
 /**
- * A bookmark's tags on the Details tab (spec 4.3): tap a tag to see
- * everything with it, × takes it off (with Undo), and "Add tag" offers
- * existing tags as you type, or makes a new one.
+ * A bookmark's tags on the Details tab (spec 4.3): × takes a tag off (with
+ * Undo), right-click or long-press manages it everywhere, and "Add tag"
+ * offers existing tags as you type, or makes a new one.
  */
 export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
-  const router = useRouter();
   const say = useUndo();
   const { tags: all } = useFrame();
   // Changes show at once; the server's list replaces them when it arrives.
@@ -127,21 +126,20 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
         aria-busy={busy || undefined}
         className="flex flex-wrap items-center gap-space-2"
       >
-        {shown.map((t) => (
-          <li key={t.id}>
+        {shown.map((t) => {
+          const pill = (
             <Tag
               name={t.name}
               ai={t.ai}
-              onOpen={() => {
-                if (!saving.has(t.id)) router.push(`/t/${t.id}`);
-              }}
-              openLabel={`Show everything tagged ${t.name}`}
               onRemove={() => {
                 if (!saving.has(t.id)) void remove(t);
               }}
             />
-          </li>
-        ))}
+          );
+          // A tag still being saved has nothing to manage yet.
+          const known = saving.has(t.id) ? undefined : all.find((x) => x.id === t.id);
+          return <li key={t.id}>{known ? <TagMenu tag={known}>{pill}</TagMenu> : pill}</li>;
+        })}
         {!adding ? (
           <li>
             <Button

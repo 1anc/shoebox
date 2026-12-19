@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, Hash, Plus, Star } from "lucide-react";
+import { Archive, ArrowLeft, Plus, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -19,7 +19,6 @@ import { rememberCategorySort } from "./filter-actions";
 import { sortCookieName } from "./filter-counts";
 import { FilterRow } from "./filter-row";
 import { FiltersPanel } from "./filters-panel";
-import { TagMoreButton } from "./tag-manager";
 import { useFrame } from "./frame";
 import type { Place } from "./load";
 import { SortMenu } from "./sort-menu";
@@ -42,8 +41,8 @@ export function AppShell({
   sort: serverSort = "newest",
 }: {
   bookmarks: LibraryBookmark[];
-  /** The open category, the Inbox, a quick filter or a tag; null for the whole Library. */
-  place?: { id: string; name: string; tag?: boolean } | null;
+  /** The open category, the Inbox, Favorites or Archive; null for the whole Library. */
+  place?: { id: string; name: string } | null;
   query?: string;
   /** The filters and sort in the address (spec 5.2, 5.3). */
   filters?: Filters;
@@ -51,11 +50,9 @@ export function AppShell({
 }) {
   const where: Place = !place
     ? { kind: "library" }
-    : place.tag
-      ? { kind: "tag", id: place.id }
-      : place.id === "inbox" || place.id === "favorites" || place.id === "archive"
-        ? { kind: place.id }
-        : { kind: "category", id: place.id };
+    : place.id === "inbox" || place.id === "favorites" || place.id === "archive"
+      ? { kind: place.id }
+      : { kind: "category", id: place.id };
   const address = useListAddress({ filters: serverFilters, sort: serverSort, q: query });
   const filtering = countFilters(address.filters) > 0;
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -75,11 +72,10 @@ export function AppShell({
     setNewOpen(true);
   }
   // The sidebar lives in the frame around this list (frame.tsx).
-  const { categories, tags, pending: going, newRequests, tabTaps, previous } = useFrame();
+  const { categories, pending: going, newRequests, tabTaps, previous } = useFrame();
   const pending = going || address.pending;
   const openCategory = place ? categories.find((c) => c.id === place.id) : undefined;
-  const openTag = place?.tag ? tags.find((t) => t.id === place.id) : undefined;
-  const inCategoriesTab = place !== null && !place.tag && tabOf(place.id) === "categories";
+  const inCategoriesTab = place !== null && tabOf(place.id) === "categories";
   // The sidebar's "+ New" was pressed: open the box here.
   const [seenRequests, setSeenRequests] = useState(newRequests);
   if (seenRequests !== newRequests) {
@@ -165,7 +161,6 @@ export function AppShell({
           ) : null}
           <h1 className="type-page min-w-0 flex-1 truncate">{place ? place.name : "Library"}</h1>
           {openCategory ? <CategoryMoreButton category={openCategory} /> : null}
-          {openTag ? <TagMoreButton tag={openTag} /> : null}
         </header>
         <div className="px-gutter pb-space-3">
           <LibrarySearch
@@ -174,16 +169,13 @@ export function AppShell({
             onSearch={(q) => address.go({ q })}
             onShortcut={(next, rest) => address.go({ filters: next, q: rest })}
           />
-          {/* A tag's list is newest first, without filters, for now (#11). */}
-          {where.kind === "tag" ? null : (
-            <FilterRow
-              filters={address.filters}
-              categories={categories}
-              onChange={(next) => address.go({ filters: next })}
-              onOpenPanel={() => setFiltersOpen(true)}
-              inFavorites={where.kind === "favorites"}
-            />
-          )}
+          <FilterRow
+            filters={address.filters}
+            categories={categories}
+            onChange={(next) => address.go({ filters: next })}
+            onOpenPanel={() => setFiltersOpen(true)}
+            inFavorites={where.kind === "favorites"}
+          />
         </div>
         <div className="flex min-h-control items-center gap-space-2 px-gutter pb-space-2">
           <p className="type-meta flex-1 text-ink-3" aria-live="polite">
@@ -191,23 +183,21 @@ export function AppShell({
             {shownFor ? ` for “${shownFor}”` : ""}
             {shownFor && address.sort === "best" ? ", best match first" : ""}
           </p>
-          {where.kind === "tag" ? null : (
-            <SortMenu
-              sort={address.sort}
-              searching={!!shownFor}
-              onSort={(next) => {
-                address.go({ sort: next, shuffle: next === "random" });
-                // A sort picked for a search is for that search only.
-                if (shownFor) return;
-                // A category remembers its sort in the database. Other places
-                // keep it in a cookie set right here: setting it from the
-                // server would make Next.js draw the whole page a second time.
-                if (where.kind === "category") void rememberCategorySort(where.id, next);
-                else
-                  document.cookie = `${sortCookieName(where.kind)}=${next}; path=/; max-age=31536000; samesite=lax`;
-              }}
-            />
-          )}
+          <SortMenu
+            sort={address.sort}
+            searching={!!shownFor}
+            onSort={(next) => {
+              address.go({ sort: next, shuffle: next === "random" });
+              // A sort picked for a search is for that search only.
+              if (shownFor) return;
+              // A category remembers its sort in the database. Other places
+              // keep it in a cookie set right here: setting it from the
+              // server would make Next.js draw the whole page a second time.
+              if (where.kind === "category") void rememberCategorySort(where.id, next);
+              else
+                document.cookie = `${sortCookieName(where.kind)}=${next}; path=/; max-age=31536000; samesite=lax`;
+            }}
+          />
         </div>
         <FiltersPanel
           open={filtersOpen}
@@ -246,12 +236,6 @@ export function AppShell({
             drawing="search"
             title="Nothing found"
             text="Try fewer or shorter words. Search looks at titles, descriptions, notes and links."
-          />
-        ) : place?.tag ? (
-          <EmptyState
-            icon={Hash}
-            title="Nothing has this tag"
-            text="Add it to a bookmark from the bookmark's Details tab."
           />
         ) : place?.id === "favorites" ? (
           <EmptyState

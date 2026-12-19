@@ -20,12 +20,8 @@ async function openDetails(page: Page, title: RegExp) {
 
 test("a bookmark's tags show on Details, AI tags with a sparkle", async ({ page }) => {
   const tags = await openDetails(page, /sourdough starter/);
-  await expect(
-    tags.getByRole("button", { name: "Show everything tagged sourdough" }),
-  ).toBeVisible();
-  await expect(tags.getByRole("button", { name: "Show everything tagged recipe" })).toContainText(
-    "recipe",
-  );
+  await expect(tags.getByRole("listitem").filter({ hasText: "sourdough" })).toBeVisible();
+  await expect(tags.getByRole("listitem").filter({ hasText: "recipe" })).toBeVisible();
   await expect(tags.getByRole("img", { name: "Added by AI" })).toHaveCount(1);
 });
 
@@ -38,13 +34,11 @@ test("Add tag offers existing tags and makes new ones", async ({ page }) => {
   const offers = page.getByRole("list", { name: "Offered tags" });
   await expect(offers.getByRole("button", { name: "#sourdough" })).toBeVisible();
   await offers.getByRole("button", { name: "#sourdough" }).click();
-  await expect(
-    tags.getByRole("button", { name: "Show everything tagged sourdough" }),
-  ).toBeVisible();
+  await expect(tags.getByRole("button", { name: "Remove tag sourdough" })).toBeVisible();
   // A new one with Enter; a typed # is dropped.
   await box.fill("#mobility");
   await box.press("Enter");
-  await expect(tags.getByRole("button", { name: "Show everything tagged mobility" })).toBeVisible();
+  await expect(tags.getByRole("button", { name: "Remove tag mobility" })).toBeVisible();
   await expect(box).toHaveValue("");
 });
 
@@ -82,22 +76,41 @@ test("× takes a tag off, and Undo puts it back", async ({ page }) => {
   const tags = await openDetails(page, /sourdough starter/);
   await tags.getByRole("button", { name: "Remove tag sourdough" }).click();
   await expect(page.getByRole("status")).toContainText("Removed #sourdough");
-  await expect(tags.getByRole("button", { name: /tagged sourdough/ })).toHaveCount(0);
+  await expect(tags.getByRole("button", { name: "Remove tag sourdough" })).toHaveCount(0);
   await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
-  await expect(tags.getByRole("button", { name: /tagged sourdough/ })).toBeVisible();
+  await expect(tags.getByRole("button", { name: "Remove tag sourdough" })).toBeVisible();
 });
 
-test("tapping a tag shows everything with it", async ({ page }) => {
+test("right-click on a tag manages it, with no separate tag page", async ({ page }) => {
   const tags = await openDetails(page, /sourdough starter/);
-  await tags.getByRole("button", { name: "Show everything tagged sourdough" }).click();
-  await expect(page).toHaveURL(/\/t\/tag-sourdough$/);
-  await expect(page.getByRole("heading", { level: 1, name: "#sourdough" })).toBeVisible();
-  const list = page.getByRole("list", { name: "Bookmarks" });
-  await expect(list.getByRole("listitem")).toHaveCount(1);
-  await expect(page.getByRole("button", { name: "More for #sourdough" })).toBeVisible();
+  const pill = tags.getByRole("listitem").filter({ hasText: "sourdough" });
+  await pill.click({ button: "right" });
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: "Rename…" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Merge into…" })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Remove tag" })).toBeVisible();
+  await menu.getByRole("menuitem", { name: "Rename…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename tag" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("bread");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("status")).toContainText("Renamed to #bread");
+  // Still on the same bookmark: managing a tag never opens another screen.
+  await expect(page.getByRole("region", { name: "Bookmark" })).toBeVisible();
+  await expect(page).not.toHaveURL(/\/t\//);
 });
 
-test("an unknown tag is not found", async ({ page }) => {
-  const res = await page.goto("/t/nope");
+test("long-press on a tag opens the same menu (the phone's right-click)", async ({ page }) => {
+  const tags = await openDetails(page, /sourdough starter/);
+  const pill = tags.locator('[data-tag-menu="sourdough"]');
+  const box = (await pill.boundingBox())!;
+  const at = { clientX: box.x + 8, clientY: box.y + box.height / 2, pointerType: "touch" };
+  await pill.dispatchEvent("pointerdown", { ...at, isPrimary: true, pointerId: 1 });
+  await page.waitForTimeout(900);
+  await expect(page.getByRole("menuitem", { name: "Merge into…" })).toBeVisible();
+});
+
+test("a tag has no page of its own", async ({ page }) => {
+  const res = await page.goto("/t/tag-sourdough");
   expect(res?.status()).toBe(404);
 });

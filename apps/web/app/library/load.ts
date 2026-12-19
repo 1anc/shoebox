@@ -72,8 +72,7 @@ export type Place =
   | { kind: "inbox" }
   | { kind: "category"; id: string }
   | { kind: "favorites" }
-  | { kind: "archive" }
-  | { kind: "tag"; id: string };
+  | { kind: "archive" };
 
 /** Filters and sort for the list (spec 5.2, 5.3). Without them: newest first. */
 export type ListOptions = {
@@ -87,13 +86,7 @@ export type ListOptions = {
 
 /** The place as the filter functions name it. */
 export function filterPlace(place: Place): FilterPlace {
-  // The database's filter function doesn't know tags yet; a tag's own list
-  // is loaded separately (loadLibrary), so this only feeds the filter counts.
-  return place.kind === "category"
-    ? { category: place.id }
-    : place.kind === "tag"
-      ? "library"
-      : place.kind;
+  return place.kind === "category" ? { category: place.id } : place.kind;
 }
 
 const COLUMNS =
@@ -236,36 +229,7 @@ async function loadList(
 
   // Not a real category id (a mistyped address): nothing to load, and the
   // page shows "not found" because no category has this id.
-  if ((place.kind === "category" || place.kind === "tag") && !UUID.test(place.id)) return [];
-
-  if (place.kind === "tag") {
-    // Everything with the tag (spec 4.3), newest first; a search keeps to it.
-    const tagged = supabase
-      .from("bookmarks")
-      .select(`${WITH_LINKS}, tagged:bookmark_tags!inner(tag_id, removed_at)`)
-      .is("deleted_at", null)
-      .eq("status", "active")
-      .eq("tagged.tag_id", place.id)
-      .is("tagged.removed_at", null)
-      .order("saved_at", { ascending: false })
-      .limit(PAGE_SIZE);
-    const { data, error } = await tagged;
-    if (error) throw new Error(`Couldn't load the tag: ${error.message}`);
-    const list = data.map((row) => toLinkedBookmark(row as unknown as LinkedRow));
-    if (!q) return list;
-    const found = await supabase
-      .rpc("search_bookmarks", { query: q, max_results: PAGE_SIZE })
-      .select("id")
-      .in(
-        "id",
-        list.map((b) => b.id),
-      );
-    if (found.error) throw new Error(`Couldn't search: ${found.error.message}`);
-    const order = found.data.map((b) => b.id);
-    return list
-      .filter((b) => order.includes(b.id))
-      .sort((x, y) => order.indexOf(x.id) - order.indexOf(y.id));
-  }
+  if (place.kind === "category" && !UUID.test(place.id)) return [];
 
   // With filters or another sort, the database's filter function finds the
   // list (search words included). Without, the lists below stay as they were.
@@ -356,7 +320,6 @@ export async function testPlace(place: Place): Promise<LibraryBookmark[]> {
   let sample = (await changedTestLibrary()).filter((b) => !b.trashed);
   if (place.kind === "inbox") sample = sample.filter((b) => !b.categories.length);
   if (place.kind === "favorites") sample = sample.filter((b) => b.favorite);
-  if (place.kind === "tag") sample = sample.filter((b) => b.tags.some((t) => t.id === place.id));
   if (place.kind === "category") {
     const inside = testSubtree(place.id);
     sample = sample.filter((b) => b.categories.some((c) => c.id && inside.has(c.id)));
@@ -550,19 +513,4 @@ export async function loadTags(): Promise<LibraryTag[]> {
   return tags.data
     .map((t) => ({ ...t, count: n.get(t.id) ?? 0 }))
     .sort((x, y) => x.name.localeCompare(y.name));
-}
-
-/** One live tag's name, or null if there is none with this id (spec 4.3). */
-export async function loadTagName(id: string): Promise<string | null> {
-  const supabase = await createSupabase();
-  if (!supabase) return (await loadTags()).find((t) => t.id === id)?.name ?? null;
-  if (!UUID.test(id)) return null;
-  const { data, error } = await supabase
-    .from("tags")
-    .select("name")
-    .eq("id", id)
-    .is("deleted_at", null)
-    .maybeSingle();
-  if (error) throw new Error(`Couldn't load the tag: ${error.message}`);
-  return data?.name ?? null;
 }
