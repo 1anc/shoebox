@@ -86,7 +86,7 @@ Each screen and tab appears once the feature behind it is built.
   - On the phone: set Shoebox's battery use to "Unrestricted", with a button that opens that setting, so the phone never puts it to sleep
 - Each item ticks itself off when done. The card can be dismissed and is reachable again from Settings.
 - On the phone, the app asks for notification permission only the first time the owner sets a reminder, never at first launch.
-- **App updates (Phase 2):** the Android app installs once by hand. After that, when a newer build of the app (built from main) is on GitHub, the app shows "Update available" with Update and Later. Update downloads it and opens Android's own install screen to confirm. The first time, Android asks once to allow Shoebox to install updates. Later doesn't ask about that build again for a day. Builds made to try a change before it merges are never offered. The app checks at most every 3 hours, when it opens.
+- **App updates (Phase 2):** the Android app installs once by hand. After that, when a newer build of the app (built from main) is on GitHub, the app shows "Update available" with Update and Later. Update downloads it and opens Android's own install screen to confirm. The first time, Android asks once to allow Shoebox to install updates. Later doesn't ask about that build again for a day. Builds made to try a change before it merges are never offered. The app checks at most once an hour, when it opens.
 
 ---
 

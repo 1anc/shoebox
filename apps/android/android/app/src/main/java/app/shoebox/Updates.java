@@ -30,7 +30,7 @@ final class Updates {
     private Updates() {}
 
     private static final String RELEASES = "https://api.github.com/repos/1anc/shoebox/releases?per_page=30";
-    private static final long CHECK_EVERY_MS = 3L * 60 * 60 * 1000;
+    private static final long CHECK_EVERY_MS = 60L * 60 * 1000;
     private static final long LATER_MS = 24L * 60 * 60 * 1000;
     private static final String PREFS = "updates";
 
