@@ -20,7 +20,11 @@ The browser extension (spec section 2.2). It saves the page you're on, or any li
 
 ## Updating it
 
-Replace the folder's contents with the new version, then press the round arrow (Reload) on the Shoebox card in `vivaldi://extensions`. If a new version asks for more access (such as www.reddit.com in 0.2.0), Vivaldi may switch the extension off until you allow it on that card.
+Double-click **update-shoebox.command** inside the extension folder. It downloads the newest version (each change merged to Shoebox is published on the `extension-latest` pre-release), swaps the folder's files, and opens `vivaldi://extensions`. Then press the round arrow (Reload) on the Shoebox card.
+
+The first time, macOS may say it can't check the file: right-click it, choose **Open**, then **Open** again. After that a double-click is enough.
+
+If a new version asks for more access (such as www.reddit.com in 0.2.0), Vivaldi may switch the extension off until you allow it on that card. To update by hand instead, replace the folder's contents with a new `shoebox-extension.zip` and press Reload.
 
 ## For developers
 
