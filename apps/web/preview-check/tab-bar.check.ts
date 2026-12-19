@@ -72,7 +72,9 @@ test("the phone tab bar works on the preview", async ({ page }) => {
     const dialog = page.getByRole("dialog", { name: "New" });
     await dialog.getByRole("textbox", { name: "Link or note" }).fill("Tab bar check note");
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toBeHidden({ timeout: 15_000 });
+    // The save sheet's "Open it" opens the new note (spec 2.1).
+    await dialog.getByRole("button", { name: "Open it" }).click({ timeout: 15_000 });
+    await expect(dialog).toBeHidden();
     // The new note opens as its own screen, with the tab bar still there.
     await expect(page.getByRole("region", { name: "Bookmark" })).toBeVisible();
     await expect(tabs).toBeVisible();
