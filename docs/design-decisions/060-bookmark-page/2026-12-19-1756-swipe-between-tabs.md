@@ -1,0 +1,1 @@
+- 2026-12-19: On the phone, swiping left or right in an open bookmark moves to the next or previous tab (Page · Reader · Saved copy · Details), following the thumb and snapping into place, also when the swipe starts on the live page in the Page tab. Tapping a tab still works. The owner asked for it so common actions work with one thumb. Desktop doesn't swipe.

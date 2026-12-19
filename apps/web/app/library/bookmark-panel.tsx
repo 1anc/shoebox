@@ -31,7 +31,11 @@ import { PageTab } from "./page-tab";
 import { ReaderTab } from "./reader-tab";
 import { SavedCopyTab } from "./saved-copy-tab";
 import type { LibraryBookmark, LibraryCategory } from "./types";
-import type { View } from "./use-open-address";
+import { VIEWS, type View } from "./use-open-address";
+import { useSwipePanes } from "./use-swipe-panes";
+
+/** One tab's pane: as wide as the row, snapping into place. Swiping moves between them in VIEWS order (spec 6.1). */
+const PANE = "flex min-h-0 w-full flex-none snap-start snap-always flex-col";
 
 type BookmarkPanelProps = {
   bookmark: LibraryBookmark;
@@ -72,6 +76,7 @@ export function BookmarkPanel({
   onClose,
 }: BookmarkPanelProps) {
   const isNote = b.type === "note";
+  const { setRow, near } = useSwipePanes(VIEWS, tab, setTab);
   // Every action shows at once; the server confirms behind it (spec 1: feedback
   // in 100 ms). Archive and Move to Trash take the bookmark out of this list,
   // so the panel closes with it.
@@ -182,18 +187,33 @@ export function BookmarkPanel({
               ) : null}
             </UnderlineTabsTrigger>
           </UnderlineTabsList>
-          <UnderlineTabsContent value="page" className="flex min-h-0 flex-1 flex-col">
-            <PageTab bookmark={b} onShowCopy={() => setTab("copy")} />
-          </UnderlineTabsContent>
-          <UnderlineTabsContent value="copy" className="flex min-h-0 flex-1 flex-col">
-            <SavedCopyTab bookmark={b} />
-          </UnderlineTabsContent>
-          <UnderlineTabsContent value="reader" className="flex min-h-0 flex-1 flex-col">
-            <ReaderTab bookmark={b} />
-          </UnderlineTabsContent>
-          <UnderlineTabsContent value="details" className="min-h-0 flex-1 overflow-y-auto">
-            <DetailsTab bookmark={b} categories={categories} />
-          </UnderlineTabsContent>
+          <div
+            ref={setRow}
+            className="flex min-h-0 flex-1 snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-x-contain [scrollbar-width:none] lg:overflow-x-hidden"
+          >
+            <UnderlineTabsContent forceMount value="page" inert={tab !== "page"} className={PANE}>
+              {near("page") ? <PageTab bookmark={b} onShowCopy={() => setTab("copy")} /> : null}
+            </UnderlineTabsContent>
+            <UnderlineTabsContent
+              forceMount
+              value="reader"
+              inert={tab !== "reader"}
+              className={PANE}
+            >
+              {near("reader") ? <ReaderTab bookmark={b} /> : null}
+            </UnderlineTabsContent>
+            <UnderlineTabsContent forceMount value="copy" inert={tab !== "copy"} className={PANE}>
+              {near("copy") ? <SavedCopyTab bookmark={b} /> : null}
+            </UnderlineTabsContent>
+            <UnderlineTabsContent
+              forceMount
+              value="details"
+              inert={tab !== "details"}
+              className={`${PANE} overflow-y-auto`}
+            >
+              {near("details") ? <DetailsTab bookmark={b} categories={categories} /> : null}
+            </UnderlineTabsContent>
+          </div>
         </UnderlineTabs>
       )}
     </section>
