@@ -2,8 +2,10 @@ import { X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Icon } from "@shoebox/ui/icon";
+import { cn } from "@shoebox/ui/lib/utils";
 import { CategoryPicker, type PickerCategory } from "@shoebox/ui/shoebox/category-picker";
 import { iconByName } from "@shoebox/ui/shoebox/icon-search";
+import { bannerText, shareKey, todayText } from "./already-saved";
 import { sheet, type SheetStart } from "./sheet-bridge";
 
 /**
@@ -14,13 +16,24 @@ import { sheet, type SheetStart } from "./sheet-bridge";
  */
 export function SaveSheet() {
   const [start] = useState<SheetStart | null>(() => sheet.start());
+  // Already saved (SAVE-4): checked against the phone's copy of the saved links.
+  const [saved] = useState(() => {
+    const key = start ? shareKey(start.text ?? "", start.subject ?? "") : null;
+    return key ? sheet.lookup(key) : null;
+  });
   const [extra, setExtra] = useState<PickerCategory[]>([]);
-  const [picked, setPicked] = useState<string[]>([]);
+  // The categories it's already in start ticked; a repeat save never removes them.
+  const [picked, setPicked] = useState<string[]>(() => saved?.categories ?? []);
   const [note, setNote] = useState("");
+  const [moreNote, setMoreNote] = useState(false);
 
   useEffect(() => {
-    sheet.update({ categoryIds: picked, note });
-  }, [picked, note]);
+    sheet.update({
+      categoryIds: picked,
+      note,
+      ...(saved ? { already: true, savedOn: todayText() } : {}),
+    });
+  }, [picked, note, saved]);
 
   if (!start) return null;
   const categories: PickerCategory[] = [
@@ -49,6 +62,11 @@ export function SaveSheet() {
               {start.kind === "note" ? "Saved as a note" : "Saved to library"}
             </h1>
             <p className="type-meta truncate text-ink-3">{start.title}</p>
+            {saved && (
+              <p role="status" className="type-small font-medium text-ink-2">
+                {bannerText(saved)}
+              </p>
+            )}
             {!start.connected && (
               <p className="type-small text-ink-3">
                 Kept on this phone. Open Shoebox to connect it, and it will upload.
@@ -65,6 +83,29 @@ export function SaveSheet() {
             <Icon icon={X} />
           </Button>
         </header>
+
+        {saved?.note.trim() && (
+          <section className="flex flex-col gap-space-1">
+            <h2 className="type-label text-ink-3">Your note</h2>
+            <p
+              className={cn(
+                "type-small whitespace-pre-line text-ink-2",
+                !moreNote && "line-clamp-3",
+              )}
+            >
+              {saved.note.trim()}
+            </p>
+            {!moreNote && longNote(saved.note) && (
+              <button
+                type="button"
+                className="type-small self-start text-ink-3 underline"
+                onClick={() => setMoreNote(true)}
+              >
+                more
+              </button>
+            )}
+          </section>
+        )}
 
         <div className="flex min-h-0 flex-col gap-space-2 overflow-y-auto">
           <h2 className="type-label text-ink-3">Categories</h2>
@@ -93,4 +134,10 @@ export function SaveSheet() {
       </main>
     </div>
   );
+}
+
+/** More than the 3 lines the sheet shows at first (spec 2.1), counting long lines as several. */
+function longNote(note: string): boolean {
+  const text = note.trim();
+  return text.split("\n").length > 3 || text.length > 160;
 }

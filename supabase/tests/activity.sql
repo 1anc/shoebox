@@ -79,13 +79,19 @@ begin
   with u as (update public.activity_events set at = now() - interval '1 year' returning 1)
   select count(*) into n from u;
   if n <> 0 then raise exception 'An event was changed'; end if;
-  with d as (delete from public.activity_events returning 1) select count(*) into n from d;
+  with d as (delete from public.activity_events where event <> 'saved' returning 1)
+  select count(*) into n from d;
   if n <> 0 then raise exception 'An event was removed'; end if;
 end $$;
+
+-- B can't take back A's repeat save (checked below, as B); A can (SAVE-4 Undo).
+insert into public.activity_events (bookmark_id, event, device, client_save_id)
+values ('00000000-0000-0000-0000-0000000000e1', 'saved', 'android', 'repeat-2');
 
 -- Person B sees, opens and adds nothing of A's (MU-1).
 do $$ begin perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000b"}', false); end $$;
 do $$
+declare n integer;
 begin
   if (select count(*) from public.activity_events) <> 0 then raise exception 'B can see A''s activity'; end if;
   if public.record_open('00000000-0000-0000-0000-0000000000e1', 'web') is not null then
@@ -100,6 +106,22 @@ begin
     $q$insert into public.activity_events (owner_id, bookmark_id, event, device)
        values ('00000000-0000-0000-0000-00000000000a', '00000000-0000-0000-0000-0000000000e1', 'saved', 'web')$q$,
     '42501');
+  with d as (delete from public.activity_events where client_save_id = 'repeat-2' returning 1)
+  select count(*) into n from d;
+  if n <> 0 then raise exception 'B took back A''s repeat save'; end if;
+end $$;
+
+-- A takes back their own repeat save ("Saved again · Undo"); the opens stay.
+do $$ begin perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000000a"}', false); end $$;
+do $$
+declare n integer;
+begin
+  with d as (delete from public.activity_events where client_save_id = 'repeat-2' returning 1)
+  select count(*) into n from d;
+  if n <> 1 then raise exception 'A could not take back their repeat save'; end if;
+  if (select count(*) from public.activity_events where event = 'opened') = 0 then
+    raise exception 'Opens were removed';
+  end if;
 end $$;
 reset role;
 do $$
