@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Tag } from "@shoebox/ui/shoebox/tag";
 import { useFrame } from "./frame";
@@ -37,6 +37,15 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
       else next.delete(id);
       return next;
     });
+  // Closing or reloading the page while a tag is still being saved would lose
+  // it, so the browser asks first. Moving around inside the app is fine.
+  const busy = saving.size > 0;
+  useEffect(() => {
+    if (!busy) return;
+    const stay = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", stay);
+    return () => window.removeEventListener("beforeunload", stay);
+  }, [busy]);
   if (from !== b.tags) {
     setFrom(b.tags);
     // Tags still being saved stay on screen after the server's list.
@@ -113,7 +122,11 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
 
   return (
     <div className="flex flex-col gap-space-2">
-      <ul aria-label="Tags" className="flex flex-wrap items-center gap-space-2">
+      <ul
+        aria-label="Tags"
+        aria-busy={busy || undefined}
+        className="flex flex-wrap items-center gap-space-2"
+      >
         {shown.map((t) => (
           <li key={t.id}>
             <Tag

@@ -48,6 +48,8 @@ test("tags work on the preview", async ({ page }) => {
     await expect(
       tags.getByRole("button", { name: `Show everything tagged ${name}` }),
     ).toBeVisible();
+    // It shows at once and saves in the background: wait for the save.
+    await expect(tags).not.toHaveAttribute("aria-busy", "true", { timeout: 15_000 });
     return tags;
   }
 
@@ -120,6 +122,7 @@ test("tags work on the preview", async ({ page }) => {
     await expect(
       tags.getByRole("button", { name: "Show everything tagged check-recipe" }),
     ).toBeVisible();
+    await expect(tags).not.toHaveAttribute("aria-busy", "true", { timeout: 15_000 });
   });
 
   await test.step("rename a tag", async () => {

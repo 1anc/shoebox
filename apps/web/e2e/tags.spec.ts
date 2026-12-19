@@ -68,6 +68,8 @@ test("a new tag shows at once, and tags keep the order they were added", async (
   await box.press("Enter");
   await expect(tags).toContainText("zebra", { timeout: 500 });
   await expect(box).toHaveValue("");
+  // Still saving: the list says so (and leaving the page would ask first).
+  await expect(tags).toHaveAttribute("aria-busy", "true");
   await box.fill("apple");
   await box.press("Enter");
   await expect(tags).toContainText("apple", { timeout: 500 });
