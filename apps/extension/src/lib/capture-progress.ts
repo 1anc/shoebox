@@ -55,8 +55,15 @@ export function drawRing(
   const canvas = new OffscreenCanvas(size, size);
   const ctx = canvas.getContext("2d")!;
   const line = Math.max(2, Math.round(size / 8));
-  const inset = line + 1;
-  ctx.drawImage(icon, inset, inset, size - inset * 2, size - inset * 2);
+  // The logo becomes a circle that meets the ring, with no gap between
+  // (the owner's choice): its square tile, clipped to the ring's inside.
+  const inner = size / 2 - line;
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(size / 2, size / 2, inner, 0, Math.PI * 2);
+  ctx.clip();
+  ctx.drawImage(icon, size / 2 - inner, size / 2 - inner, inner * 2, inner * 2);
+  ctx.restore();
   const radius = size / 2 - line / 2;
   ctx.lineWidth = line;
   ctx.strokeStyle = "rgba(128, 128, 128, 0.35)";
