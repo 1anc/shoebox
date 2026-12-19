@@ -1,10 +1,27 @@
-import { AlertCircle, CircleCheck, CloudOff, History, Library, Plug, Trash2 } from "lucide-react";
+import {
+  AlertCircle,
+  CircleCheck,
+  CloudOff,
+  History,
+  Library,
+  MoreHorizontal,
+  Plug,
+  Trash2,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Input } from "@shoebox/ui/components/input";
 import { Label } from "@shoebox/ui/components/label";
 import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@shoebox/ui/components/dropdown-menu";
+import { captureKey, describeCapture, type CaptureStatus } from "../lib/capture-progress";
 import { startConnecting } from "../lib/connect";
 import { openLibrary } from "../lib/open-library";
 import type { PopupAction, PopupRequest, SaveState } from "../lib/messages";
@@ -36,6 +53,7 @@ export function Popup() {
   /** Done or × pressed before the save had an id: sent as soon as it has one. */
   const waiting = useRef<((id: string) => void) | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const capture = useCaptureStatus();
 
   useEffect(() => {
     let port: chrome.runtime.Port | null = null;
@@ -146,20 +164,45 @@ export function Popup() {
                 : "Saved to library"}
           </h1>
         </div>
-        <Button
-          variant="ghost"
-          size="icon"
-          aria-label="Move to Trash"
-          title="Move to Trash"
-          onClick={() => {
-            clearTimeout(noteTimer.current);
-            withId((clientSaveId) => {
-              void tell({ type: "popup-cancel", clientSaveId }).then(() => close("not-saved"));
-            });
-          }}
-        >
-          <Trash2 />
-        </Button>
+        {/* Open library and Move to Trash are kept out of sight in ⋯, so Done is
+            the one button (design decisions 2026-12-19): both are rarely wanted
+            right after saving. Move to Trash is last, after a line. */}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label="More">
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem
+              onSelect={() => {
+                // Keeps the save, with its note, like Done (spec 2.2).
+                clearTimeout(noteTimer.current);
+                withId((clientSaveId) => {
+                  void tell({ type: "popup-done", clientSaveId, text: noteText.current })
+                    .then(openLibrary)
+                    .then(() => window.close());
+                });
+              }}
+            >
+              <Library />
+              Open library
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem
+              variant="destructive"
+              onSelect={() => {
+                clearTimeout(noteTimer.current);
+                withId((clientSaveId) => {
+                  void tell({ type: "popup-cancel", clientSaveId }).then(() => close("not-saved"));
+                });
+              }}
+            >
+              <Trash2 />
+              Move to Trash
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
 
       {state.state === "queued" && (
@@ -172,6 +215,17 @@ export function Popup() {
         <b className="type-body line-clamp-2">{state.title || state.url}</b>
         <span className="type-meta text-ink-3">{siteOf(state.url)}</span>
       </div>
+
+      {capture && (
+        <p
+          aria-live="polite"
+          className={
+            capture.state === "failed" ? "type-small text-destructive" : "type-small text-ink-3"
+          }
+        >
+          {describeCapture(capture)}
+        </p>
+      )}
 
       {already && (
         <div className="flex flex-col gap-space-1 rounded-md bg-surface-2 p-space-2">
@@ -209,21 +263,6 @@ export function Popup() {
       </div>
 
       <div className="flex gap-space-2">
-        <Button
-          variant="outline"
-          onClick={() => {
-            // Keeps the save, with its note, like Done (spec 2.2).
-            clearTimeout(noteTimer.current);
-            withId((clientSaveId) => {
-              void tell({ type: "popup-done", clientSaveId, text: noteText.current })
-                .then(openLibrary)
-                .then(() => window.close());
-            });
-          }}
-        >
-          <Library />
-          Open library
-        </Button>
         <Button
           className="flex-1"
           onClick={() => {
@@ -304,4 +343,30 @@ function Message({
       <p className="type-small text-ink-3">{children}</p>
     </div>
   );
+}
+
+/**
+ * How far the Reddit capture in this popup's tab has got (spec 3), kept
+ * current as the tab sends progress.
+ */
+function useCaptureStatus(): CaptureStatus | null {
+  const [status, setStatus] = useState<CaptureStatus | null>(null);
+  useEffect(() => {
+    let key: string | null = null;
+    const fromSearch = Number(new URLSearchParams(location.search).get("tabId")) || undefined;
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if (key && key in changes) setStatus((changes[key]!.newValue as CaptureStatus) ?? null);
+    };
+    void (async () => {
+      const tabId =
+        fromSearch ?? (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+      if (tabId === undefined) return;
+      key = captureKey(tabId);
+      const stored = (await chrome.storage.session.get(key))[key] as CaptureStatus | undefined;
+      setStatus(stored ?? null);
+    })();
+    chrome.storage.session.onChanged.addListener(onChange);
+    return () => chrome.storage.session.onChanged.removeListener(onChange);
+  }, []);
+  return status;
 }
