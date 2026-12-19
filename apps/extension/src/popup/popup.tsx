@@ -21,6 +21,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@shoebox/ui/components/dropdown-menu";
+import { captureKey, describeCapture, type CaptureStatus } from "../lib/capture-progress";
 import { startConnecting } from "../lib/connect";
 import { openLibrary } from "../lib/open-library";
 import type { PopupAction, PopupRequest, SaveState } from "../lib/messages";
@@ -52,6 +53,7 @@ export function Popup() {
   /** Done or × pressed before the save had an id: sent as soon as it has one. */
   const waiting = useRef<((id: string) => void) | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const capture = useCaptureStatus();
 
   useEffect(() => {
     let port: chrome.runtime.Port | null = null;
@@ -214,6 +216,17 @@ export function Popup() {
         <span className="type-meta text-ink-3">{siteOf(state.url)}</span>
       </div>
 
+      {capture && (
+        <p
+          aria-live="polite"
+          className={
+            capture.state === "failed" ? "type-small text-destructive" : "type-small text-ink-3"
+          }
+        >
+          {describeCapture(capture)}
+        </p>
+      )}
+
       {already && (
         <div className="flex flex-col gap-space-1 rounded-md bg-surface-2 p-space-2">
           <span className="type-small flex items-center gap-space-1">
@@ -330,4 +343,30 @@ function Message({
       <p className="type-small text-ink-3">{children}</p>
     </div>
   );
+}
+
+/**
+ * How far the Reddit capture in this popup's tab has got (spec 3), kept
+ * current as the tab sends progress.
+ */
+function useCaptureStatus(): CaptureStatus | null {
+  const [status, setStatus] = useState<CaptureStatus | null>(null);
+  useEffect(() => {
+    let key: string | null = null;
+    const fromSearch = Number(new URLSearchParams(location.search).get("tabId")) || undefined;
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if (key && key in changes) setStatus((changes[key]!.newValue as CaptureStatus) ?? null);
+    };
+    void (async () => {
+      const tabId =
+        fromSearch ?? (await chrome.tabs.query({ active: true, currentWindow: true }))[0]?.id;
+      if (tabId === undefined) return;
+      key = captureKey(tabId);
+      const stored = (await chrome.storage.session.get(key))[key] as CaptureStatus | undefined;
+      setStatus(stored ?? null);
+    })();
+    chrome.storage.session.onChanged.addListener(onChange);
+    return () => chrome.storage.session.onChanged.removeListener(onChange);
+  }, []);
+  return status;
 }
