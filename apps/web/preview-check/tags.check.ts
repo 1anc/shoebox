@@ -30,7 +30,8 @@ test("tags work on the preview", async ({ page }) => {
   await page.goto(await signInPath());
   const list = page.getByRole("list", { name: "Bookmarks" });
   const panel = page.getByRole("region", { name: "Bookmark" });
-  const notice = page.getByRole("status");
+  // The Undo notice (the Saved copy tab has its own hidden status line).
+  const notice = page.getByRole("status").and(page.locator("[aria-live]"));
   // A tag shows on a bookmark when its × is there.
   const has = (tags: Locator, name: string) =>
     tags.getByRole("button", { name: `Remove tag ${name}`, exact: true });
