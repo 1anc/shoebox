@@ -39,7 +39,8 @@ test("tags work on the preview", async ({ page }) => {
   async function manage(tags: Locator, name: string, item: string) {
     await tags
       .getByRole("listitem")
-      .filter({ has: has(tags, name) })
+      // The inner locator is looked up inside each list item, so it starts from page.
+      .filter({ has: page.getByRole("button", { name: `Remove tag ${name}`, exact: true }) })
       .click({ button: "right" });
     await page.getByRole("menuitem", { name: item }).click();
   }
