@@ -47,6 +47,9 @@ public class ShoeboxPlugin extends Plugin {
         String status = Connect.status;
         state.put("connecting", "connecting".equals(status));
         state.put("error", status != null && !"connecting".equals(status) ? status : "");
+        // Read once: the start screen opens the library with it (src/start-screen.ts).
+        state.put("open", MainActivity.pendingOpen);
+        MainActivity.pendingOpen = "";
         return state;
     }
 }

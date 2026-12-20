@@ -136,6 +136,8 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 - If a photo, screenshot or file is shared, it is saved as a bookmark with the file attached (section 2.7).
 - Each save gets its own id on the phone before it is sent. If a retry sends the same save twice, the server keeps one.
 - If the link is already saved (checked instantly, even offline, against the phone's copy of saved links), the usual save sheet opens with a banner: "Already saved · first on (date) · saved (n) times". The count includes this save. Nothing is ever duplicated.
+  - Tapping the banner keeps the save and what was picked, then opens that bookmark in the Shoebox app.
+  - A link shared earlier that is still waiting on the phone to upload (offline) counts as saved too: the banner says "… · waiting to upload" and can't be tapped yet, since the bookmark isn't in Shoebox yet.
   - The phone's copy of saved links holds each link with its first save date, save count, categories and note. It is fetched after each upload and when the app opens, and downloaded again only when something changed. The phone checks its shares against it itself, so what it shares is never sent to be checked.
   - The categories it's already in are pre-ticked.
   - The existing note shows under the banner, first 3 lines, with "more" to expand it.
