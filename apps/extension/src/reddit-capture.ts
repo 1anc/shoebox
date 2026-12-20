@@ -91,6 +91,29 @@ function notLoaded(opened: HTMLElement[]): number {
   return failed;
 }
 
+const RATE_LIMITED = /request has been rate.?limited/i;
+
+/**
+ * Whether Reddit is showing its "Your request has been rate limited, please
+ * take a break" message, in the page or in a pop-up inside one of its
+ * components (seen Dec 20). Once it does, opening more only makes the break
+ * longer. Text inside the post or a comment doesn't count (people quote
+ * it), nor do scripts (Reddit ships its messages' wording in them).
+ */
+export function redditSaysRateLimited(root: Document | ShadowRoot = document): boolean {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let text = walker.nextNode(); text; text = walker.nextNode()) {
+    if (!RATE_LIMITED.test(text.textContent ?? "")) continue;
+    // Page scripts and templates carry the wording without showing it.
+    const shown = !text.parentElement?.closest("script, style, template, noscript");
+    if (shown && !text.parentElement?.closest("shreddit-comment, shreddit-post")) return true;
+  }
+  for (const element of root.querySelectorAll("*")) {
+    if (element.shadowRoot && redditSaysRateLimited(element.shadowRoot)) return true;
+  }
+  return false;
+}
+
 const commentCount = () => document.querySelectorAll("shreddit-comment").length;
 const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
@@ -119,8 +142,11 @@ export async function captureOpenPost(options: CaptureOptions): Promise<void> {
   let quietRounds = 0;
   let last = commentCount();
   while (commentCount() < options.cap && Date.now() - started < options.timeLimitMs) {
+    if (redditSaysRateLimited()) break;
     const opened = openHiddenReplies(pace.perRound);
     await wait(options.roundMs);
+    // Reddit said stop: keep what has loaded and send it.
+    if (redditSaysRateLimited()) break;
     const failed = notLoaded(opened);
     pace.next(opened.length - failed, failed);
     if (pace.pauseMs > 0) await wait(pace.pauseMs);

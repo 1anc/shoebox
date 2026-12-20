@@ -11,7 +11,9 @@ export class Pace {
   pauseMs = 0;
 
   constructor(
-    private readonly most = 6,
+    // 6 a round got "Your request has been rate limited" near the end of a
+    // minute on a 7,623-comment post (Dec 20), so 4 at most.
+    private readonly most = 4,
     private readonly longestPauseMs = 10_000,
   ) {}
 

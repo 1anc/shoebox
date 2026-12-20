@@ -414,6 +414,63 @@ test("a Reddit post's hidden replies are opened gently, and retried once", async
   expect(clicks[2]! - clicks[0]!).toBeGreaterThan(2000);
 });
 
+// Seen in Vivaldi (Dec 20): near the end of a big post Reddit said "Your
+// request has been rate limited, please take a break for 98 seconds". Once it
+// says so, nothing more is opened, and what loaded is still sent.
+test("a Reddit capture stops opening replies once Reddit says it's rate limited", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  test.slow();
+  await connect(context, extensionId, background);
+  const loaders = Array.from(
+    { length: 8 },
+    (_, i) =>
+      `<faceplate-partial loading="action" src="/svc/shreddit/more-comments/m${i}"><button>${i + 1} more replies</button></faceplate-partial>`,
+  ).join("");
+  const page = readFileSync(
+    new URL("../../../tests/fixtures/reddit/post.html", import.meta.url),
+    "utf8",
+  ).replace(
+    "</shreddit-comment-tree>",
+    `${loaders}</shreddit-comment-tree>
+    <div id="toaster"></div>
+    <script>
+      window.clicks = 0;
+      for (const b of document.querySelectorAll("faceplate-partial button")) {
+        b.addEventListener("click", () => {
+          window.clicks += 1;
+          b.closest("faceplate-partial").remove();
+          // Reddit's message sits in a pop-up component's shadow root.
+          const host = document.getElementById("toaster");
+          if (!host.shadowRoot) {
+            host.attachShadow({ mode: "open" }).innerHTML =
+              "<p>Your request has been rate limited, please take a break for 98 seconds and try again.</p>";
+          }
+        });
+      }
+    </script>`,
+  );
+  await context.route("https://www.reddit.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: page }),
+  );
+  const tab = await context.newPage();
+  await tab.goto(REDDIT_POST);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect
+    .poll(() => shoebox.calls.some((c) => c.path === "/api/extension/reddit"), { timeout: 30_000 })
+    .toBe(true);
+  // Only the first round (2) was opened; the comments already there were sent.
+  expect(await tab.evaluate(() => (window as unknown as { clicks: number }).clicks)).toBe(2);
+  const sent = shoebox.calls.find((c) => c.path === "/api/extension/reddit")!.body as {
+    capture: { comments: unknown[] };
+  };
+  expect(sent.capture.comments.length).toBeGreaterThan(0);
+});
+
 // Seen in Vivaldi (Dec 19): the save arrived but the comments never did,
 // because the background was stopped before Shoebox answered the save.
 test("a Reddit post's comments still arrive when the background is stopped mid-save", async ({

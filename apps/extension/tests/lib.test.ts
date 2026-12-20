@@ -324,21 +324,21 @@ describe("Reddit capture progress (spec 3)", () => {
 });
 
 describe("Pace (how many Reddit loaders to open a round)", () => {
-  it("starts at 2 and adds one a round while Reddit answers, up to 6", () => {
+  it("starts at 2 and adds one a round while Reddit answers, up to 4", () => {
     const pace = new Pace();
     expect(pace.perRound).toBe(2);
     for (let i = 0; i < 10; i++) pace.next(pace.perRound, 0);
-    expect(pace.perRound).toBe(6);
+    expect(pace.perRound).toBe(4);
     expect(pace.pauseMs).toBe(0);
   });
 
   it("halves and pauses as soon as one fails, pausing longer each time", () => {
     const pace = new Pace();
     for (let i = 0; i < 4; i++) pace.next(pace.perRound, 0);
-    expect(pace.perRound).toBe(6);
-    pace.next(5, 1);
-    expect(pace).toMatchObject({ perRound: 3, pauseMs: 2500 });
-    pace.next(2, 1);
+    expect(pace.perRound).toBe(4);
+    pace.next(3, 1);
+    expect(pace).toMatchObject({ perRound: 2, pauseMs: 2500 });
+    pace.next(1, 1);
     expect(pace).toMatchObject({ perRound: 1, pauseMs: 5000 });
     pace.next(0, 1);
     pace.next(0, 1);
