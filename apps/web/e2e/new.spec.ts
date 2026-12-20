@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { waitForAnimations } from "./support/settled";
 
 // Browser tests run without Supabase, so Save pretends it worked and the save
 // sheet shows made-up details and suggestions (save-sheet-actions.ts). The
@@ -76,6 +77,8 @@ test('"+ New" starts empty each time it opens', async ({ page }) => {
 
 test('the "+ New" box passes the accessibility scan', async ({ page }) => {
   const dialog = await openNew(page);
+  await expect(dialog).toBeVisible();
+  await waitForAnimations(page);
   let results = await new AxeBuilder({ page }).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
   await dialog
@@ -83,6 +86,7 @@ test('the "+ New" box passes the accessibility scan', async ({ page }) => {
     .fill("https://breadblog.example/levain");
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog.getByRole("button", { name: "Add Food (suggested)" })).toBeVisible();
+  await waitForAnimations(page);
   results = await new AxeBuilder({ page }).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });

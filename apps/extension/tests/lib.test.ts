@@ -1,7 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import { createApi, OfflineError, SignedOutError, type Api } from "../src/lib/api";
 import { badgeColour, oklchToHex } from "../src/lib/badge-colour";
+import {
+  captureTitle,
+  describeCapture,
+  isCapturing,
+  ringFraction,
+} from "../src/lib/capture-progress";
 import type { SaveState } from "../src/lib/messages";
+import { Pace } from "../src/lib/pace";
 import { PopupSave, sendQueued, type QueuedSave } from "../src/lib/saver";
 import { isWebPage, SavedLinks } from "../src/lib/saved-links";
 import { cleanAddress, sessionFromConnect, type Session } from "../src/lib/session";
@@ -254,5 +261,95 @@ describe("the toolbar mark's colour", () => {
     expect(badgeColour()).toMatch(/^#[0-9a-f]{6}$/);
     expect(oklchToHex(1, 0, 0)).toBe("#ffffff");
     expect(oklchToHex(0, 0, 0)).toBe("#000000");
+  });
+});
+
+describe("Reddit capture progress (spec 3)", () => {
+  it("fills the ring against Reddit's total, or the cap when smaller, never full until done", () => {
+    expect(ringFraction(100, 400, 1000)).toBe(0.25);
+    expect(ringFraction(500, 5000, 1000)).toBe(0.5);
+    expect(ringFraction(50, null, 1000)).toBe(0.05);
+    expect(ringFraction(400, 400, 1000)).toBe(0.95);
+    expect(ringFraction(0, 400, 1000)).toBe(0.05);
+  });
+
+  it("follows the clock when time will run out before the comments do", () => {
+    // Seen Dec 19: 274 of 3,708 after the full minute; the ring sat near a third, then jumped.
+    expect(ringFraction(274, 3708, 1000, 0.9)).toBe(0.9);
+    expect(ringFraction(800, 1000, 1000, 0.2)).toBe(0.8);
+    expect(ringFraction(10, 1000, 1000, 1)).toBe(0.95);
+  });
+
+  it("gives hover text for the toolbar button", () => {
+    expect(captureTitle({ state: "saving", loaded: 274, total: 3708, cap: 1000, at: 0 })).toBe(
+      "Shoebox: saving comments, 274 of 3,708",
+    );
+    expect(captureTitle({ state: "saving", loaded: 12, total: null, cap: 1000, at: 0 })).toBe(
+      "Shoebox: saving comments, 12 so far",
+    );
+    expect(captureTitle({ state: "done", kept: 423, total: 1299 })).toBe(
+      "Shoebox: saved, with 423 of 1,299 comments",
+    );
+    expect(captureTitle({ state: "done", kept: 7, total: 6 })).toBe(
+      "Shoebox: saved, with 7 comments",
+    );
+    expect(captureTitle({ state: "failed", reason: "not-sent" })).toBe(
+      "Shoebox: saved, but the comments couldn't be saved",
+    );
+  });
+
+  it("says in plain words how far it got", () => {
+    expect(describeCapture({ state: "saving", loaded: 120, total: 1299, cap: 1000, at: 0 })).toBe(
+      "Saving comments: 120 of 1,299. Keep this tab open.",
+    );
+    expect(describeCapture({ state: "saving", loaded: 12, total: null, cap: 1000, at: 0 })).toBe(
+      "Saving comments: 12 so far. Keep this tab open.",
+    );
+    expect(describeCapture({ state: "done", kept: 423, total: 1299 })).toBe(
+      "Saved 423 of 1,299 comments.",
+    );
+    expect(describeCapture({ state: "done", kept: 7, total: 6 })).toBe("Saved 7 comments.");
+    expect(describeCapture({ state: "failed", reason: "unreadable" })).toBe(
+      "Couldn't read the comments on this page.",
+    );
+  });
+
+  it("counts a capture silent for half a minute as stopped, so the ✓ comes back", () => {
+    const saving = { state: "saving" as const, loaded: 1, total: 2, cap: 1000, at: 1_000 };
+    expect(isCapturing(saving, 20_000)).toBe(true);
+    expect(isCapturing(saving, 40_000)).toBe(false);
+    expect(isCapturing({ state: "done", kept: 1, total: 2 }, 2_000)).toBe(false);
+    expect(isCapturing(null)).toBe(false);
+  });
+});
+
+describe("Pace (how many Reddit loaders to open a round)", () => {
+  it("starts at 2 and adds one a round while Reddit answers, up to 4", () => {
+    const pace = new Pace();
+    expect(pace.perRound).toBe(2);
+    for (let i = 0; i < 10; i++) pace.next(pace.perRound, 0);
+    expect(pace.perRound).toBe(4);
+    expect(pace.pauseMs).toBe(0);
+  });
+
+  it("halves and pauses as soon as one fails, pausing longer each time", () => {
+    const pace = new Pace();
+    for (let i = 0; i < 4; i++) pace.next(pace.perRound, 0);
+    expect(pace.perRound).toBe(4);
+    pace.next(3, 1);
+    expect(pace).toMatchObject({ perRound: 2, pauseMs: 2500 });
+    pace.next(1, 1);
+    expect(pace).toMatchObject({ perRound: 1, pauseMs: 5000 });
+    pace.next(0, 1);
+    pace.next(0, 1);
+    expect(pace).toMatchObject({ perRound: 1, pauseMs: 10_000 });
+    pace.next(1, 0);
+    expect(pace).toMatchObject({ perRound: 2, pauseMs: 0 });
+  });
+
+  it("stays as it is in a round where nothing was opened", () => {
+    const pace = new Pace();
+    pace.next(0, 0);
+    expect(pace).toMatchObject({ perRound: 2, pauseMs: 0 });
   });
 });

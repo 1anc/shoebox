@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { waitForAnimations } from "./support/settled";
 
 // These run on the made-up test library (app/library/test-library.ts).
 // Never load real sites in tests.
@@ -99,6 +100,7 @@ test.describe("bookmark page tabs", () => {
       "aria-pressed",
       "true",
     );
+    await waitForAnimations(page);
     const scan = await new AxeBuilder({ page }).include('[role="dialog"]').analyze();
     expect(scan.violations.map((v) => v.id)).toEqual([]);
   });
