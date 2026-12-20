@@ -18,6 +18,12 @@ import com.getcapacitor.BridgeWebViewClient;
  * (spec 10) and starts the upload job for any saves still on the phone.
  */
 public class MainActivity extends BridgeActivity {
+    /** Intent extra: a bookmark to show, from the save sheet's "Already saved" (spec 2.1, #7). */
+    static final String OPEN_BOOKMARK = "openBookmark";
+
+    /** A bookmark to show once the start screen opens the library (ShoeboxPlugin, src/start-screen.ts). */
+    static volatile String pendingOpen = "";
+
     /** The app while it's on screen, so a finished upload can refresh its page. */
     private static WeakReference<MainActivity> onScreen = new WeakReference<>(null);
 
@@ -106,10 +112,31 @@ public class MainActivity extends BridgeActivity {
     }
 
     private void handle(Intent intent) {
+        String bookmark = intent == null ? null : intent.getStringExtra(OPEN_BOOKMARK);
+        if (bookmark != null && !bookmark.isEmpty()) {
+            intent.removeExtra(OPEN_BOOKMARK);
+            showBookmark(bookmark);
+        }
         Uri link = intent == null ? null : intent.getData();
         if (link != null && Intent.ACTION_VIEW.equals(intent.getAction()) && "connect".equals(link.getHost())) {
             Connect.start(this, link.getQueryParameter("site"), link.getQueryParameter("token"));
         }
+    }
+
+    /**
+     * Shows one bookmark in the library. When the library is already on screen it goes
+     * there straight away; otherwise the start screen opens the library with it.
+     */
+    private void showBookmark(String id) {
+        Session session = Session.load(this);
+        WebView view = bridge == null ? null : bridge.getWebView();
+        String here = view == null ? null : view.getUrl();
+        if (session != null && here != null && Back.canReturnTo(session.site, here)) {
+            view.loadUrl(session.site + "/?open=" + Uri.encode(id));
+            return;
+        }
+        pendingOpen = id;
+        ShoeboxPlugin.statusChanged();
     }
 
     /** Opens a Shoebox page in the web view, signed in. */

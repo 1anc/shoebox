@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Logo } from "@shoebox/ui/logo";
 import { phone, type PhoneState } from "./phone";
-import { startView, waitingLine } from "./start-screen";
+import { libraryAddress, startView, waitingLine } from "./start-screen";
 
 /**
  * The app's start screen, bundled so it opens offline. Not connected yet:
@@ -38,7 +38,7 @@ export function Start() {
 
   useEffect(() => {
     // Replaces this screen, so Back from the library leaves the app instead of coming here.
-    if (view === "library" && state) window.location.replace(state.site);
+    if (view === "library" && state) window.location.replace(libraryAddress(state));
   }, [view, state]);
 
   if (!state || view === "library") return null;

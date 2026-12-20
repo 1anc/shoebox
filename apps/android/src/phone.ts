@@ -12,6 +12,8 @@ export type PhoneState = {
   connecting: boolean;
   /** Why connecting failed, in plain English, or "". */
   error: string;
+  /** A bookmark to open once the library shows, from the save sheet's "Already saved" (spec 2.1), or "". */
+  open?: string;
 };
 
 type ShoeboxPlugin = {

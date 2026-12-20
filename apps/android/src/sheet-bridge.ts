@@ -1,4 +1,4 @@
-import type { SavedLink } from "./already-saved";
+import type { SavedLink, WaitingSave } from "./already-saved";
 
 /**
  * The save sheet's line to the phone side (android/.../SaveSheet.java),
@@ -35,6 +35,10 @@ type NativeSheet = {
   start(): string;
   /** The saved link with this key, as JSON, or "" when it isn't saved. */
   lookup(key: string): string;
+  /** Earlier saves still waiting on the phone to upload, as JSON (WaitingSave[]). */
+  waiting?(): string;
+  /** Keeps the save and what was picked, then opens this bookmark in the app. */
+  open?(bookmarkId: string): void;
   update(picks: string): void;
   done(): void;
   cancel(): void;
@@ -59,6 +63,15 @@ export const sheet = {
   lookup(key: string): SavedLink | null {
     const raw = window.ShoeboxSheet?.lookup?.(key);
     return raw ? (JSON.parse(raw) as SavedLink) : null;
+  },
+  /** Earlier saves still waiting on the phone to upload (offline), so they count as saved. */
+  waiting(): WaitingSave[] {
+    const raw = window.ShoeboxSheet?.waiting?.();
+    return raw ? (JSON.parse(raw) as WaitingSave[]) : [];
+  },
+  /** "Already saved" tapped: keeps this save, then shows the bookmark in Shoebox. */
+  open(bookmarkId: string) {
+    window.ShoeboxSheet?.open?.(bookmarkId);
   },
   /** Kept on the phone at every change, so Back or a swipe keeps what's picked (SAVE-3). */
   update(picks: SheetPicks) {

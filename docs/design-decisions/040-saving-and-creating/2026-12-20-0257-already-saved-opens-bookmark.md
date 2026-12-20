@@ -1,0 +1,1 @@
+- 2026-12-20: On the phone's save sheet, the "Already saved" line is a link with a › at its end: tapping it keeps the save and opens that bookmark in the Shoebox app (the owner's follow-up #7 to the banner). A link still waiting on the phone to upload shows the same line ending "· waiting to upload", not tappable.
