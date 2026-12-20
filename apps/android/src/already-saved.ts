@@ -49,3 +49,33 @@ export function todayText(now: Date = new Date(), timeZone?: string): string {
     timeZone,
   });
 }
+
+/** A save still waiting on the phone to upload (SaveQueue.java). */
+export type WaitingSave = {
+  text: string;
+  subject: string;
+  createdAt: number;
+  categories: string[];
+  note: string;
+};
+
+/**
+ * A link shared earlier that hasn't reached Shoebox yet (offline) counts as
+ * saved too. It has no bookmark id yet, so the banner can't open it.
+ */
+export function waitingMatch(key: string, waiting: WaitingSave[]): SavedLink | null {
+  const same = waiting.filter((w) => shareKey(w.text, w.subject) === key);
+  if (!same.length) return null;
+  const first = same.reduce((a, b) => (a.createdAt <= b.createdAt ? a : b));
+  return {
+    key,
+    id: "",
+    savedAt: new Date(first.createdAt).toISOString(),
+    saves: same.length,
+    categories: [...new Set(same.flatMap((w) => w.categories))],
+    note: same
+      .map((w) => w.note.trim())
+      .filter(Boolean)
+      .join("\n"),
+  };
+}

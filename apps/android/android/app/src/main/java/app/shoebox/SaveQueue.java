@@ -135,6 +135,32 @@ final class SaveQueue extends SQLiteOpenHelper {
         return list;
     }
 
+    /**
+     * Earlier shares still waiting to reach Shoebox (offline), other than `exceptId`, as JSON
+     * for the save sheet: text, subject, createdAt, and what was picked on their sheet. The
+     * sheet checks them too, so a link shared twice while offline says "Already saved" (#7).
+     */
+    String waitingJson(String exceptId) {
+        org.json.JSONArray list = new org.json.JSONArray();
+        try (Cursor c = getReadableDatabase().query("saves",
+                new String[] {"text", "subject", "created_at", "sheet_categories", "sheet_note"},
+                "state = ? AND client_save_id != ?", new String[] {WAITING, exceptId},
+                null, null, "created_at")) {
+            while (c.moveToNext()) {
+                org.json.JSONObject row = new org.json.JSONObject()
+                        .put("text", c.getString(0))
+                        .put("subject", c.getString(1))
+                        .put("createdAt", c.getLong(2))
+                        .put("categories", c.isNull(3) ? new org.json.JSONArray() : new org.json.JSONArray(c.getString(3)))
+                        .put("note", c.isNull(4) ? "" : c.getString(4));
+                list.put(row);
+            }
+        } catch (org.json.JSONException e) {
+            return "[]";
+        }
+        return list.toString();
+    }
+
     /** How many saves are still waiting to reach Shoebox. */
     int waitingCount() {
         try (Cursor c = getReadableDatabase().rawQuery(

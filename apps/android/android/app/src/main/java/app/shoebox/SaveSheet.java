@@ -32,6 +32,9 @@ final class SaveSheet {
 
         /** The × button: the save is taken back (SAVE-6). */
         void onCancel();
+
+        /** "Already saved" tapped: keep the save and what was picked, then show that bookmark. */
+        void onOpen(String bookmarkId);
     }
 
     private static final String HOST = "appassets.androidplatform.net";
@@ -124,6 +127,17 @@ final class SaveSheet {
         @JavascriptInterface
         public String lookup(String key) {
             return LinkCache.get(activity).lookup(key);
+        }
+
+        @JavascriptInterface
+        public String waiting() {
+            return SaveQueue.get(activity).waitingJson(clientSaveId);
+        }
+
+        @JavascriptInterface
+        public void open(String bookmarkId) {
+            if (bookmarkId == null || bookmarkId.isEmpty()) return;
+            activity.runOnUiThread(() -> listener.onOpen(bookmarkId));
         }
 
         @JavascriptInterface

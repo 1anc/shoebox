@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { waitForAnimations } from "./support/settled";
 
 // Browser tests run without Supabase, so Save explains that saving isn't set
 // up instead of writing anything. The saving rules themselves (NAV-1) are
@@ -37,7 +38,9 @@ test('"+ New" starts empty each time it opens', async ({ page }) => {
 });
 
 test('the "+ New" box passes the accessibility scan', async ({ page }) => {
-  await openNew(page);
+  const dialog = await openNew(page);
+  await expect(dialog).toBeVisible();
+  await waitForAnimations(page);
   const results = await new AxeBuilder({ page }).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });

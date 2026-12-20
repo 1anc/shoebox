@@ -50,6 +50,7 @@ The clickable prototype lives in `design/prototype/` on `main`. It is a referenc
 - 2026-12-13: ✨ means AI and nothing else. Rediscover uses the shuffle icon.
 - 2026-12-13: AI tags look like normal tags. A small grey ✨ replaces the # as the only AI hint (no dashed amber border).
 - 2026-12-13 (prototype only): the Prototype tour button is not in any top bar. Desktop has it in the sidebar; phone has a small floating button at the bottom left.
+- 2026-12-19 (the owner): Red danger buttons (Move to Trash, Delete forever, Empty Trash, Undo an import) always use the `DangerButton` style and sit apart from positive buttons, everywhere. On a screen or popup, the red button is on the left and Open, Done and similar are on the right, with empty space between. In a confirm dialog, which has only Cancel and the red button, Cancel is at the left edge and the red button at the right edge, in one row on desktop and phone alike (option C; in the app, `DangerDialogFooter`). Chosen over keeping Cancel and the red button side by side on the right (the buttons touch) and over red on the left with Cancel on the right (phones, Windows and Macs put the confirm button on the right, so Cancel would get hit by habit). Downsides accepted: in dialogs the red button is on the right, unlike on screens; on a phone the dialog buttons no longer stack; on a wide window the buttons of a row end up far apart. Menus keep the red item last, after a dividing line. The small × on chips and tags and Skip on AI suggestions are not danger buttons. Prompted by the save sheet mock-up, where Move to Trash sat next to Open it and Done.
 
 ### Logo (decided 2026-12-14)
 
@@ -82,6 +83,8 @@ The clickable prototype lives in `design/prototype/` on `main`. It is a referenc
 - 2026-12-13: The save sheet has no AI chip. Category suggestions there come only from recent and frequent categories. AI suggestions go to Review.
 - 2026-12-13: Saving again never removes categories.
 - 2026-12-18 (Claude, for the owner to try; Issue #18): the phone's save sheet, from the top: "Saved to library" (or "Saved as a note") with the title or link under it and × on the right; "Categories" with the shared picker (search, suggested chips = most used, Browse all); "What caught your eye?" (two lines); a full-width Done. It sits at the bottom over the app the owner shared from; tapping above it is the same as Done. After it closes, the short "Saved · Undo" notice shows. Remind me is left out until reminders are built (Phase 5). If the phone isn't connected yet, the sheet still opens and says the save is kept on the phone.
+- 2026-12-18 (the owner, after trying build 19): the phone's save sheet layout is kept as it is. (Claude, for the owner to try; spec 2.1, SAVE-4): when the link is already saved, a line under the title says "Already saved · first on (date) · saved (n) times", counting this save; the categories it's in start ticked; its note shows above "Categories" under "Your note", 3 lines with "more"; after the sheet closes, the notice says "Saved again · Undo".
+- 2026-12-20: On the phone's save sheet, the "Already saved" line is a link with a › at its end: tapping it keeps the save and opens that bookmark in the Shoebox app (the owner's follow-up #7 to the banner). A link still waiting on the phone to upload shows the same line ending "· waiting to upload", not tappable.
 
 ## Library list and thumbnails
 
@@ -120,6 +123,7 @@ The clickable prototype lives in `design/prototype/` on `main`. It is a referenc
 - 2026-12-13: One notes field per bookmark (no separate "why I saved it" field).
 - 2026-12-14: If a note was changed on two devices before they synced, the note keeps both texts, oldest first, each under a small grey stamp such as "Phone · Today 08:12, offline". No banner and no "pick a version" panel (the owner chose this over a banner with a picker, an automatic merge, and "newest wins").
 - 2026-12-18 (Claude, the owner agreed to showing it): the Details tab shows the description (the page's summary) in small grey text under the meta line.
+- 2026-12-19: On the phone, swiping left or right in an open bookmark moves to the next or previous tab (Page · Reader · Saved copy · Details), following the thumb and snapping into place, also when the swipe starts on the live page in the Page tab. Tapping a tab still works. The owner asked for it so common actions work with one thumb. Desktop doesn't swipe.
 
 ## Rediscover
 
@@ -129,6 +133,7 @@ The clickable prototype lives in `design/prototype/` on `main`. It is a referenc
 ## Review
 
 - 2026-12-13: Each bookmark is one compact row: small type icon, title on one line, then small suggestion chips with ✓ and ✗, and the AI's reason in small grey text underneath (no ✨ icon on the reason).
+- 2026-12-18 (Claude's choice, the owner can change it): Review sits in the desktop sidebar under Browse, after Library, with the waiting count in the AI colour (amber). On the phone it is the third tab, after Library and Categories, with the same count as a small amber badge (spec 1b). Each approve or skip shows the usual Undo notice; "Approve all n" sits at the top.
 
 ## Categories
 
@@ -186,6 +191,7 @@ The clickable prototype lives in `design/prototype/` on `main`. It is a referenc
 - 2026-12-14: The Get started card's "Install the Android app" steps on desktop show a QR code to scan with the phone, as well as a link (the owner confirmed it's useful).
 
 - 2026-12-14: A photo or PDF bookmark has two tabs: Picture (or File) and Details. A photo shows large. A PDF shows its first page with the page count, size and an Open button that uses the phone's PDF viewer (the owner chose this over scrolling every page inside Shoebox). The top bar has Download instead of Open original.
+- 2026-12-18 (the owner): Empty Trash asks once AND then shows the Undo notice. Everything leaves the list at once, and Trash is emptied only when the notice goes without Undo (closing the page first leaves everything in Trash). Chosen over "ask only" (the one place without Undo) and "Undo only" (missing the notice means everything is gone with nothing stopping you first). Downside accepted: one more step than either alone.
 
 ## Settings
 
@@ -243,3 +249,7 @@ These follow the prototype's Filters sheet and Sort menu. Claude chose the detai
 
 ## Vivaldi extension
 - 2026-12-18 (the owner): The popup's button that takes back a just-saved page is a trash icon ("Move to Trash"), not ×, because the page goes to Trash. × in Shoebox means only closing or removing, never a destructive action. The popup also has an "Open library" button, and the toolbar button's right-click menu has "Open library".
+- 2026-12-19 (the owner): Move to Trash in the popup goes inside a ⋯ menu at the top right, as a red menu item, like Move to Trash in the app's ⋯ menus. It is no longer a visible icon. Open library goes in the same menu, above a dividing line, because a big Open library button gets in the way and won't be used much (Open library also stays in the toolbar button's right-click menu). Done is the one button at the bottom. The owner chose this because taking back a page you've just saved is rarely wanted and shouldn't be promoted up front. Chosen over a red outlined button with words at the bottom left (too loud for something just saved), a red trash icon at the bottom left, and a red trash icon at the top right. Downsides accepted: two clicks to take back an accidental save,. Replaces the trash icon from the 2026-12-18 decision.
+- 2026-12-19: While the extension saves a Reddit post's comments, a progress ring fills around the toolbar icon, and the popup shows the count ("Saving comments: 120 of 1,299. Keep this tab open.", then "Saved 423 of 1,299 comments."). The owner chose a ring over a number on the icon (the badge has room for about four characters, and a picture reads faster). The ring never looks full until the capture is done, so "done" stays clear even when a big thread stops short. The logo inside the ring is a full circle that meets the ring with no gap, and the ✓ badge is hidden while the ring fills and comes back when the comments are done (both the owner's calls, so the icon never says "done" twice or shows a gap).
+- 2026-12-19 (the owner): The first item in the toolbar button's right-click menu, "Shoebox" (drawn by the browser), opens Shoebox instead of the Chrome Web Store. This is done by setting the extension's home page (`homepage_url` in the manifest) to the Shoebox address. The extra "Open library" item there is removed, since it did the same thing. Downsides accepted: the browser's item always opens a new tab (the old item switched to an open Shoebox tab), and its address is fixed when the extension is built, so it doesn't follow a different address typed on the Connect screen.
+- 2026-12-19: Hovering over the toolbar icon while Reddit comments are saved shows the count ("Shoebox: saving comments, 274 of 3,708"), and after it's done says how many were kept (the owner asked for hover details). The ring now fills by comments loaded or by time used, whichever is further along: on big threads the capture stops at its time limit, and counting comments alone left the ring near a third and then jumped to done (the owner noticed). Loading speeds itself up while Reddit keeps answering and slows down as soon as it doesn't, because the owner found the fixed pace slow but Reddit blocks fast clicking.
