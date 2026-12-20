@@ -24,10 +24,10 @@ async function openPopup(
  * before the click finishes, which Playwright reports as an error; that's
  * only a problem if the popup stays open.
  */
-async function clickClosing(popup: Page, name: string) {
+async function clickClosing(popup: Page, name: string, role: "button" | "menuitem" = "button") {
   const closed = popup.waitForEvent("close");
   await popup
-    .getByRole("button", { name })
+    .getByRole(role, { name })
     .click()
     .catch((error: unknown) => {
       if (!popup.isClosed()) throw error;
@@ -188,7 +188,8 @@ test("× still takes the save back after the background was stopped", async ({
   const popup = await openPopup(context, extensionId, background, tab);
   await expect(popup.getByRole("status")).toHaveText("Saved to library");
   await stopBackground(popup, shoebox);
-  await clickClosing(popup, "Move to Trash");
+  await popup.getByRole("button", { name: "More" }).click();
+  await clickClosing(popup, "Move to Trash", "menuitem");
   await expect
     .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/cancel")?.body)
     .toMatchObject({ id: "bm-1" });
@@ -205,7 +206,8 @@ test("Cancel (×) takes a new save back (SAVE-6)", async ({
   await tab.goto(`${ADDRESS}/page/new`);
   const popup = await openPopup(context, extensionId, background, tab);
   await expect(popup.getByRole("status")).toHaveText("Saved to library");
-  await clickClosing(popup, "Move to Trash");
+  await popup.getByRole("button", { name: "More" }).click();
+  await clickClosing(popup, "Move to Trash", "menuitem");
   await expect
     .poll(() => {
       const save = shoebox.calls.find((c) => c.path === "/api/extension/save");
@@ -281,8 +283,9 @@ test("Open library keeps the save and opens Shoebox (spec 2.2)", async ({
   // The page tab is a Shoebox tab here, so it's the one brought forward.
   await tab.goto("about:blank");
   const library = context.waitForEvent("page");
+  await popup.getByRole("button", { name: "More" }).click();
   await popup
-    .getByRole("button", { name: "Open library" })
+    .getByRole("menuitem", { name: "Open library" })
     .click()
     .catch(() => {});
   await expect(await library).toHaveURL(`${ADDRESS}/`);
@@ -307,6 +310,8 @@ const redditPage = readFileSync(
       for (const [k, v] of Object.entries({ thingid: "t1_c7", parentid: "t1_c4", author: "hidden", score: "5", depth: "1" })) more.setAttribute(k, v);
       more.innerHTML = '<div slot="comment"><p>I was hidden</p></div>';
       document.querySelector("shreddit-comment-tree").append(more);
+      // Like Reddit's own loader, it's replaced by what it loaded.
+      document.querySelector("faceplate-partial").remove();
     });
   </script>`,
 );
@@ -349,8 +354,121 @@ test("saving a Reddit post sends its comments, hidden replies included (spec 3)"
     "c6",
   ]);
   expect(sent.capture.comments.find((c) => c.id === "c7")?.body).toBe("I was hidden");
+  // The popup, still open, says how many were kept (spec 3).
+  await expect(popup.getByText("Saved 7 comments.")).toBeVisible();
   // The page wasn't moved.
   expect(await tab.evaluate(() => window.scrollY)).toBe(0);
+});
+
+// Seen in Vivaldi (Dec 19): opening every loader at once made Reddit say
+// "You've been rate limited". Loaders start a couple at a time, speed up
+// while Reddit answers, and one Reddit didn't answer is tried once more.
+test("a Reddit post's hidden replies are opened gently, and retried once", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  test.slow();
+  await connect(context, extensionId, background);
+  const loaders = Array.from(
+    { length: 8 },
+    (_, i) =>
+      `<faceplate-partial loading="action" src="/svc/shreddit/more-comments/m${i}"><button>${i + 1} more replies</button></faceplate-partial>`,
+  ).join("");
+  const page = readFileSync(
+    new URL("../../../tests/fixtures/reddit/post.html", import.meta.url),
+    "utf8",
+  ).replace(
+    "</shreddit-comment-tree>",
+    `${loaders}</shreddit-comment-tree>
+    <script>
+      window.clicks = [];
+      for (const b of document.querySelectorAll("faceplate-partial button")) {
+        let tries = 0;
+        b.addEventListener("click", () => {
+          window.clicks.push(performance.now());
+          tries += 1;
+          // The first loader fails once (Reddit didn't answer), the rest load.
+          if (b.textContent !== "1 more replies" || tries > 1) b.closest("faceplate-partial").remove();
+        });
+      }
+    </script>`,
+  );
+  await context.route("https://www.reddit.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: page }),
+  );
+  const tab = await context.newPage();
+  await tab.goto(REDDIT_POST);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect.poll(() => badgeOf(background, REDDIT_POST)).toBe("");
+  await expect
+    .poll(() => shoebox.calls.some((c) => c.path === "/api/extension/reddit"), { timeout: 60_000 })
+    .toBe(true);
+  const clicks = await tab.evaluate(() => (window as unknown as { clicks: number[] }).clicks);
+  // The ✓ waits while the ring fills, and is back once the comments are done.
+  await expect.poll(() => badgeOf(background, REDDIT_POST)).toBe("✓");
+  // All 8 opened in the end, the one that failed twice; only 2 in the first round.
+  expect(clicks).toHaveLength(9);
+  expect(clicks[2]! - clicks[0]!).toBeGreaterThan(2000);
+});
+
+// Seen in Vivaldi (Dec 20): near the end of a big post Reddit said "Your
+// request has been rate limited, please take a break for 98 seconds". Once it
+// says so, nothing more is opened, and what loaded is still sent.
+test("a Reddit capture stops opening replies once Reddit says it's rate limited", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  test.slow();
+  await connect(context, extensionId, background);
+  const loaders = Array.from(
+    { length: 8 },
+    (_, i) =>
+      `<faceplate-partial loading="action" src="/svc/shreddit/more-comments/m${i}"><button>${i + 1} more replies</button></faceplate-partial>`,
+  ).join("");
+  const page = readFileSync(
+    new URL("../../../tests/fixtures/reddit/post.html", import.meta.url),
+    "utf8",
+  ).replace(
+    "</shreddit-comment-tree>",
+    `${loaders}</shreddit-comment-tree>
+    <div id="toaster"></div>
+    <script>
+      window.clicks = 0;
+      for (const b of document.querySelectorAll("faceplate-partial button")) {
+        b.addEventListener("click", () => {
+          window.clicks += 1;
+          b.closest("faceplate-partial").remove();
+          // Reddit's message sits in a pop-up component's shadow root.
+          const host = document.getElementById("toaster");
+          if (!host.shadowRoot) {
+            host.attachShadow({ mode: "open" }).innerHTML =
+              "<p>Your request has been rate limited, please take a break for 98 seconds and try again.</p>";
+          }
+        });
+      }
+    </script>`,
+  );
+  await context.route("https://www.reddit.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: page }),
+  );
+  const tab = await context.newPage();
+  await tab.goto(REDDIT_POST);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect
+    .poll(() => shoebox.calls.some((c) => c.path === "/api/extension/reddit"), { timeout: 30_000 })
+    .toBe(true);
+  // Only the first round (2) was opened; the comments already there were sent.
+  expect(await tab.evaluate(() => (window as unknown as { clicks: number }).clicks)).toBe(2);
+  const sent = shoebox.calls.find((c) => c.path === "/api/extension/reddit")!.body as {
+    capture: { comments: unknown[] };
+  };
+  expect(sent.capture.comments.length).toBeGreaterThan(0);
 });
 
 // Seen in Vivaldi (Dec 19): the save arrived but the comments never did,
@@ -418,4 +536,22 @@ test("the popup passes the accessibility scan", async ({ context, background, ex
   expect(
     results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).join(", ")}`),
   ).toEqual([]);
+});
+
+// Open library and Move to Trash are kept out of sight in the ⋯ menu (design
+// decisions 2026-12-19), with Move to Trash last.
+test("Open library and Move to Trash are in the ⋯ menu; Done is the one button", async ({
+  context,
+  background,
+  extensionId,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect(popup.getByRole("button", { name: "Move to Trash" })).toHaveCount(0);
+  await expect(popup.getByRole("button", { name: "Open library" })).toHaveCount(0);
+  await popup.getByRole("button", { name: "More" }).click();
+  await expect(popup.getByRole("menuitem")).toHaveText(["Open library", "Move to Trash"]);
 });

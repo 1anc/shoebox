@@ -3,7 +3,7 @@
 import { Archive, ArrowLeft, Plus, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { countFilters, noFilters, type Filters, type Sort } from "@shoebox/core/search/filters";
 import { Button } from "@shoebox/ui/components/button";
 import { EmptyState } from "@shoebox/ui/empty-state";
@@ -28,6 +28,7 @@ import type { LibraryBookmark } from "./types";
 import { useBackCloses } from "./use-back-closes";
 import { usePanelOpen } from "./use-panel-open";
 import { useListAddress } from "./use-list-address";
+import { useOpenAddress, useOpenFromAddress, type View } from "./use-open-address";
 import { useRefreshWhileProcessing } from "./use-refresh-while-processing";
 
 /** "favorite" or "archived" when that switch is the only filter on, else null. */
@@ -71,8 +72,16 @@ export function AppShell({
   const instant = typed.trim() !== query;
   const shown = instant ? quickFilter(bookmarks, typed) : bookmarks;
   const shownFor = instant ? typed.trim() : query;
-  const [activeId, setActiveId] = useState<string | null>(null);
+  // A reload keeps the open bookmark and its tab: they are in the address (Issue #86).
+  const fromAddress = useOpenFromAddress();
+  const [activeId, setActiveId] = useState<string | null>(fromAddress.id);
+  const [view, setView] = useState<View>(fromAddress.view);
   const [panelOpen, setPanelOpen] = usePanelOpen();
+  const [restoring] = useState(fromAddress.id !== null);
+  useEffect(() => {
+    // The address had a bookmark open, so the panel was open when it was left.
+    if (restoring) setPanelOpen(true);
+  }, [restoring, setPanelOpen]);
   const [newOpen, setNewOpen] = useState(false);
   // A new key per opening gives "+ New" a fresh, empty box (Issue #69).
   const [newKey, setNewKey] = useState(0);
@@ -101,6 +110,9 @@ export function AppShell({
   const active = bookmarks.find((b) => b.id === activeId) ?? null;
   const showPanel = panelOpen && active !== null;
   useBackCloses(showPanel, () => setActiveId(null));
+  // After useBackCloses, so on the phone it writes into the bookmark's own history step.
+  // Only bookmarks in the list can be open; with paging (#6) a reload may need to load one.
+  useOpenAddress(showPanel && active ? active.id : null, view);
   useRefreshWhileProcessing(bookmarks.filter((b) => b.processing).map((b) => b.id));
 
   /**
@@ -110,6 +122,8 @@ export function AppShell({
    */
   function open(id: string, count = true) {
     setActiveId(id);
+    // A bookmark always opens on Page (spec 6.1).
+    setView("page");
     setPanelOpen(true);
     if (count) {
       void bookmarkOpened(id).catch(() => {
@@ -293,6 +307,8 @@ export function AppShell({
           key={active.id}
           bookmark={active}
           categories={categories}
+          tab={view}
+          onTabChange={setView}
           onClose={() => setPanelOpen(false)}
         />
       ) : null}

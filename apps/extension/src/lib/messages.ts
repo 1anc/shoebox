@@ -56,3 +56,14 @@ export type RedditCaptured = {
   /** Null when the page showed no post. */
   capture: import("@shoebox/core/enrich/reddit-page").RedditCapture | null;
 };
+
+/** Sent by the Reddit tab after each round, so the toolbar ring and popup can show progress. */
+export type RedditProgress = {
+  type: "reddit-progress";
+  loaded: number;
+  /** What Reddit says the post has; null when the page doesn't say. */
+  total: number | null;
+  cap: number;
+  /** How far through its time limit the capture is, from 0 to 1. */
+  timeUsed: number;
+};
