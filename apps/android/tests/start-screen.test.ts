@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { PhoneState } from "../src/phone";
-import { startView, waitingLine } from "../src/start-screen";
+import { libraryAddress, startView, waitingLine } from "../src/start-screen";
 import { LIVE_SITE, shoeboxSite } from "../site";
 
 const state = (over: Partial<PhoneState> = {}): PhoneState => ({
@@ -49,5 +49,19 @@ describe("the Shoebox address a build uses", () => {
 
   it("refuses an address that isn't https", () => {
     expect(() => shoeboxSite({ SHOEBOX_SITE: "http://example.com" })).toThrow();
+  });
+});
+
+describe("opening one bookmark from the save sheet (#7)", () => {
+  it("opens the library with the bookmark the sheet asked for", () => {
+    expect(libraryAddress(state({ site: "https://shoebox.example" }))).toBe(
+      "https://shoebox.example",
+    );
+    expect(libraryAddress(state({ site: "https://shoebox.example", open: "" }))).toBe(
+      "https://shoebox.example",
+    );
+    expect(libraryAddress(state({ site: "https://shoebox.example", open: "0193-ab cd" }))).toBe(
+      "https://shoebox.example/?open=0193-ab%20cd",
+    );
   });
 });

@@ -1,11 +1,11 @@
-import { X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { CategoryPicker, type PickerCategory } from "@shoebox/ui/shoebox/category-picker";
 import { iconByName } from "@shoebox/ui/shoebox/icon-search";
-import { bannerText, shareKey, todayText } from "./already-saved";
+import { bannerText, shareKey, todayText, waitingMatch } from "./already-saved";
 import { sheet, type SheetStart } from "./sheet-bridge";
 
 /**
@@ -19,7 +19,9 @@ export function SaveSheet() {
   // Already saved (SAVE-4): checked against the phone's copy of the saved links.
   const [saved] = useState(() => {
     const key = start ? shareKey(start.text ?? "", start.subject ?? "") : null;
-    return key ? sheet.lookup(key) : null;
+    if (!key) return null;
+    // Saved on Shoebox, or shared earlier and still waiting on this phone to upload.
+    return sheet.lookup(key) ?? waitingMatch(key, sheet.waiting());
   });
   const [extra, setExtra] = useState<PickerCategory[]>([]);
   // The categories it's already in start ticked; a repeat save never removes them.
@@ -62,11 +64,22 @@ export function SaveSheet() {
               {start.kind === "note" ? "Saved as a note" : "Saved to library"}
             </h1>
             <p className="type-meta truncate text-ink-3">{start.title}</p>
-            {saved && (
+            {saved?.id ? (
+              // Opens the bookmark in Shoebox, to read it or see its whole Save history.
+              <button
+                type="button"
+                onClick={() => sheet.open(saved.id)}
+                className="type-small flex min-h-tap items-center gap-space-1 self-start text-left font-medium text-ink-2 underline-offset-2 hover:underline"
+              >
+                <span role="status">{bannerText(saved)}</span>
+                <Icon icon={ChevronRight} aria-hidden />
+                <span className="sr-only">Open it</span>
+              </button>
+            ) : saved ? (
               <p role="status" className="type-small font-medium text-ink-2">
-                {bannerText(saved)}
+                {bannerText(saved)} · waiting to upload
               </p>
-            )}
+            ) : null}
             {!start.connected && (
               <p className="type-small text-ink-3">
                 Kept on this phone. Open Shoebox to connect it, and it will upload.
