@@ -12,17 +12,21 @@ export async function GET(request: Request) {
   const auth = await extensionAuth(request);
   if (!auth.ok) return auth.response;
   const links: string[] = [];
+  const needsDetails: string[] = [];
   for (let from = 0; ; from += PAGE) {
     const { data, error } = await auth.supabase
       .from("bookmarks")
-      .select("normalized_url")
+      .select("normalized_url, processing_state")
       .is("deleted_at", null)
       .neq("normalized_url", "")
       .order("id")
       .range(from, from + PAGE - 1);
     if (error) return json({ error: "Couldn't load your saved links." }, 500);
-    links.push(...data.map((row) => row.normalized_url));
+    for (const row of data) {
+      links.push(row.normalized_url);
+      if (row.processing_state === "needs_details") needsDetails.push(row.normalized_url);
+    }
     if (data.length < PAGE) break;
   }
-  return json({ links });
+  return json({ links, needsDetails });
 }

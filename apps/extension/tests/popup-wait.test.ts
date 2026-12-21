@@ -25,6 +25,8 @@ function slowApi() {
     categories: vi.fn(async () => ({ categories: [], suggested: [] })),
     createCategory: vi.fn(async () => ({ id: "cat-new" })),
     addCategories: vi.fn(async () => ({ ok: true as const })),
+    redditImage: vi.fn(async () => ({ ok: true as const, position: 1, already: false })),
+    details: vi.fn(async () => ({ ok: true as const, id: "bm-1" })),
   };
   const reply = (already = false) =>
     answer({

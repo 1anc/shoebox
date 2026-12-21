@@ -12,11 +12,13 @@ import {
   type SetStateAction,
 } from "react";
 import { CategoriesPage, type CategoriesView } from "./categories-page";
+import { applyCategoryChange } from "./category-changes";
 import { CategoryManager } from "./category-manager";
 import { TIME_ZONE_COOKIE } from "./filter-counts";
 import { Sidebar } from "./sidebar";
 import { TabBar, tabOf } from "./tab-bar";
 import type { LibraryCategory, LibraryTag, PlaceCounts } from "./types";
+import { useInstant } from "./instant";
 import { UndoProvider } from "./undo";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
 
@@ -72,26 +74,39 @@ function placeOf(path: string): string | null {
   return m ? decodeURIComponent(m[1]!) : null;
 }
 
-/**
- * The part of the app that stays on screen while you move between the
- * Library, the Inbox and categories (spec 1b): the sidebar, and on the phone
- * the tab bar. Only the list reloads, so a click fetches one list and
- * nothing else.
- */
-export function Frame({
-  categories,
-  tags,
-  counts,
-  reviewCount = 0,
-  children,
-}: {
+type FrameProps = {
   categories: LibraryCategory[];
   tags: LibraryTag[];
   counts: PlaceCounts;
   /** Suggestions waiting in Review (spec 4.4). */
   reviewCount?: number;
   children: ReactNode;
-}) {
+};
+
+/**
+ * The part of the app that stays on screen while you move between the
+ * Library, the Inbox and categories (spec 1b): the sidebar, and on the phone
+ * the tab bar. Only the list reloads, so a click fetches one list and
+ * nothing else.
+ */
+export function Frame(props: FrameProps) {
+  // The Undo notice is shared by the whole frame, so it sits around it.
+  return (
+    <UndoProvider>
+      <FrameBody {...props} />
+    </UndoProvider>
+  );
+}
+
+function FrameBody({
+  categories: fromServer,
+  tags,
+  counts,
+  reviewCount = 0,
+  children,
+}: FrameProps) {
+  // The categories with the owner's latest changes shown at once (architecture pattern 14).
+  const [categories, actOnCategories] = useInstant(fromServer, applyCategoryChange);
   const here = placeOf(usePathname());
   // The place just clicked, until its list arrives: the sidebar marks it at
   // once and the list fades, so the click shows straight away.
@@ -134,9 +149,9 @@ export function Frame({
         trashCount: counts.trash,
       }}
     >
-      <UndoProvider>
+      <>
         <PullToRefresh onRefresh={refresh} refreshing={refreshing} />
-        <CategoryManager categories={categories}>
+        <CategoryManager categories={categories} act={actOnCategories}>
           <div className="min-h-dvh lg:grid lg:h-dvh lg:grid-cols-[var(--sidebar-w)_minmax(0,1fr)]">
             <Sidebar
               counts={counts}
@@ -168,7 +183,7 @@ export function Frame({
             }}
           />
         </CategoryManager>
-      </UndoProvider>
+      </>
     </FrameContext.Provider>
   );
 }
