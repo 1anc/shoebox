@@ -192,3 +192,57 @@ test.describe("categories (desktop sidebar)", () => {
     await expect(page.getByRole("alert")).toContainText("already a category called “food”");
   });
 });
+
+test.describe("the category picker on the Details tab", () => {
+  async function openPicker(page: Page) {
+    await page.goto("/");
+    await page.getByRole("button", { name: /sourdough starter/ }).click();
+    const panel = page.getByRole("region", { name: "Bookmark" });
+    await panel.getByRole("tab", { name: /Details/ }).click();
+    await slowServer(page);
+    await panel.getByRole("button", { name: "Change" }).click();
+    return { panel, picker: page.getByRole("dialog", { name: "Categories" }) };
+  }
+
+  test("ticking and creating categories show at once on a slow server", async ({ page }) => {
+    const { panel, picker } = await openPicker(page);
+    const search = picker.getByPlaceholder("Search or create a category");
+    await search.fill("Travel");
+    await picker.getByRole("button", { name: "Travel" }).click();
+    // A new category is made and ticked at once, without waiting for the server.
+    await search.fill("Pottery");
+    await picker.getByRole("button", { name: /Create “Pottery”/ }).click();
+    await expect(picker.getByRole("status")).toContainText("Created “Pottery”", AT_ONCE);
+    await search.fill("Pottery");
+    await expect(picker.getByRole("button", { name: "Pottery" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+      AT_ONCE,
+    );
+    await picker.getByRole("button", { name: "Done" }).click();
+    // The Details tab shows them at once.
+    await expect(panel.getByText("Pottery", { exact: true })).toBeVisible(AT_ONCE);
+    await expect(panel.getByText("Travel", { exact: true })).toBeVisible(AT_ONCE);
+    await expect(panel.getByText("Bread", { exact: true })).toBeVisible();
+    // Once the server has answered, they are still there.
+    await page.waitForTimeout(SLOW * 2 + 500);
+    await expect(panel.getByText("Pottery", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Travel", { exact: true })).toBeVisible();
+  });
+
+  test("a category change the server refuses goes back, with a notice", async ({ page }) => {
+    const { panel, picker } = await openPicker(page);
+    await slowServer(page, { fail: true });
+    const search = picker.getByPlaceholder("Search or create a category");
+    await search.fill("Travel");
+    await picker.getByRole("button", { name: "Travel" }).click();
+    await picker.getByRole("button", { name: "Done" }).click();
+    await expect(panel.getByText("Travel", { exact: true })).toBeVisible(AT_ONCE);
+    await expect(page.getByRole("status").last()).toContainText(
+      "Couldn't save that change",
+      AFTER_SERVER,
+    );
+    await expect(panel.getByText("Travel", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("Bread", { exact: true })).toBeVisible();
+  });
+});
