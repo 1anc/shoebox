@@ -11,6 +11,14 @@ describe("NeedsDetails", () => {
     expect(list().wanted(undefined)).toBeNull();
   });
 
+  it("matches the address a tab started from, before a redirect (#123)", () => {
+    const needs = new NeedsDetails(["example.com/s/share"]);
+    expect(needs.wanted("https://example.com/s/share", "https://example.com/post")).toBe(
+      "example.com/s/share",
+    );
+    expect(needs.wanted(undefined, "https://example.com/post")).toBeNull();
+  });
+
   it("tries each page once, and forgets a page once it is filled in", () => {
     const needs = list();
     needs.tryOnce("example.com/broken");

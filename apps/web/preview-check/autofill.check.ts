@@ -59,6 +59,32 @@ test("a needs-details page sent by the extension fills in its details", async ({
   });
   expect(sent.status()).toBe(200);
 
+  // A link that redirected (a Reddit share link, #123): saved under where the tab started.
+  const START = "https://example.com/autofill-start";
+  const { data: started } = await admin()
+    .from("bookmarks")
+    .insert({
+      owner_id: ownerId,
+      url: START,
+      normalized_url: normalizeLink(START),
+      site_name: "example.com",
+      saved_via: "web",
+      processing_state: "needs_details",
+    })
+    .select("id")
+    .single();
+  const redirected = await page.request.post("/api/extension/details", {
+    headers,
+    data: {
+      url: "https://example.com/autofill-landed",
+      startUrl: START,
+      html: PAGE,
+      contentType: "text/html",
+    },
+  });
+  expect(redirected.status()).toBe(200);
+  expect((await redirected.json()).id).toBe(started!.id);
+
   const { data: filled } = await admin()
     .from("bookmarks")
     .select("title, description, processing_state")
