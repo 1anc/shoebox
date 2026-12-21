@@ -1,0 +1,3 @@
+**2026-12-21: After signing in, Shoebox opens the page that was asked for, kept in a short-lived cookie.**
+
+The owner opened a preview link with a filter while signed out and landed on the plain Library after signing in (Issue #103). The sign-in redirect in `proxy.ts` now stores the page's path and address in an httpOnly cookie (`shoebox-return`, 30 minutes), and quick sign-in and `/auth/confirm` send the person there, then delete it. A cookie was chosen over a `?next=` address on the sign-in link because Supabase only sends email links back to addresses on its allowed list, and the email link has to be opened in the same browser anyway (spec 10). Only paths inside Shoebox are followed (`lib/return-to.ts`), so the cookie can't send anyone to another site.

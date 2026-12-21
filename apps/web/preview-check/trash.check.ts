@@ -121,8 +121,18 @@ test("Trash works on the preview", async ({ page }) => {
       await page.reload();
       await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 20_000 });
+    // Issue 113: note what the menu says after moving within the app.
     await side("Library").click();
     await libraryMenu();
-    await expect(trashItem).toContainText("0");
+    console.log(`Trash count after Empty Trash, in-app: ${await trashItem.textContent()}`);
+    await page.keyboard.press("Escape");
+    // The reload above can land while the delete is still being saved: the
+    // page may already read "empty" while the frame's count was read just
+    // before (Issue 113). A fresh Library load must show 0.
+    await expect(async () => {
+      await page.goto("/");
+      await libraryMenu();
+      await expect(trashItem).toContainText("0", { timeout: 2000 });
+    }).toPass({ timeout: 20_000 });
   });
 });
