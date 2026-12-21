@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { SLOW, slowServer } from "./support/instant";
 
 // The Trash screen (spec 4.5) on the made-up test library. Each test gets its
 // own `shoebox-test` cookie, so its changes are invisible to other tests.
@@ -98,6 +99,41 @@ test("Empty Trash asks once, offers Undo, then removes everything in Trash", asy
   }).toPass();
   await page.goto("/");
   await expect(page.getByRole("button", { name: /Quiet cafés/ })).toHaveCount(0);
+});
+
+// Issue 113: a reload while Empty Trash was still being saved loaded the
+// Trash count from before it, and moving around the app kept that count.
+test("reloading while Empty Trash is still saving asks first, so the Trash count stays right", async ({
+  page,
+}) => {
+  await page.clock.install();
+  await moveToTrash(page, /hip mobility/);
+  await page.goto("/trash");
+  await expect(page.getByText("1 item, newest first")).toBeVisible();
+  await slowServer(page);
+  await page.getByRole("button", { name: "Empty Trash" }).click();
+  await page
+    .getByRole("dialog", { name: "Delete 1 item forever?" })
+    .getByRole("button", { name: "Empty Trash" })
+    .click();
+  // The notice runs out, so the delete is sent; the server takes 3 seconds.
+  await page.clock.fastForward(16_000);
+  await expect(page.getByRole("status")).not.toContainText("Trash emptied");
+  // Reloading now asks "Leave page?"; staying lets the delete finish.
+  let asked = false;
+  page.once("dialog", (d) => {
+    asked = d.type() === "beforeunload";
+    void d.dismiss();
+  });
+  await page.reload({ timeout: 2000 }).catch(() => {});
+  await page.waitForTimeout(SLOW + 1000);
+  await page
+    .getByRole("link", { name: /^Library/ })
+    .first()
+    .click();
+  await page.getByRole("button", { name: "More for the Library" }).click();
+  await expect(page.getByRole("menuitem", { name: /Trash/ })).toContainText("0");
+  expect(asked).toBe(true);
 });
 
 test("Trash passes the accessibility scan", async ({ page }) => {

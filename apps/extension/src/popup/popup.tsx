@@ -3,6 +3,7 @@ import {
   CircleCheck,
   CloudOff,
   History,
+  Info,
   Library,
   MoreHorizontal,
   Plug,
@@ -19,11 +20,19 @@ import { iconByName } from "@shoebox/ui/shoebox/icon-search";
 import type { CategoryList } from "../lib/api";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@shoebox/ui/components/dropdown-menu";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@shoebox/ui/components/tooltip";
+import { ALL_SITES, AUTOFILL_TIP } from "../lib/autofill";
 import { captureKey, describeCapture, type CaptureStatus } from "../lib/capture-progress";
 import { startConnecting } from "../lib/connect";
 import { openLibrary } from "../lib/open-library";
@@ -200,6 +209,7 @@ export function Popup() {
               <Library />
               Open library
             </DropdownMenuItem>
+            <AutofillSwitch />
             <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
@@ -328,6 +338,52 @@ export function Popup() {
 }
 
 /** Not connected yet: where the owner connects the extension to their Shoebox (spec 10). */
+/**
+ * The opt-in switch for auto-fill (spec 2.2), with its tip in an ⓘ. On is
+ * the access to all sites itself: turning it on asks Vivaldi once, and
+ * turning it off gives the access back.
+ */
+function AutofillSwitch() {
+  const [on, setOn] = useState<boolean | null>(null);
+  useEffect(() => {
+    void chrome.permissions.contains(ALL_SITES).then(setOn);
+  }, []);
+  return (
+    <div className="flex items-center">
+      <DropdownMenuCheckboxItem
+        className="flex-1"
+        checked={on ?? false}
+        disabled={on === null}
+        aria-describedby="autofill-tip"
+        // The menu stays open, so the tick shows the answer.
+        onSelect={(event) => event.preventDefault()}
+        onCheckedChange={(want) => {
+          setOn(want);
+          void (want ? chrome.permissions.request(ALL_SITES) : chrome.permissions.remove(ALL_SITES))
+            .catch(() => false)
+            .then(() => chrome.permissions.contains(ALL_SITES))
+            .then(setOn);
+        }}
+      >
+        Fill in missing details
+      </DropdownMenuCheckboxItem>
+      <TooltipProvider>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <span aria-hidden className="px-2 text-muted-foreground">
+              <Icon icon={Info} size="xs" />
+            </span>
+          </TooltipTrigger>
+          <TooltipContent className="max-w-64">{AUTOFILL_TIP}</TooltipContent>
+        </Tooltip>
+      </TooltipProvider>
+      <span id="autofill-tip" className="sr-only">
+        {AUTOFILL_TIP}
+      </span>
+    </div>
+  );
+}
+
 function ConnectView() {
   const [address, setAddress] = useState(DEFAULT_ADDRESS);
   const [problem, setProblem] = useState<string | null>(null);

@@ -1,6 +1,6 @@
 "use client";
 
-import { buildTree, flatten, moveTargets } from "@shoebox/core/organize";
+import { buildTree, flatten, moveTargets, nameProblem } from "@shoebox/core/organize";
 import { Ellipsis, FolderInput, Pencil, Pin, PinOff, Shapes, Trash2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
@@ -39,8 +39,9 @@ import {
   setCategoryIcon,
   trashCategory,
 } from "./category-actions";
+import type { CategoryChange } from "./category-changes";
+import type { Instant } from "./instant";
 import type { LibraryCategory } from "./types";
-import { useUndo } from "./undo";
 import { useRecentIcons } from "./use-recent-icons";
 
 type Action = "rename" | "move" | "trash" | "icon";
@@ -60,9 +61,12 @@ const ManageContext = createContext<Manage | null>(null);
  */
 export function CategoryManager({
   categories,
+  act,
   children,
 }: {
   categories: LibraryCategory[];
+  /** Takes an action at once (instant.tsx); the server confirms behind it. */
+  act: (action: Instant<CategoryChange>) => void;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -70,9 +74,6 @@ export function CategoryManager({
   const [action, setAction] = useState<Action | null>(null);
   const [target, setTarget] = useState<LibraryCategory | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  // The Undo notice is shared with the rest of the frame (undo.tsx).
-  const setUndo = useUndo();
 
   // Rename
   const [name, setName] = useState("");
@@ -93,15 +94,16 @@ export function CategoryManager({
   const subtree = target ? inside(target.id) : [];
 
   const manage: Manage = {
-    async pin(c) {
-      // The server action refreshes the frame itself (revalidatePath).
-      await pinCategory(c.id, !c.pinned);
+    pin(c) {
+      act({
+        change: { id: c.id, set: { pinned: !c.pinned } },
+        run: () => pinCategory(c.id, !c.pinned),
+      });
     },
     start(a, c) {
       setTarget(c);
       setAction(a);
       setProblem(null);
-      setBusy(false);
       setName(c.name);
       setFind("");
       setInbox(null);
@@ -119,50 +121,67 @@ export function CategoryManager({
     setAction(null);
   }
 
-  async function run(work: () => Promise<{ ok: true } | { ok: false; error: string }>) {
-    setBusy(true);
-    const done = await work();
-    setBusy(false);
-    if (!done.ok) {
-      setProblem(done.error);
-      return false;
-    }
+  // Every change shows at once and the dialog closes; the server confirms
+  // behind it, and a refusal puts it back with a notice (architecture pattern 14).
+  function rename(c: LibraryCategory, to: string) {
+    const name = to.trim();
+    // The name rules are checked here first, so a clash keeps the box open.
+    const clash = nameProblem(name, c.parent_id, categories, c.id);
+    if (clash) return setProblem(clash);
     close();
-    return true;
-  }
-
-  async function rename(c: LibraryCategory, to: string) {
-    const from = c.name;
-    if (!(await run(() => renameCategory(c.id, to)))) return;
-    setUndo({ text: `Renamed to “${to.trim()}”`, back: () => renameCategory(c.id, from) });
-  }
-
-  async function move(c: LibraryCategory, to: LibraryCategory | null) {
-    const from = c.parent_id;
-    if (!(await run(() => moveCategory(c.id, to?.id ?? null)))) return;
-    setUndo({
-      text: to ? `Moved “${c.name}” into “${to.name}”` : `Moved “${c.name}” to the top level`,
-      back: () => moveCategory(c.id, from),
+    act({
+      change: { id: c.id, set: { name } },
+      run: () => renameCategory(c.id, name),
+      text: `Renamed to “${name}”`,
+      undo: {
+        change: { id: c.id, set: { name: c.name } },
+        run: () => renameCategory(c.id, c.name),
+      },
     });
   }
 
-  async function changeIcon(c: LibraryCategory, to: string) {
-    const from = c.icon;
-    if (!(await run(() => setCategoryIcon(c.id, to)))) return;
-    rememberIcon(to);
-    setUndo({ text: `Icon changed for “${c.name}”`, back: () => setCategoryIcon(c.id, from) });
+  function move(c: LibraryCategory, to: LibraryCategory | null) {
+    const from = c.parent_id;
+    const clash = nameProblem(c.name, to?.id ?? null, categories, c.id);
+    if (clash) return setProblem("There's already a category with this name there.");
+    close();
+    act({
+      change: { id: c.id, set: { parent_id: to?.id ?? null } },
+      run: () => moveCategory(c.id, to?.id ?? null),
+      text: to ? `Moved “${c.name}” into “${to.name}”` : `Moved “${c.name}” to the top level`,
+      undo: { change: { id: c.id, set: { parent_id: from } }, run: () => moveCategory(c.id, from) },
+    });
   }
 
-  async function trash() {
+  function changeIcon(c: LibraryCategory, to: string) {
+    const from = c.icon;
+    close();
+    rememberIcon(to);
+    act({
+      change: { id: c.id, set: { icon: to } },
+      run: () => setCategoryIcon(c.id, to),
+      text: `Icon changed for “${c.name}”`,
+      undo: { change: { id: c.id, set: { icon: from } }, run: () => setCategoryIcon(c.id, from) },
+    });
+  }
+
+  function trash() {
     if (!target) return;
     const gone = new Set([target.id, ...subtree]);
-    const ok = await run(() => trashCategory(target.id));
-    if (!ok) return;
+    const branch = categories.filter((c) => gone.has(c.id));
     const id = target.id;
-    setUndo({ text: `“${target.name}” moved to Trash`, back: () => restoreCategory(id) });
-    // The open category went to Trash: go back to the Library.
+    close();
+    // The open category is going to Trash: go back to the Library first, so the
+    // server's answer reloads the Library rather than a category page that no
+    // longer exists, which could leave you on it (Issue 98).
     const open = /^\/c\/([^/]+)/.exec(path)?.[1];
     if (open && gone.has(decodeURIComponent(open))) router.push("/");
+    act({
+      change: { hide: [...gone] },
+      run: () => trashCategory(id),
+      text: `“${target.name}” moved to Trash`,
+      undo: { change: { put: branch }, run: () => restoreCategory(id) },
+    });
   }
 
   const targets = target && action === "move" ? moveTargets(target.id, categories) : [];
@@ -180,7 +199,7 @@ export function CategoryManager({
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              if (target) void rename(target, name);
+              if (target) rename(target, name);
             }}
             className="flex flex-col gap-space-4"
           >
@@ -208,7 +227,7 @@ export function CategoryManager({
               <Button type="button" variant="outline" onClick={close}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy || !name.trim() || name.trim() === target?.name}>
+              <Button type="submit" disabled={!name.trim() || name.trim() === target?.name}>
                 Rename
               </Button>
             </DialogFooter>
@@ -237,8 +256,7 @@ export function CategoryManager({
               <li key={n?.category.id ?? "top"}>
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => target && void move(target, n?.category ?? null)}
+                  onClick={() => target && move(target, n?.category ?? null)}
                   className="type-control flex min-h-control-sm w-full items-center rounded-sm px-space-2 text-left hover:bg-surface-sunken"
                 >
                   {n === null ? (
@@ -289,8 +307,8 @@ export function CategoryManager({
               {justCreated ? "Skip" : "Cancel"}
             </Button>
             <Button
-              disabled={busy || icon === target?.icon}
-              onClick={() => target && void changeIcon(target, icon)}
+              disabled={icon === target?.icon}
+              onClick={() => target && changeIcon(target, icon)}
             >
               Use this icon
             </Button>
@@ -315,9 +333,7 @@ export function CategoryManager({
             <Button variant="outline" onClick={close}>
               Cancel
             </Button>
-            <DangerButton disabled={busy} onClick={() => void trash()}>
-              Move to Trash
-            </DangerButton>
+            <DangerButton onClick={trash}>Move to Trash</DangerButton>
           </DangerDialogFooter>
         </DialogContent>
       </Dialog>

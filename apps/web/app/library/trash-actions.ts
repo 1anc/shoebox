@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabase } from "@/lib/supabase/server";
-import { changedTestLibrary, testChanges, testTrashed } from "./test-library";
+import { changedTestLibrary, testChanges, testServerMood, testTrashed } from "./test-library";
 
 type Done = { ok: true } | { ok: false; error: string };
 
@@ -53,6 +53,8 @@ export async function emptyTrash(): Promise<Done> {
   const supabase = await createSupabase();
   if (!supabase) {
     if (process.env.SHOEBOX_TEST_LIBRARY !== "1") return notSetUp;
+    if ((await testServerMood()).fail)
+      return { ok: false, error: "Couldn't empty Trash. Nothing was deleted; try again." };
     const changes = await testChanges();
     for (const b of await changedTestLibrary())
       if (b.trashed) changes.set(b.id, { ...changes.get(b.id), gone: true });
