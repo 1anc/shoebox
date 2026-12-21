@@ -65,6 +65,10 @@ test.describe("on the phone", () => {
     await page.reload();
     const panel = panelOf(page);
     await expect(panel).toBeVisible();
+    // The bookmark's own Back step is added once the page has started up
+    // (use-back-closes.ts). Pressing Back before that leaves the app's page,
+    // as on any web page that hasn't loaded yet (Issue #129).
+    await page.waitForFunction(() => "shoeboxBookmark" in ((history.state as object) ?? {}));
     await page.goBack();
     await expect(panel).toHaveCount(0);
     await expect(page).toHaveURL("/");
