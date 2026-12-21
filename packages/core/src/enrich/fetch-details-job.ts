@@ -67,7 +67,8 @@ export async function fetchDetailsJob(
 
 /**
  * With the details in, AI can suggest categories (spec 4.4). They wait in
- * Review; a missing job only means no suggestions for this bookmark.
+ * Review; a missing job only means no suggestions for this bookmark. That
+ * job queues the AI tags when it's done (spec 4.3).
  */
 async function queueSuggestions(db: OwnerDb, bookmarkId: string): Promise<void> {
   const next = await db.insert("jobs", { type: "suggest_categories", bookmark_id: bookmarkId });
