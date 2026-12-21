@@ -257,6 +257,7 @@ export type Database = {
           created_at: string;
           id: string;
           merged_from: string | null;
+          model: string | null;
           owner_id: string;
           removed_at: string | null;
           tag_id: string;
@@ -270,6 +271,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           merged_from?: string | null;
+          model?: string | null;
           owner_id?: string;
           removed_at?: string | null;
           tag_id: string;
@@ -282,6 +284,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           merged_from?: string | null;
+          model?: string | null;
           owner_id?: string;
           removed_at?: string | null;
           tag_id?: string;
@@ -1427,7 +1430,12 @@ export type Database = {
       import_status: "uploading" | "queued" | "running" | "done" | "undone";
       job_status: "queued" | "running" | "done" | "failed";
       job_type:
-        "fetch_details" | "import_batch" | "read_page" | "suggest_categories" | "suggest_icon";
+        | "fetch_details"
+        | "import_batch"
+        | "read_page"
+        | "suggest_categories"
+        | "suggest_icon"
+        | "suggest_tags";
       processing_state: "pending" | "done" | "needs_details";
       saved_via: "android" | "extension" | "web" | "import";
       snapshot_kind: "page" | "raindrop" | "wayback" | "extension";
@@ -1560,6 +1568,7 @@ export const Constants = {
         "read_page",
         "suggest_categories",
         "suggest_icon",
+        "suggest_tags",
       ],
       processing_state: ["pending", "done", "needs_details"],
       saved_via: ["android", "extension", "web", "import"],
