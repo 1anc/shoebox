@@ -44,7 +44,21 @@ export async function resetTestUser(): Promise<string> {
     const removed = await db.from(table).delete().eq("owner_id", user.id);
     if (removed.error) throw new Error(`Couldn't clear ${table}: ${removed.error.message}`);
   }
+  // Test runs get the stand-in AI (apps/web/lib/jobs/stand-in-ai.ts), so they
+  // don't use up the real AI's daily allowance (decided 2026-12-21). Only the
+  // one step that checks real suggestions switches it off with useRealAi().
+  await setAiMark(user.id, "stand-in");
   return user.id;
+}
+
+/** Lets the test user's next AI jobs go to the real AI, for the one step that checks it. */
+export async function useRealAi(ownerId: string): Promise<void> {
+  await setAiMark(ownerId, null);
+}
+
+async function setAiMark(ownerId: string, ai: "stand-in" | null): Promise<void> {
+  const { error } = await admin().auth.admin.updateUserById(ownerId, { app_metadata: { ai } });
+  if (error) throw new Error(`Couldn't set the test user's AI mark: ${error.message}`);
 }
 
 /** A one-time sign-in address for the test user, made without sending an email. */
