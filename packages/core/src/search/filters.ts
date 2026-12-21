@@ -164,8 +164,8 @@ export function countFilters(f: Filters): number {
   );
 }
 
-/** Where a list is: the whole Library, the Inbox, Favorites, Archive, or one category. */
-export type FilterPlace = "library" | "inbox" | "favorites" | "archive" | { category: string };
+/** Where a list is: the whole Library, the Inbox, or one category. */
+export type FilterPlace = "library" | "inbox" | { category: string };
 
 /** What the database functions take (see the filters migration). */
 export function toDatabaseFilters(f: Filters, place: FilterPlace, timeZone: string) {

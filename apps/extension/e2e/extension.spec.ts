@@ -84,6 +84,42 @@ test("EXT-1: the popup saves the current page at once, with the note typed", asy
     .toMatchObject({ id: "bm-1", note: "The bit about starters" });
 });
 
+// Spec 2.2: the popup shows the same fields as the phone's save sheet.
+test("the popup's categories are ticked and added with Done; a saved page's start ticked", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  // The extension keeps its own copy of the categories, so the popup shows them at once.
+  await expect
+    .poll(() =>
+      background.evaluate(async () => !!(await chrome.storage.local.get("categories")).categories),
+    )
+    .toBe(true);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await popup.getByRole("button", { name: "Travel" }).click();
+  await expect(popup.getByRole("button", { name: "Travel" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await clickClosing(popup, "Done");
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/bookmark-categories")?.body)
+    .toEqual({ id: "bm-1", categoryIds: ["cat-travel"] });
+
+  // Saved before: the categories it's already in start ticked (SAVE-4).
+  const again = await openPopup(context, extensionId, background, tab);
+  await expect(again.getByRole("button", { name: "Recipes" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+});
+
 // Bug #132: the note box and Done waited for Shoebox's answer.
 test("the popup can be used before Shoebox answers (EXT-1)", async ({
   context,
