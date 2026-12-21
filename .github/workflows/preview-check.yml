@@ -41,9 +41,8 @@ jobs:
         run: |
           id=$(gh api "repos/${{ github.repository }}/check-runs" \
             -f name="Preview check" -f head_sha="${{ github.sha }}" -f status=queued \
-            -f details_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
             -f "output[title]=Waiting for its turn" \
-            -f "output[summary]=One preview check runs at a time against the staging database." \
+            -f "output[summary]=One preview check runs at a time against the staging database. [Open the run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})" \
             --jq .id)
           echo "check_id=$id" >> "$GITHUB_OUTPUT"
 
@@ -135,6 +134,7 @@ jobs:
             cancelled) conclusion=cancelled; title="Cancelled: start it again"; text="Another run took its place in the one-at-a-time queue, or it was stopped. Start it again." ;;
             *) conclusion=cancelled; title="Did not run: start it again"; text="The check did not run ($RESULT). Start it again." ;;
           esac
+          run="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
           gh api -X PATCH "repos/${{ github.repository }}/check-runs/${{ needs.queued.outputs.check_id }}" \
             -f status=completed -f conclusion="$conclusion" \
-            -f "output[title]=$title" -f "output[summary]=$text"
+            -f "output[title]=$title" -f "output[summary]=$text [Open the run]($run)"
