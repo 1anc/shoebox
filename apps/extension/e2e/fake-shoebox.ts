@@ -49,7 +49,9 @@ async function readBody(request: IncomingMessage): Promise<{ json: unknown; byte
 export function startFakeShoebox(port: number) {
   const calls: Call[] = [];
   /** Links already in the library, in their duplicate-spotting form. */
-  const links = new Set<string>(["127.0.0.1/page/old"]);
+  const links = new Set<string>(["127.0.0.1/page/old", "127.0.0.1/page/broken"]);
+  /** Saved links Shoebox couldn't read ("needs details"). */
+  const needsDetails = new Set<string>(["127.0.0.1/page/broken"]);
   let offline = false;
   /** How long the save call takes, like a slow cold start on a preview. */
   let saveDelay = 0;
@@ -92,10 +94,16 @@ export function startFakeShoebox(port: number) {
         return response.end(connectPage);
       case "/page/new":
       case "/page/old":
+      case "/page/broken":
         response.writeHead(200, { "content-type": "text/html" });
         return response.end(`<title>Page ${url.pathname.slice(6)}</title><p>Hello</p>`);
       case "/api/extension/links":
-        return send(200, { links: [...links] });
+        return send(200, { links: [...links], needsDetails: [...needsDetails] });
+      case "/api/extension/details": {
+        const key = normalizeLink((body as { url: string }).url);
+        if (!needsDetails.delete(key)) return send(404, { ok: false });
+        return send(200, { ok: true, id: "bm-broken" });
+      }
       case "/api/extension/save": {
         await new Promise((resolve) => setTimeout(resolve, saveDelay));
         const page = body as { url: string };

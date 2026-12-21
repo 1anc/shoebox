@@ -31,10 +31,12 @@ import {
   type SaveRecord,
 } from "./lib/saver";
 import { SavedLinks } from "./lib/saved-links";
+import { ALL_SITES, MAX_PAGE_CHARS, NeedsDetails, readOpenPage } from "./lib/autofill";
 import { chromeSessionStore, sessionFromConnect } from "./lib/session";
 
 const api = createApi(chromeSessionStore);
 let saved = new SavedLinks();
+let needsDetails = new NeedsDetails();
 /** Set once the saved links are loaded from storage after the background wakes. */
 const ready = loadSavedLinks();
 
@@ -53,6 +55,8 @@ const outbox: OutboxStore = {
 async function loadSavedLinks() {
   const { savedLinks } = await chrome.storage.local.get("savedLinks");
   saved = new SavedLinks((savedLinks as string[] | undefined) ?? []);
+  const { needsDetails: needing } = await chrome.storage.local.get("needsDetails");
+  needsDetails = new NeedsDetails((needing as string[] | undefined) ?? []);
 }
 
 function remember(normalizedUrl: string) {
@@ -84,13 +88,15 @@ async function refreshCategories() {
 async function refreshSavedLinks() {
   void refreshCategories();
   try {
-    const { links } = await api.links();
+    const { links, needsDetails: needing = [] } = await api.links();
     saved = new SavedLinks(links);
-    await chrome.storage.local.set({ savedLinks: links });
+    needsDetails = new NeedsDetails(needing);
+    await chrome.storage.local.set({ savedLinks: links, needsDetails: needing });
   } catch (error) {
     if (error instanceof SignedOutError) {
       saved = new SavedLinks();
-      await chrome.storage.local.remove("savedLinks");
+      needsDetails = new NeedsDetails();
+      await chrome.storage.local.remove(["savedLinks", "needsDetails"]);
     }
     // Offline: keep the list we have and try again at the next refresh.
   }
@@ -129,10 +135,49 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   // A new page in the tab: an earlier Reddit capture's progress no longer applies.
   if (change.url) void chrome.storage.session.remove(captureKey(tabId));
   if (change.url || change.status === "complete") void markTab(tabId, tab.url);
+  if (change.status === "complete") void autofill(tabId, tab.url);
 });
 chrome.tabs.onActivated.addListener(async ({ tabId }) => {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   if (tab) await markTab(tabId, tab.url);
+});
+
+// Auto-fill for "needs details" bookmarks (spec 2.2, DET-1) ---------------------
+
+/**
+ * A page Shoebox couldn't read was opened: with the owner's switch on (access
+ * to all sites), the page as the tab shows it is sent, and Shoebox reads its
+ * details from that. Any other page is never read or sent.
+ */
+async function autofill(tabId: number, url: string | undefined) {
+  await ready;
+  const key = needsDetails.wanted(url);
+  if (!key || !(await chrome.permissions.contains(ALL_SITES))) return;
+  needsDetails.tryOnce(key);
+  try {
+    const [result] = await chrome.scripting.executeScript({
+      target: { tabId },
+      func: readOpenPage,
+      args: [MAX_PAGE_CHARS],
+    });
+    const page = result?.result as ReturnType<typeof readOpenPage> | undefined;
+    if (!page?.html) return;
+    await api.details(page);
+    needsDetails.done(key);
+    await chrome.storage.local.set({ needsDetails: needsDetails.toArray() });
+  } catch (error) {
+    // Offline, signed out or a page that can't be read: it's tried again
+    // after the list is next fetched. The bookmark stays as it was.
+    console.warn("Couldn't fill in the details", error);
+  }
+}
+
+/** The switch was just turned on: fill in the pages that are already open. */
+chrome.permissions.onAdded.addListener(async () => {
+  if (!(await chrome.permissions.contains(ALL_SITES))) return;
+  for (const tab of await chrome.tabs.query({ status: "complete" })) {
+    if (tab.id !== undefined) void autofill(tab.id, tab.url);
+  }
 });
 
 // Saving from the popup (EXT-1) -------------------------------------------------
