@@ -1,15 +1,11 @@
 import { expect, test, type Page } from "@playwright/test";
+import { AFTER_SERVER, AT_ONCE, SLOW, slowServer } from "./support/instant";
 
 // Every action shows its result at once, while the server is still working,
 // and a refused change goes back with a plain-English notice (architecture
 // pattern 14, spec 1: feedback within 100 ms). The test server is slowed down
 // with the `shoebox-slow` cookie and made to refuse with `shoebox-fail`
 // (testServerMood in app/library/test-library.ts).
-
-/** How long the slowed-down server takes for each change. */
-const SLOW = 3000;
-/** The screen must have changed well before the server answers. */
-const AT_ONCE = { timeout: 1000 };
 
 test.beforeEach(async ({ page, context }, info) => {
   await page.route(/^https:\/\/(?!localhost)/, (route) => route.abort());
@@ -19,15 +15,6 @@ test.beforeEach(async ({ page, context }, info) => {
 });
 
 const mine = (project: string) => (project === "phone" ? /Quiet cafés/ : /hip mobility/);
-
-async function slowServer(page: Page, fail = false) {
-  await page
-    .context()
-    .addCookies([
-      { name: "shoebox-slow", value: String(SLOW), url: "http://localhost:3100" },
-      ...(fail ? [{ name: "shoebox-fail", value: "1", url: "http://localhost:3100" }] : []),
-    ]);
-}
 
 async function openBookmark(page: Page, title: RegExp) {
   const open = page.getByRole("region", { name: "Bookmark" });
@@ -84,7 +71,7 @@ test("a change the server refuses goes back, with a plain-English notice", async
   const title = mine(info.project.name);
   const list = page.getByRole("list", { name: "Bookmarks" });
   await page.goto("/");
-  await slowServer(page, true);
+  await slowServer(page, { fail: true });
 
   const panel = await openBookmark(page, title);
   await panel.getByRole("button", { name: "More" }).click();
@@ -94,9 +81,7 @@ test("a change the server refuses goes back, with a plain-English notice", async
   await page.waitForTimeout(500);
   await expect(list.getByRole("button", { name: title })).toHaveCount(0);
   // …then the server says no: the bookmark comes back and the notice says why.
-  await expect(page.getByRole("status")).toContainText("Couldn't save that change", {
-    timeout: SLOW + 3000,
-  });
+  await expect(page.getByRole("status")).toContainText("Couldn't save that change", AFTER_SERVER);
   await expect(list.getByRole("button", { name: title })).toBeVisible();
 });
 

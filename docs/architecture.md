@@ -135,7 +135,7 @@ Each module has one job, and other modules use it only through its exported func
     - Delete forever and Empty Trash also change the screen at once, but the server deletes only once their Undo notice has gone without Undo (the notice's `commit`), because those can't be taken back.
     - Honest exceptions, which wait for the server's answer and show a "working…" state instead: signing in, connecting the phone or the extension, imports, and anything whose result only the server knows, such as AI suggestions, search results and Reader text.
     - While a change is still on its way to the server, closing or reloading the page asks "Leave page?" first (the browser's own question), so a change shown on screen is never lost. The helper does this itself.
-    - Browser tests prove it: the test server can be slowed down (`shoebox-slow` cookie) or made to refuse (`shoebox-fail`), see `e2e/instant-actions.spec.ts`. Every new action gets such a test.
+    - Browser tests prove it, with the shared helpers in `apps/web/e2e/support/instant.ts`: `slowServer(page)` makes the test server take 3 seconds per change (`shoebox-slow` cookie; `{ fail: true }` makes it refuse, `shoebox-fail`), and `AT_ONCE` fails a check if the screen hasn't changed within 0.5 seconds. Every action's test checks the change itself, its Undo notice, and Undo putting things back (see `e2e/instant-actions.spec.ts`).
 
 ## Data model
 
