@@ -46,6 +46,11 @@ test("tags work on the preview", async ({ page }) => {
   }
 
   async function tagsOf(title: RegExp) {
+    // Changes show at once and save in the background (spec 1): wait for any
+    // save on screen to finish first, or the reload would leave it behind.
+    await expect(page.locator('ul[aria-label="Tags"][aria-busy="true"]')).toHaveCount(0, {
+      timeout: 15_000,
+    });
     await page.goto("/");
     await list.getByRole("button", { name: title }).click();
     await panel.getByRole("tab", { name: /Details/ }).click();
