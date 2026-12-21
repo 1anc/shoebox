@@ -196,6 +196,8 @@ describe("suggest_categories job", () => {
     // The request carried the category tree with an example title.
     const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
     expect(body.contents[0].parts[0].text).toContain('c2: Food › Bread (e.g. "Baguette at home")');
+    // AI tags come next, once the suggestions are stored (spec 4.3).
+    expect(t.jobs).toMatchObject([{ type: "suggest_tags", bookmark_id: "b1" }]);
   });
 
   it("asks only once per bookmark, so skipped suggestions don't return", async () => {
@@ -209,6 +211,8 @@ describe("suggest_categories job", () => {
       now,
     });
     expect(fetchMock).not.toHaveBeenCalled();
+    // Re-processing still gets its tags looked at; that job keeps its own rules.
+    expect(t.jobs).toMatchObject([{ type: "suggest_tags" }]);
   });
 
   it("skips imported bookmarks and bookmarks in Trash", async () => {

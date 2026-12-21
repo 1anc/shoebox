@@ -184,7 +184,8 @@ export async function seedRows(
 /** Reads the test user's rows from staging, to check what a screen did. */
 export async function readRows(
   ownerId: string,
-  table: "ai_suggestions" | "bookmark_categories" | "categories" | "jobs",
+  table:
+    "ai_suggestions" | "bookmark_categories" | "bookmark_tags" | "categories" | "jobs" | "tags",
 ) {
   const { data, error } = await admin().from(table).select("*").eq("owner_id", ownerId);
   if (error) throw new Error(`Couldn't read ${table}: ${error.message}`);
