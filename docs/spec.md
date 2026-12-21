@@ -582,7 +582,7 @@ Insights show what the bookmark history says about the owner's interests, habits
 2. **Staging first.** The full import runs on the staging copy. The owner spot-checks it there, and only then does it run on live.
 3. **Backup first.** A fresh backup is taken just before the live import.
 4. **Nothing silently dropped.** Every row in the file ends up as exactly one of: imported, merged into an existing bookmark, or skipped with a reason. The numbers must add up to the row count, or the import stops. Skipped rows can be downloaded as a list.
-5. **Count checks.** Bookmarks per category after the import are compared with the counts in the source (for Raindrop, per collection), and any mismatch is shown.
+5. **Count checks.** Bookmarks per category after the import are compared with the counts in the source (for Raindrop, per collection), and any mismatch is shown. If the check can't run (for example the database doesn't answer), the screen says so and offers Check again, instead of showing counts it didn't make.
 6. **Spot-check screen.** 20 random imported items are shown side by side with their original row.
 7. **Originals kept.** The uploaded file is stored, and each imported item keeps its original row, so details can be re-read later without re-importing.
 8. **Undo a whole import.** Every item is tagged with its import run. "Undo this import" removes what that run added and reverses its merges.
