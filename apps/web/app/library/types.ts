@@ -30,7 +30,8 @@ export type LibraryBookmark = {
   /** Where the first save came from (bookmarks.saved_via), for the Save history. */
   savedVia?: "android" | "extension" | "web" | "import";
   categories: CategoryRef[];
-  tags: { name: string; ai?: boolean }[];
+  /** Live tags, A to Z. `ai`: added by AI (spec 4.3). */
+  tags: TagRef[];
   note?: string;
   /** The page's own summary (bookmarks.description; Raindrop's excerpt for imports). */
   description?: string;
@@ -68,3 +69,9 @@ export type TrashItem = { id: string; title: string; deletedAt: string } & (
       subcategories: number;
     }
 );
+
+/** A tag as shown on a bookmark. */
+export type TagRef = { id: string; name: string; ai?: boolean };
+
+/** A tag of the library (spec 4.3), with how many live bookmarks have it. */
+export type LibraryTag = { id: string; name: string; aliases: string[]; count: number };

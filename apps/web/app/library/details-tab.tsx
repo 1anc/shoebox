@@ -1,8 +1,8 @@
-import { Tag } from "@shoebox/ui/shoebox/tag";
 import { SiteMark } from "./bookmark-row";
 import { CategoryEditor } from "./category-editor";
 import { NeedsDetails } from "./needs-details";
 import { SaveHistory } from "./save-history";
+import { TagEditor } from "./tag-editor";
 import { timeAgo } from "./time-ago";
 import type { LibraryBookmark, LibraryCategory } from "./types";
 
@@ -18,8 +18,8 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 /**
  * The Details tab (spec 6.1): title, one meta line, categories, tags, the
  * note, the "needs details" banner (spec 2.3) and the Save history (#16).
- * Categories can be changed here (#10). Other editing and other banners come
- * with their Issues (#11).
+ * Categories (#10) and tags (#11) can be changed here. Other editing and other
+ * banners come with their Issues (#11).
  */
 export function DetailsTab({
   bookmark: b,
@@ -54,15 +54,9 @@ export function DetailsTab({
       <Section title="Categories">
         <CategoryEditor bookmark={b} categories={categories} />
       </Section>
-      {b.tags.length ? (
-        <Section title="Tags">
-          <div className="flex flex-wrap gap-space-2">
-            {b.tags.map((t) => (
-              <Tag key={t.name} name={t.name} ai={t.ai} />
-            ))}
-          </div>
-        </Section>
-      ) : null}
+      <Section title="Tags">
+        <TagEditor bookmark={b} />
+      </Section>
       {note ? (
         <Section title="Note">
           <p className="type-body whitespace-pre-line">{note}</p>
