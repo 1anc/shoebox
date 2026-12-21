@@ -706,7 +706,7 @@ A self-hosted copy is simply the shared app with a single user. There is never a
 **Foundations (Must, Phase 1)**
 - Every row of user data has an owner. The database itself (Supabase Row Level Security) enforces that each person can only read and change their own rows. No query in the app can bypass this.
 - All service accounts and keys live in settings or environment variables, never in the code. The AI key can also be set per person, so each user can bring their own.
-- Sign-in: Supabase email magic link (a sign-in link sent by email). Each person signs in once on each device and stays signed in.
+- Sign-in: Supabase email magic link (a sign-in link sent by email). Each person signs in once on each device and stays signed in. Opening any page while signed out goes to sign-in first, and signing in (by the email link, or quick sign-in on a preview) then opens the page that was asked for, with its address, instead of the plain Library (added 2026-12-21, Issue #103).
 - Until Shoebox has its own email sender (before Phase 2), the email holds only the link, because Supabase's free plan doesn't allow changing its built-in sign-in email. The link must be opened in the same browser that asked for it. Issue #63.
 - Each device is listed in `devices`, so the owner can see and sign out their devices.
 - Sign-in emails: Supabase's built-in sender allows only 2 sign-in emails an hour. That's enough for the owner. Before sharing, an email-sending service is added (Phase 7, the owner's OK needed).
