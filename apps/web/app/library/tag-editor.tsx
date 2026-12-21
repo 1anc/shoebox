@@ -37,18 +37,18 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
       else next.delete(id);
       return next;
     });
-  // Closing or reloading the page while a tag is still being saved would lose
-  // it, so the browser asks first. Moving around inside the app is fine.
-  const busy = saving.size > 0;
+  // Changes still waiting for the server (remove, Undo, rename, merge). While
+  // any is, the server's list waits too, so it can't undo what's on screen.
+  const [held, setHeld] = useState(0);
+  // Closing or reloading the page while a change is still being saved would
+  // lose it, so the browser asks first. Moving around inside the app is fine.
+  const busy = saving.size > 0 || held > 0;
   useEffect(() => {
     if (!busy) return;
     const stay = (e: BeforeUnloadEvent) => e.preventDefault();
     window.addEventListener("beforeunload", stay);
     return () => window.removeEventListener("beforeunload", stay);
   }, [busy]);
-  // Changes still waiting for the server (remove, Undo, rename, merge). While
-  // any is, the server's list waits too, so it can't undo what's on screen.
-  const [held, setHeld] = useState(0);
   const now = useRef(shown);
   useEffect(() => {
     now.current = shown;
