@@ -20,8 +20,9 @@ on:
 permissions:
   contents: write
   # The result is posted on the branch's latest commit as a "Preview check"
-  # status, so it shows in the pull request's checks list.
-  statuses: write
+  # check run, so it shows in the pull request's checks list. (GitHub never
+  # lists hand-started runs there by itself.)
+  checks: write
 
 jobs:
   # Runs at once, outside the queue, so the pull request shows "waiting"
@@ -30,15 +31,21 @@ jobs:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     timeout-minutes: 2
+    outputs:
+      check_id: ${{ steps.create.outputs.check_id }}
     steps:
       - name: Show "waiting" on the pull request
+        id: create
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
-            -f state=pending -f context="Preview check" \
-            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            -f description="Waiting for its turn (one preview check at a time)"
+          id=$(gh api "repos/${{ github.repository }}/check-runs" \
+            -f name="Preview check" -f head_sha="${{ github.sha }}" -f status=queued \
+            -f details_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            -f "output[title]=Waiting for its turn" \
+            -f "output[summary]=One preview check runs at a time against the staging database." \
+            --jq .id)
+          echo "check_id=$id" >> "$GITHUB_OUTPUT"
 
   preview:
     needs: queued
@@ -57,10 +64,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
-            -f state=pending -f context="Preview check" \
-            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            -f description="Running against the staging database"
+          gh api -X PATCH "repos/${{ github.repository }}/check-runs/${{ needs.queued.outputs.check_id }}" \
+            -f status=in_progress \
+            -f "output[title]=Running" \
+            -f "output[summary]=Running against the staging database."
       - uses: actions/checkout@v4
       - name: Stop if not set up yet, or if pointed at the live site
         env:
@@ -112,7 +119,7 @@ jobs:
   # passed, failed, or cancelled while waiting.
   report:
     needs: [queued, preview]
-    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    if: ${{ always() && github.event_name == 'workflow_dispatch' && needs.queued.outputs.check_id != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
@@ -123,12 +130,11 @@ jobs:
           URL: ${{ inputs.url }}
         run: |
           case "$RESULT" in
-            success) state=success; text="Passed on $URL" ;;
-            failure) state=failure; text="Failed: open Details for the failing check and screenshots" ;;
-            cancelled) state=error; text="Cancelled (another run took its place in the queue): start it again" ;;
-            *) state=error; text="Did not run ($RESULT): start it again" ;;
+            success) conclusion=success; title="Passed"; text="Passed against $URL" ;;
+            failure) conclusion=failure; title="Failed"; text="Failed against $URL. Open Details for the failing check; screenshots are in the preview-check-${{ github.run_number }} pre-release." ;;
+            cancelled) conclusion=cancelled; title="Cancelled: start it again"; text="Another run took its place in the one-at-a-time queue, or it was stopped. Start it again." ;;
+            *) conclusion=cancelled; title="Did not run: start it again"; text="The check did not run ($RESULT). Start it again." ;;
           esac
-          gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
-            -f state="$state" -f context="Preview check" \
-            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-            -f description="${text:0:140}"
+          gh api -X PATCH "repos/${{ github.repository }}/check-runs/${{ needs.queued.outputs.check_id }}" \
+            -f status=completed -f conclusion="$conclusion" \
+            -f "output[title]=$title" -f "output[summary]=$text"
