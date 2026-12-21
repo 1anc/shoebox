@@ -30,6 +30,8 @@ export async function fetchDetailsJob(
 
   if (readRedditLink(bookmark.url)) {
     await storeRedditDetails(db, bookmark, await redditDetails(bookmark.url, fetcher));
+    // Even a title made from the address is enough for suggestions.
+    await queueSuggestions(db, bookmarkId);
     return;
   }
 
@@ -60,8 +62,14 @@ export async function fetchDetailsJob(
     if (job.error) throw new Error(`Couldn't queue the Reader text: ${job.error.message}`);
   }
 
-  // With the details in, AI can suggest categories (spec 4.4). They wait in
-  // Review; a missing job only means no suggestions for this bookmark.
+  await queueSuggestions(db, bookmarkId);
+}
+
+/**
+ * With the details in, AI can suggest categories (spec 4.4). They wait in
+ * Review; a missing job only means no suggestions for this bookmark.
+ */
+async function queueSuggestions(db: OwnerDb, bookmarkId: string): Promise<void> {
   const next = await db.insert("jobs", { type: "suggest_categories", bookmark_id: bookmarkId });
   if (next.error) console.error(`Couldn't queue suggest_categories: ${next.error.message}`);
 }
