@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
 import { UndoNotice } from "@shoebox/ui/shoebox/undo-notice";
+import { whileSaving } from "./saving";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -34,7 +35,11 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   const current = useRef<Change | null>(null);
 
   const finish = useCallback((change: Change | null) => {
-    void change?.commit?.().then((done) => {
+    const commit = change?.commit;
+    if (!commit) return;
+    // Until the server answers, closing or reloading the page asks first, so a
+    // reload can't show the screen from before the change (Issue 113).
+    void whileSaving(commit).then((done) => {
       if (!done.ok) {
         current.current = { text: done.error };
         setShown(current.current);
@@ -70,7 +75,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
             ? () => {
                 // Undone: whatever was waiting for the notice to go never happens.
                 current.current = null;
-                void back().then((done) => {
+                void whileSaving(back).then((done) => {
                   if (!done.ok) show({ text: done.error });
                 });
               }
