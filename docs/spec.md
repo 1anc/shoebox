@@ -73,7 +73,14 @@ Each screen and tab appears once the feature behind it is built.
 
 **"+ New"** is the one way to add something by hand, on phone and desktop. A link becomes a bookmark, text becomes a text note (section 2.5), and a link with text becomes a bookmark with the text as its note. This is the same rule as the share sheet.
 
+After Save, the "+ New" box stays open as a small save sheet, like the share sheet (section 2.1), because the bookmark is already saved: "Saved to library", the title (the link until the title arrives), Categories, a Note box, and Done. Open it and Move to Trash wait in a ⋯ menu at the top, red item last, since neither is used much right after saving (added 2026-12-19, the owner chose this layout).
+- Categories shows the bookmark's categories as small chips, each with a × to remove it, then a "+ Choose" chip that opens the category picker. Inbox is not shown as a chip: it only means "no category".
+- A few seconds after Save, the AI's category suggestions (section 4.4) appear in the same row as dashed amber chips. Pressing one adds it; its × skips it. A suggested new category shows a folder with a plus instead of its own icon, and is made when the owner adds it. An ⓘ next to "Categories" explains this. Suggestions left alone wait in Review.
+- The note is kept a moment after typing stops, and when the sheet closes in any way.
+- Open it closes the sheet and opens the bookmark. Done, Escape or clicking outside just close it. Move to Trash closes it, with an Undo notice.
+
 - `NAV-1` "+ New" with a link saves a bookmark, with text saves a text note, and with both saves a bookmark whose note is the text.
+- `NAV-2` After Save, the save sheet shows the AI's category suggestions within about 5 seconds when AI is set up; pressing one adds the category, its × skips it, and untouched ones stay in Review.
 
 **Library** shows every bookmark except archived and trashed ones, newest first. Inbox items are included.
 
@@ -346,6 +353,7 @@ Each screen and tab appears once the feature behind it is built.
   - the best existing categories
   - up to 2 proposed new categories, shown with a "+ new" label
 - Suggestions never apply themselves. They wait in a Review list. The owner approves or skips each one, singly or in bulk.
+- Saving from "+ New" in the web app runs the details and then the suggestions straight away, so they appear in the open save sheet a few seconds later (section 1b) and can be added or skipped there. The Vivaldi popup and the phone's share sheet get the same later (2026-12-19, the owner chose web and Vivaldi first).
 - AI is asked once per bookmark, so a skipped suggestion never comes back. It returns at most 3 existing categories, never one the bookmark is already in, and drops weak guesses. A "+ new" category that already exists becomes a suggestion of that category.
 - Approving a "+ new" suggestion that other bookmarks also got creates the category once; their suggestions then point at it.
 - Review is in the desktop sidebar under Browse and is a tab on the phone, each showing the number of waiting suggestions. Each approval or skip shows an Undo notice; Undo of a "+ new" approval also puts the new category in Trash if nothing else is in it. "Approve all" approves every waiting suggestion at once.

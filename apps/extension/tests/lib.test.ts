@@ -8,7 +8,7 @@ import {
   ringFraction,
 } from "../src/lib/capture-progress";
 import type { SaveState } from "../src/lib/messages";
-import { Pace } from "../src/lib/pace";
+import { Pace } from "@shoebox/core/enrich/reddit-open";
 import { PopupSave, sendQueued, type QueuedSave } from "../src/lib/saver";
 import { isWebPage, SavedLinks } from "../src/lib/saved-links";
 import { cleanAddress, sessionFromConnect, type Session } from "../src/lib/session";

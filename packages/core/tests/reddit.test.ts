@@ -179,6 +179,7 @@ describe("the details job for a Reddit link", () => {
   /** A stand-in for the owner-scoped database helper, recording the change. */
   function fakeOwnerDb(url: string) {
     const patches: Record<string, unknown>[] = [];
+    const inserted: Record<string, unknown>[] = [];
     const chain = {
       eq: () => chain,
       maybeSingle: async () => ({
@@ -193,8 +194,12 @@ describe("the details job for a Reddit link", () => {
         patches.push(patch);
         return chain;
       },
+      insert: async (_table: string, row: Record<string, unknown>) => {
+        inserted.push(row);
+        return { error: null };
+      },
     };
-    return { db: db as unknown as Parameters<typeof fetchDetailsJob>[0], patches };
+    return { db: db as unknown as Parameters<typeof fetchDetailsJob>[0], patches, inserted };
   }
 
   it('keeps a title from the address and marks "needs details", without a retry', async () => {
@@ -218,6 +223,13 @@ describe("the details job for a Reddit link", () => {
     const { fetcher } = fakeFetch({ [share]: { ...GENERAL_PAGE, finalUrl: POST } });
     await fetchDetailsJob(db, "bm-1", fetcher);
     expect(patches).toContainEqual({ normalized_url: "reddit.com/comments/1abc23" });
+  });
+
+  // Found on the save sheet's preview: Reddit saves never got AI suggestions.
+  it("asks the AI for category suggestions, like any other link (spec 4.4)", async () => {
+    const { db, inserted } = fakeOwnerDb(POST);
+    await fetchDetailsJob(db, "bm-1", () => Promise.reject(new Error("blocked")));
+    expect(inserted).toContainEqual({ type: "suggest_categories", bookmark_id: "bm-1" });
   });
 
   it("leaves other links' keys alone", async () => {
