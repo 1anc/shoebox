@@ -1,0 +1,3 @@
+**2026-12-19: Favorites and Archive are filters on the Library, not places of their own.**
+
+The owner decided that a filtered view is never its own screen. The web app's `Place` and the core `FilterPlace` no longer have `favorites` or `archive`: `/favorites` and `/archive` redirect to `/?favorite=1` and `/?archived=1`, keeping the rest of the address. The database's filter functions still accept the places `'favorites'` and `'archive'` (migrations 20261218040000 and 20261218050000); nothing calls them that way now. They are left as they are, because merged migrations are never edited, and can be dropped by a later migration that replaces those functions for another reason. The sidebar no longer counts Favorites and Archive, which saves two count queries on every page.

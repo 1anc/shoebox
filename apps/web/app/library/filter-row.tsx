@@ -120,12 +120,9 @@ export function FilterRow({
   categories,
   onChange,
   onOpenPanel,
-  inFavorites = false,
 }: {
   filters: Filters;
   categories: LibraryCategory[];
-  /** Inside Favorites every bookmark is one, so its quick chip is left out. */
-  inFavorites?: boolean;
   onChange: (next: Filters) => void;
   onOpenPanel: () => void;
 }) {
@@ -161,17 +158,15 @@ export function FilterRow({
               onClick={() => onChange(c.without)}
             />
           ))
-        : quick
-            .filter((q) => !(inFavorites && q.on.favorite))
-            .map((q) => (
-              <Chip
-                key={q.label}
-                variant="quiet"
-                label={q.label}
-                icon={q.icon}
-                onClick={() => onChange(q.on)}
-              />
-            ))}
+        : quick.map((q) => (
+            <Chip
+              key={q.label}
+              variant="quiet"
+              label={q.label}
+              icon={q.icon}
+              onClick={() => onChange(q.on)}
+            />
+          ))}
       {chips.length ? (
         <Chip
           variant="quiet"

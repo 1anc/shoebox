@@ -38,6 +38,9 @@ test("Trash works on the preview", async ({ page }) => {
   const inTrash = page.getByRole("list", { name: "In Trash" });
   const notice = page.getByRole("status");
   const side = (name: string) => nav.getByRole("link", { name: new RegExp(`^${name}`) });
+  // Trash opens from the Library's ⋯ menu, which shows its count (the owner, 2026-12-19).
+  const trashItem = page.getByRole("menuitem", { name: /Trash/ });
+  const libraryMenu = () => page.getByRole("button", { name: "More for the Library" }).click();
 
   await test.step("put a bookmark and a category (with its subcategory) in Trash", async () => {
     await list.getByRole("button", { name: /Check old article/ }).click();
@@ -51,11 +54,12 @@ test("Trash works on the preview", async ({ page }) => {
     await page.getByRole("menuitem", { name: "Move to Trash…" }).click();
     await page.getByRole("button", { name: "Move to Trash" }).click();
     await expect(notice).toContainText("“Check Food” moved to Trash");
-    await expect(side("Trash")).toContainText("2");
+    await libraryMenu();
+    await expect(trashItem).toContainText("2");
   });
 
   await test.step("Trash lists both, newest first", async () => {
-    await side("Trash").click();
+    await trashItem.click();
     await expect(page.getByRole("heading", { level: 1, name: "Trash" })).toBeVisible();
     await expect(page.getByText("2 items, newest first")).toBeVisible();
     await expect(inTrash.getByRole("listitem").first()).toContainText("Check Food");
@@ -97,7 +101,8 @@ test("Trash works on the preview", async ({ page }) => {
       .getByRole("button", { name: "More" })
       .click();
     await page.getByRole("menuitem", { name: "Move to Trash" }).click();
-    await side("Trash").click();
+    await libraryMenu();
+    await trashItem.click();
     await page.getByRole("button", { name: "Empty Trash" }).click();
     const dialog = page.getByRole("dialog", { name: "Delete 1 item forever?" });
     await shot(page, "empty-trash-dialog");
@@ -116,6 +121,8 @@ test("Trash works on the preview", async ({ page }) => {
       await page.reload();
       await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 20_000 });
-    await expect(side("Trash")).toContainText("0");
+    await side("Library").click();
+    await libraryMenu();
+    await expect(trashItem).toContainText("0");
   });
 });
