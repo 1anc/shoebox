@@ -19,8 +19,11 @@ async function saveAndOpen(page: Page) {
   const dialog = page.getByRole("dialog", { name: "New" });
   await dialog.getByRole("textbox", { name: "Link or note" }).fill(LINK);
   await dialog.getByRole("button", { name: "Save" }).click();
+  // The save sheet stays open; its ⋯ menu's Open it opens the bookmark (on
+  // the phone it covers the list).
+  await dialog.getByRole("button", { name: "More" }).click({ timeout: 15_000 });
+  await page.getByRole("menuitem", { name: "Open it" }).click();
   await expect(dialog).toBeHidden({ timeout: 15_000 });
-  // A new save opens by itself (on the phone it covers the list).
   const panel = page.getByRole("region", { name: "Bookmark" });
   await expect(panel).toBeVisible({ timeout: 15_000 });
   await expect(page).toHaveURL(/[?&]open=/);
