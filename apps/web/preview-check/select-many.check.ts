@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "@playwright/test";
-import { resetTestUser, seedBookmarks, seedCategories, signInPath } from "./test-user";
+import { readRows, resetTestUser, seedBookmarks, seedCategories, signInPath } from "./test-user";
 
 /**
  * Select many on a real preview (spec 4.5), against the staging database:
@@ -96,9 +96,15 @@ test("Select many works on the preview", async ({ page }) => {
     await bar.getByRole("button", { name: "Archive" }).click();
     await expect(notice).toContainText("Archived 2 bookmarks");
     await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(side("Archive")).toContainText("2");
+    // The screen changes at once; the database follows behind it.
+    const status = async (want: string) =>
+      (await readRows(owner, "bookmarks")).filter(
+        (b) => /^Check soup (one|two)/.test(String(b.title)) && b.status === want,
+      ).length;
+    await expect.poll(() => status("archived"), { timeout: 15_000 }).toBe(2);
     await notice.getByRole("button", { name: "Undo" }).click();
     await expect(list.getByRole("listitem")).toHaveCount(3);
+    await expect.poll(() => status("active"), { timeout: 15_000 }).toBe(2);
   });
 
   await test.step("move two to Trash, with Undo", async () => {
@@ -106,8 +112,13 @@ test("Select many works on the preview", async ({ page }) => {
     await bar.getByRole("button", { name: "Move to Trash" }).click();
     await expect(notice).toContainText("Moved 2 bookmarks to Trash");
     await expect(list.getByRole("listitem")).toHaveCount(1);
-    await expect(side("Trash")).toContainText("2");
+    const trashed = async () =>
+      (await readRows(owner, "bookmarks")).filter(
+        (b) => /^Check soup (one|two)/.test(String(b.title)) && b.deleted_at !== null,
+      ).length;
+    await expect.poll(trashed, { timeout: 15_000 }).toBe(2);
     await notice.getByRole("button", { name: "Undo" }).click();
     await expect(list.getByRole("listitem")).toHaveCount(3);
+    await expect.poll(trashed, { timeout: 15_000 }).toBe(0);
   });
 });
