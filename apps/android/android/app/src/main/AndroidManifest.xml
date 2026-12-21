@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- The upload job waits for a connection (spec 2.1, SAVE-2). -->
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- "Update available": hands a newer build from GitHub to Android's installer (Updates.java). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- Saving a Reddit post's comments shows a small "Saving comments…" notification, so Android lets it finish (spec 3, RedditWorker.java). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 
     <application
         android:allowBackup="false"
@@ -56,6 +60,12 @@
 
         <!-- Android's answer about an update: confirm, or say it failed (UpdateResult.java). -->
         <receiver android:name=".UpdateResult" android:exported="false" />
+
+        <!-- The background job runner, allowed to show "Saving comments…" while it works (RedditWorker.java). -->
+        <service
+            android:name="androidx.work.impl.foreground.SystemForegroundService"
+            android:foregroundServiceType="dataSync"
+            tools:node="merge" />
 
         <provider
             android:name="androidx.core.content.FileProvider"
