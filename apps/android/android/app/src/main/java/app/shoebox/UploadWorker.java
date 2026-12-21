@@ -111,6 +111,10 @@ public final class UploadWorker extends Worker {
         Api.Reply reply = Api.call(getApplicationContext(), "/api/phone/save", body);
         if (reply.ok()) {
             queue.markSent(save.clientSaveId, reply.body.optString("id"), reply.body.optBoolean("already"));
+            // A new Reddit post: its comments are saved from the phone (spec 3, capture route 2).
+            if (!reply.body.optBoolean("already")) {
+                RedditWorker.start(getApplicationContext(), reply.body.optString("id"), reply.body.optString("redditUrl"));
+            }
             MainActivity.saveArrived();
             return true;
         }

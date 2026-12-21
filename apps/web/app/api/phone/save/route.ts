@@ -1,5 +1,6 @@
 import { newItemFromShare } from "@shoebox/core/capture";
 import { saveItem } from "@/lib/capture/save";
+import { redditAddressToRead } from "@/lib/reddit/keep-capture";
 import { extensionAuth as bearerAuth, json, readBody, text } from "@/lib/extension/auth";
 
 /**
@@ -18,5 +19,7 @@ export async function POST(request: Request) {
   if (!item) return json({ ok: false, error: "There was nothing to save.", drop: true }, 422);
   const result = await saveItem(auth.supabase, item, "android", clientSaveId);
   if (!result.ok) return json(result, 500);
-  return json(result);
+  // A Reddit post's comments are read by the phone next (spec 3, capture route 2).
+  const redditUrl = item.type === "note" ? null : redditAddressToRead(item.url);
+  return json(redditUrl ? { ...result, redditUrl } : result);
 }
