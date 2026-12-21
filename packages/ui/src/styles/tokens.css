@@ -258,6 +258,7 @@
   --control-sm: 32px;     /* small buttons, segmented options */
   --chip-h: 32px;         /* choice chips = shadcn small toggle (h-8) */
   --chip-h-sm: 28px;      /* the library's filter row: quieter, smaller */
+  --chip-h-xs: 24px;      /* a bookmark's category chips in the save sheet: quiet, many in a row */
   --row-min: 44px;        /* menu and option rows */
   --bar-h: 48px;          /* top bar */
   --tab-h: 52px;          /* bottom tab bar item */

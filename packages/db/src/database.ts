@@ -1001,6 +1001,28 @@ export type Database = {
         }[];
       };
       category_subtree: { Args: { roots: string[] }; Returns: string[] };
+      claim_bookmark_jobs: {
+        Args: { max_jobs: number; p_bookmark_id: string };
+        Returns: {
+          attempts: number;
+          bookmark_id: string | null;
+          created_at: string;
+          id: string;
+          last_error: string | null;
+          owner_id: string;
+          payload: NonNullable<Json>;
+          run_after: string;
+          status: Database["public"]["Enums"]["job_status"];
+          type: Database["public"]["Enums"]["job_type"];
+          updated_at: string;
+        }[];
+        SetofOptions: {
+          from: "*";
+          to: "jobs";
+          isOneToOne: false;
+          isSetofReturn: true;
+        };
+      };
       claim_jobs: {
         Args: { max_jobs: number };
         Returns: {

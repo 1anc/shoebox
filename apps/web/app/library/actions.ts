@@ -18,7 +18,11 @@ export async function saveNew(text: string, clientSaveId: string): Promise<SaveR
   const item = newItemFromText(text);
   if (!item) return { ok: false, error: "Paste a link or write something first." };
   const supabase = await createSupabase();
-  if (!supabase) return { ok: false, error: "Saving isn't set up on this copy of Shoebox yet." };
+  if (!supabase) {
+    // The browser tests pretend the save worked, so the save sheet can be tested.
+    if (process.env.SHOEBOX_TEST_LIBRARY === "1") return { ok: true, id: "new", already: false };
+    return { ok: false, error: "Saving isn't set up on this copy of Shoebox yet." };
+  }
   return saveItem(supabase, item, "web", clientSaveId, () => revalidatePath("/", "layout"));
 }
 
