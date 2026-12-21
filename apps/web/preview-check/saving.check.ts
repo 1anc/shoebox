@@ -150,16 +150,20 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     console.log(`Reddit post title: ${title}`);
   });
 
+  // The real AI answers only on a Vercel preview; elsewhere the stand-in does.
+  let realAi = false;
+  let savedForAi = 0;
+
   await test.step("AI category suggestions arrive in the save sheet (spec 2.1, 4.4)", async () => {
-    // The one step that uses the real AI; every other step gets the stand-in.
-    await useRealAi(ownerId);
+    // The one step that may use the real AI; every other step gets the stand-in.
+    realAi = await useRealAi(ownerId);
     await page
       .getByRole("navigation", { name: "Main" })
       .getByRole("button", { name: "New" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New" });
     await dialog.getByRole("textbox", { name: "Link or note" }).fill(SUGGEST_ARTICLE);
-    const saved = Date.now();
+    const saved = (savedForAi = Date.now());
     await dialog.getByRole("button", { name: "Save" }).click();
     const row = dialog.getByRole("list", { name: "Categories" });
     const suggested = row.getByRole("button", { name: /\(suggested\)$/ });
@@ -200,7 +204,9 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
       .filter((r) => Date.parse(String(r.created_at)) >= saved - 2_000)
       .map((r) => String(r.model));
     expect(models.length, "suggestions stored").toBeGreaterThan(0);
-    expect(models, "answered by the real AI, not the stand-in").not.toContain("stand-in");
+    if (realAi) {
+      expect(models, "answered by the real AI, not the stand-in").not.toContain("stand-in");
+    }
     await shot(page, "save-sheet-suggestions");
     const name = (await suggested.first().getAttribute("aria-label")) ?? "";
     await suggested.first().click();
@@ -214,7 +220,7 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     await expect(dialog).toBeHidden();
   });
 
-  await test.step("AI tags are added to the same save, by the real AI (spec 4.3)", async () => {
+  await test.step("AI tags are added to the same save (spec 4.3)", async () => {
     // Same save as the step before, the only one the real AI answers: its
     // suggest_tags job runs right after the category suggestions.
     let all: Record<string, unknown>[] = [];
@@ -223,7 +229,11 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
       .poll(
         async () => {
           all = (await readRows(ownerId, "bookmark_tags")).filter((l) => l.added_by === "ai");
-          links = all.filter((l) => l.model !== "stand-in");
+          links = all.filter((l) =>
+            realAi
+              ? l.model !== "stand-in"
+              : Date.parse(String(l.created_at)) >= savedForAi - 2_000,
+          );
           return links.length;
         },
         { timeout: SUGGEST_WAIT },
