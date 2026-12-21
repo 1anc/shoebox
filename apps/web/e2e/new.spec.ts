@@ -90,3 +90,22 @@ test('the "+ New" box passes the accessibility scan', async ({ page }) => {
   results = await new AxeBuilder({ page }).analyze();
   expect(results.violations.map((v) => v.id)).toEqual([]);
 });
+
+// Found on the preview: a long link pushed the box and the saved title past
+// the dialog's right edge.
+test('a long link stays inside the "+ New" box and its save sheet', async ({ page }) => {
+  const dialog = await openNew(page);
+  const long = `https://www.reddit.com/r/interestingasfuck/comments/1ya40y3/${"an_earthquake_jolted_".repeat(4)}cats/`;
+  const box = dialog.getByRole("textbox", { name: "Link or note" });
+  await box.fill(long);
+  const inside = async (el: import("@playwright/test").Locator) => {
+    const outer = (await dialog.boundingBox())!;
+    const inner = (await el.boundingBox())!;
+    expect(inner.x + inner.width).toBeLessThanOrEqual(outer.x + outer.width);
+  };
+  await inside(box);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Saved to library")).toBeVisible();
+  await inside(dialog.getByRole("textbox", { name: "Note" }));
+  await inside(dialog.getByRole("list", { name: "Categories" }));
+});
