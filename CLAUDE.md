@@ -22,6 +22,7 @@ The owner is a first-time builder, so explain things in plain English. When some
 3. Nothing is hard-deleted without the owner's action. Deleted bookmarks go to Trash first.
 4. The owner's data must stay exportable. Nightly backups must keep working.
 5. Every row of user data has an owner, and the database enforces that users only see their own rows. Never write a query or table that bypasses this. Background workers, which use the admin key, go only through the owner-scoped helper (architecture pattern 10).
+6. Every action feels instant. The screen shows the result at once, the server confirms in the background, and a failure puts the screen back with a plain-English message. Use the one shared helper (architecture pattern 14); only the exceptions listed there may wait for the server.
 
 ## How work is done
 
@@ -84,7 +85,7 @@ Run these from the repository root. You need Node 22 or newer and pnpm (`corepac
 - `pnpm --filter extension test:e2e`: the Vivaldi extension's browser tests, against a stand-in Shoebox (after `pnpm build`). The built extension is in `apps/extension/dist`.
 - `supabase/tests/run.sh`: runs every migration on an empty Postgres, then the database privacy checks. It needs a Postgres server; set `PGHOST`, `PGPORT` and `PGUSER` to reach it. CI runs it on every pull request.
 - `node --test supabase/tests/*.test.mjs`: checks that the sign-in settings sent to Supabase match `supabase/config.jsonc`, and runs the public search golden set (`tests/golden/`, `SRCH-2`) when Postgres is reachable.
-- Preview check (`.github/workflows/preview-check.yml`, started from the Actions tab with a preview address): signs in to a Vercel preview as a test user in the staging database, saves links and a note, and attaches screenshots to a `preview-check-N` pre-release. Run it before asking the owner to try a preview.
+- Preview check (`.github/workflows/preview-check.yml`, started from the Actions tab with a preview address): signs in to a Vercel preview as a test user in the staging database, saves links and a note, and attaches screenshots to a `preview-check-N` pre-release. Start it on the pull request's branch: its result then shows in the pull request's checks list as the "Preview check" check (waiting, running, passed, failed or cancelled), which also wakes threads watching the pull request. Run it before asking the owner to try a preview.
 - `pnpm --filter @shoebox/db gen`: regenerates the database types in `packages/db/src/database.ts` from the migrations, using the same Postgres. Run it after every migration change; CI fails if the file is out of date.
 - `node scripts/decision-log.mjs --check`: checks the decision files' names (`node --test scripts/decision-log.test.mjs` tests the script). Without `--check` it rebuilds the two full pages; only the nightly workflow commits those.
 - The Design system page is at http://localhost:3000/design.

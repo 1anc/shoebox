@@ -22,7 +22,7 @@ The app is called **Shoebox**. This file says what it does. How it looks is in `
 ## 1. Global UX rules (apply everywhere)
 
 - The app opens straight to the bookmark list, loaded from a copy on the device, then syncs in the background. No blocking spinner on start.
-- Every tap gets visible feedback within 100 ms.
+- Every tap gets visible feedback within 100 ms. An action shows its result at once (a star fills in, a bookmark leaves the list, a tag appears) while the server confirms in the background. If the server refuses, the screen goes back and a notice says what happened in plain English. Closing or reloading the page while a change is still being saved asks "Leave page?" first. Only actions whose result the server must work out first, such as signing in, imports and AI suggestions, show a "working…" state instead.
 - Use Undo instead of "Are you sure?" dialogs. Destructive actions show a 6-second Undo bar. Emptying Trash is the one exception: it asks once, and then also shows the Undo bar.
 - No spinner ever blocks saving.
 - Every screen defines four states: empty, loading, offline and error. An error says what happened and what the owner can do, in plain English.
@@ -269,6 +269,8 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 **Capture routes, most reliable first**
 1. The Vivaldi extension reads the open page.
 2. The Android background job loads the page from the phone.
+   - It starts once a newly saved Reddit post has reached Shoebox, opens the post in a hidden browser on the phone, and opens its hidden replies the same gentle way as the extension (a few at a time, stopping when Reddit says it is rate limited).
+   - It runs for up to 3 minutes, or to the 1,000-comment cap, with the "Saving comments…" notification; it is tried again later if Shoebox can't be reached. A post saved again is not read again (re-capture covers it).
 3. The server tries once, with no retries: first Reddit's oEmbed answer, then the page itself. Reddit often shows servers only a general page, so a general title such as "Reddit" is never used.
 4. If all of them fail, the bookmark is marked "needs details". The owner can always edit the title by hand.
    - Until then it still gets a readable title from its link: a post's title words (`/r/Sourdough/comments/…/my_first_loaf/` becomes "My first loaf"), with the subreddit ("r/Sourdough") as its site name.
