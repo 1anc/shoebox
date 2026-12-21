@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
+import { AFTER_SERVER, AT_ONCE, slowServer } from "./support/instant";
 
 // Favorites, Archive and Move to Trash (spec 4.5) on the made-up test library.
 // The test server keeps changes in memory (testChanges). Each test gets its own
@@ -148,4 +149,28 @@ test("Trash opens from the Library's ⋯ menu, with its count", async ({ page })
 test("the ⋯ menu with Trash is only on the Library, not inside a category", async ({ page }) => {
   await page.goto("/c/bread");
   await expect(page.getByRole("button", { name: "More for the Library" })).toHaveCount(0);
+});
+
+test("the Favorites chip narrows the list at once, even while a star is still saving (Issue #126)", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(isMobile, "The filter row is the same on a phone; once is enough");
+  await page.goto("/");
+  const panel = await openBookmark(page, /hip mobility/);
+  // Every save takes 3 s, and the list for a new filter waits behind it.
+  await slowServer(page);
+  await panel.getByRole("button", { name: "Favorite" }).click();
+  await page
+    .getByRole("toolbar", { name: "Filters" })
+    .getByRole("button", { name: "Favorites", exact: true })
+    .click();
+  const list = page.getByRole("list", { name: "Bookmarks" });
+  await expect(list.getByRole("button", { name: /Sleep spindles/ })).toHaveCount(0, AT_ONCE);
+  await expect(list.getByRole("button", { name: /hip mobility/ })).toBeVisible(AT_ONCE);
+  await expect(list.getByRole("button", { name: /sourdough starter/ })).toBeVisible(AT_ONCE);
+  // Then the server's own Favorites list arrives, with the same bookmarks.
+  await expect(page).toHaveURL(/favorite=1/, AFTER_SERVER);
+  await expect(list.getByRole("button", { name: /hip mobility/ })).toBeVisible();
+  await expect(list.getByRole("button", { name: /Sleep spindles/ })).toHaveCount(0);
 });
