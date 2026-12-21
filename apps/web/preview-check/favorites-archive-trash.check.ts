@@ -131,14 +131,24 @@ test("favorites, archive and Trash work on the preview", async ({ page }) => {
     await expect(notice).toContainText("Archived");
     await expect(list.getByRole("button", { name: /Check pasta/ })).toHaveCount(0);
     const onScreen = Date.now() - started;
-    // The sidebar count comes from the server, so it shows when the server has answered.
-    await expect(side("Archive")).toContainText("2");
+    // The server has confirmed once the change shows after a reload. Wait a
+    // moment first: leaving while it's still saving asks "Leave page?".
+    await page.waitForTimeout(2000);
+    await expect
+      .poll(
+        async () => {
+          await page.goto("/?archived=1");
+          return list.getByRole("button", { name: /Check pasta/ }).count();
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(1);
     const confirmed = Date.now() - started;
     test.info().annotations.push({
       type: "timing",
-      description: `Archive: on screen after ${onScreen} ms, server confirmed after ${confirmed} ms`,
+      description: `Archive: on screen after ${onScreen} ms, server confirmed within ${confirmed} ms`,
     });
-    console.log(`Archive: on screen after ${onScreen} ms, server confirmed after ${confirmed} ms`);
+    console.log(`Archive: on screen after ${onScreen} ms, server confirmed within ${confirmed} ms`);
     expect(onScreen, "the screen must change before the server answers").toBeLessThan(500);
   });
 });

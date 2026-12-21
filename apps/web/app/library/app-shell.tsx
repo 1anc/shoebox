@@ -312,7 +312,6 @@ export function AppShell({
           bookmark={active}
           at={bookmarks.indexOf(active)}
           act={act}
-          keepsArchived={where.kind !== "archive" && address.filters.archived}
           categories={categories}
           tab={view}
           onTabChange={setView}

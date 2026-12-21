@@ -43,8 +43,6 @@ type BookmarkPanelProps = {
   at: number;
   /** Takes an action at once (instant.tsx); the server confirms behind it. */
   act: (action: Instant<BookmarkChange>) => void;
-  /** The list keeps archived bookmarks (the Archived filter is on outside Archive). */
-  keepsArchived: boolean;
   categories: LibraryCategory[];
   /** The open tab. It lives in the page address, so a reload keeps it (Issue #86). */
   tab: View;
@@ -69,7 +67,6 @@ export function BookmarkPanel({
   bookmark: b,
   at,
   act,
-  keepsArchived,
   categories,
   tab,
   onTabChange: setTab,
@@ -91,13 +88,10 @@ export function BookmarkPanel({
 
   function archive(to: boolean) {
     act({
-      change: keepsArchived ? { id: b.id, set: { archived: to } } : { id: b.id, hide: true },
+      change: { id: b.id, hide: true },
       run: () => setArchived(b.id, to),
       text: to ? "Archived" : "Back in the Library",
-      undo: {
-        change: keepsArchived ? { id: b.id, set: { archived: !to } } : { put: b, at },
-        run: () => setArchived(b.id, !to),
-      },
+      undo: { change: { put: b, at }, run: () => setArchived(b.id, !to) },
     });
   }
 
