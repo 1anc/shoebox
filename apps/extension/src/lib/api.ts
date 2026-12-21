@@ -134,7 +134,7 @@ export function createApi(store: SessionStore, fetchFn: typeof fetch = fetch, no
       post<{ ok: true }>("/api/extension/cancel", { id, clientSaveId }),
     links: () => call<{ links: string[]; needsDetails?: string[] }>("/api/extension/links"),
     /** Auto-fill: a "needs details" page as the open tab shows it (spec 2.2). */
-    details: (page: { url: string; html: string; contentType: string }) =>
+    details: (page: { url: string; startUrl?: string; html: string; contentType: string }) =>
       post<{ ok: true; id: string }>("/api/extension/details", page),
     /** A Reddit post and its comments, read from the open tab (spec 3). */
     reddit: (id: string, capture: RedditCapture) =>
