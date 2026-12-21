@@ -65,7 +65,7 @@ export function NewDialog({ open, onOpenChange, onSaved }: NewDialogProps) {
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="grid-cols-[minmax(0,1fr)]">
         {saved ? (
           <SaveSheet
             bookmarkId={saved}
