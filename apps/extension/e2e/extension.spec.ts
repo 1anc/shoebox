@@ -665,3 +665,41 @@ test("a page that needs details is read from the tab and sent; other pages never
   await broken.waitForTimeout(500);
   expect(shoebox.calls.filter((c) => c.path === "/api/extension/details")).toHaveLength(1);
 });
+
+test("a needs-details link that redirects is matched by where the tab started (#123)", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/s/share`);
+  await expect(tab).toHaveURL(`${ADDRESS}/page/post`);
+  await expect
+    .poll(() => shoebox.calls.filter((c) => c.path === "/api/extension/details").length)
+    .toBe(1);
+  const sent = shoebox.calls.find((c) => c.path === "/api/extension/details")?.body as {
+    url: string;
+    startUrl?: string;
+  };
+  expect(sent.url).toBe(`${ADDRESS}/page/post`);
+  expect(sent.startUrl).toBe(`${ADDRESS}/s/share`);
+});
+
+test("the popup on a page reached through a saved link's redirect finds that bookmark (#123)", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/s/share`);
+  await expect(tab).toHaveURL(`${ADDRESS}/page/post`);
+  await expect.poll(() => badgeOf(background, `${ADDRESS}/page/post`)).toBe("✓");
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByText("Already saved")).toBeVisible();
+  const save = shoebox.calls.find((c) => c.path === "/api/extension/save")?.body as { url: string };
+  expect(save.url).toBe(`${ADDRESS}/s/share`);
+});
