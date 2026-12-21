@@ -90,6 +90,19 @@ describe("talking to Shoebox", () => {
     );
   });
 
+  it("sends a Reddit picture as raw bytes, with its address and size in the query", async () => {
+    const fetchFn = vi.fn(async () => json(200, { ok: true, position: 1, already: false }));
+    const api = createApi(memoryStore(), fetchFn as unknown as typeof fetch);
+    const picture = new Blob([new Uint8Array([1, 2, 3])], { type: "image/png" });
+    await api.redditImage("bm-1", "https://i.redd.it/a.png", picture, { w: 4, h: 3 });
+    const [url, init] = fetchFn.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe(
+      "https://shoebox.example/api/extension/reddit-image?id=bm-1&url=https%3A%2F%2Fi.redd.it%2Fa.png&w=4&h=3",
+    );
+    expect(init.body).toBe(picture);
+    expect(init.headers).toMatchObject({ "content-type": "image/png", authorization: "Bearer a1" });
+  });
+
   it("refreshes a sign-in that's about to run out, once, before calling", async () => {
     const store = memoryStore({ ...session, expiresAt: 1000 });
     const fetchFn = vi.fn(async (url: string) =>
@@ -141,6 +154,7 @@ function fakeApi(overrides: Partial<Api> = {}): Api {
     categories: vi.fn(async () => ({ categories: [], suggested: [] })),
     createCategory: vi.fn(async () => ({ id: "cat-new" })),
     addCategories: vi.fn(async () => ({ ok: true as const })),
+    redditImage: vi.fn(async () => ({ ok: true as const, position: 1, already: false })),
     ...overrides,
   };
 }

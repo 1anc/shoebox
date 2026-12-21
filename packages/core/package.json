@@ -19,6 +19,7 @@
     "./enrich/reddit-page": "./src/enrich/reddit-page.ts",
     "./enrich/reddit-open": "./src/enrich/reddit-open.ts",
     "./enrich/reddit-store": "./src/enrich/reddit-store.ts",
+    "./enrich/reddit-images": "./src/enrich/reddit-images.ts",
     "./import/raindrop": "./src/import/raindrop.ts",
     "./import/import-batch-job": "./src/import/import-batch-job.ts",
     "./ai": "./src/ai/index.ts",

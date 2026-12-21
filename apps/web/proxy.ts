@@ -1,5 +1,6 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { RETURN_COOKIE, RETURN_MAX_AGE } from "./lib/return-to";
 import { supabaseConfig } from "./lib/supabase/config";
 
 /**
@@ -49,7 +50,18 @@ export async function proxy(request: NextRequest) {
     const url = request.nextUrl.clone();
     url.pathname = "/sign-in";
     url.search = "";
-    return NextResponse.redirect(url);
+    const redirect = NextResponse.redirect(url);
+    // Remember the page that was asked for, so signing in opens it (Issue #103).
+    if (request.method === "GET" && !path.startsWith("/api/")) {
+      redirect.cookies.set(RETURN_COOKIE, path + request.nextUrl.search, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: request.nextUrl.protocol === "https:",
+        path: "/",
+        maxAge: RETURN_MAX_AGE,
+      });
+    }
+    return redirect;
   }
   return response;
 }

@@ -1,6 +1,6 @@
 "use server";
 
-import { headers } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import {
   cleanEmail,
@@ -10,6 +10,7 @@ import {
 } from "@shoebox/core/accounts";
 import { oneTimeToken } from "@/lib/phone/session";
 import { quickSignInEmail } from "@/lib/preview/quick-sign-in";
+import { RETURN_COOKIE, returnPath } from "@/lib/return-to";
 import { createSupabase } from "@/lib/supabase/server";
 
 export type SignInState = {
@@ -48,6 +49,7 @@ export async function sendLink(_prev: SignInState, form: FormData): Promise<Sign
  * Quick sign-in, on previews only (spec 10, Issue #119): signs in as the set
  * preview email in the staging database, with no email. A one-time sign-in
  * token is made with the secret key and used at once, here on the server.
+ * Then it opens the page that was asked for before signing in.
  */
 export async function quickSignIn(): Promise<SignInState> {
   const email = quickSignInEmail();
@@ -59,5 +61,9 @@ export async function quickSignIn(): Promise<SignInState> {
   }
   const { error } = await supabase.auth.verifyOtp({ type: "magiclink", token_hash: token });
   if (error) return { error: "Quick sign-in didn't work. Use the email link instead." };
-  redirect("/");
+  // Back to the page that was asked for before signing in (Issue #103).
+  const jar = await cookies();
+  const back = returnPath(jar.get(RETURN_COOKIE)?.value);
+  jar.delete(RETURN_COOKIE);
+  redirect(back);
 }
