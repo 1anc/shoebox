@@ -250,4 +250,77 @@ test("the phone app connects, saves, undoes and stays signed in", async ({ page,
     await shot(phone, "phone-3-after-pull-to-refresh");
     await context.close();
   });
+
+  await test.step("a Reddit post's comments read on the phone are kept (spec 3, route 2)", async () => {
+    const post = "https://old.reddit.com/r/Sourdough/comments/abc123/my_first_sourdough_loaf/";
+    const saved = await call(
+      page.request,
+      "/api/phone/save",
+      { clientSaveId: crypto.randomUUID(), text: post, subject: "My first sourdough loaf" },
+      s().accessToken,
+    );
+    expect(saved.status).toBe(200);
+    // The phone opens the post by its id next.
+    expect(saved.body.redditUrl).toBe("https://www.reddit.com/comments/abc123/");
+    const capture = {
+      post: {
+        redditId: "abc123",
+        title: "My first sourdough loaf",
+        subreddit: "r/Sourdough",
+        author: "breadfan",
+        body: "Fed the starter for a week.",
+        postType: "text",
+        score: 10,
+        commentCount: 2,
+        nsfw: false,
+        images: [],
+      },
+      comments: [
+        {
+          id: "p1",
+          parent: null,
+          depth: 0,
+          author: "a",
+          body: "Nice",
+          score: 1,
+          postedAt: null,
+          edited: false,
+        },
+        {
+          id: "p2",
+          parent: "p1",
+          depth: 1,
+          author: "b",
+          body: "Agreed",
+          score: 1,
+          postedAt: null,
+          edited: false,
+        },
+      ],
+      links: [],
+    };
+    const kept = await call(
+      page.request,
+      "/api/phone/reddit",
+      { id: saved.body.id, capture },
+      s().accessToken,
+    );
+    expect(kept).toEqual({ status: 200, body: { ok: true, commentsSaved: 2, linksAdded: 0 } });
+    // A page the phone couldn't read is reported, not lost.
+    const problem = await call(
+      page.request,
+      "/api/phone/reddit",
+      { id: saved.body.id, problem: "no-post" },
+      s().accessToken,
+    );
+    expect(problem.status).toBe(200);
+    // An ordinary link isn't read as Reddit.
+    const plain = await call(
+      page.request,
+      "/api/phone/save",
+      { clientSaveId: crypto.randomUUID(), text: "https://example.com/not-reddit", subject: "" },
+      s().accessToken,
+    );
+    expect(plain.body.redditUrl).toBeUndefined();
+  });
 });
