@@ -36,6 +36,22 @@ public class MainActivity extends BridgeActivity {
         UploadWorker.start(this);
         getOnBackPressedDispatcher().addCallback(this, backButton);
         handle(getIntent());
+        askForNotificationsOnce();
+    }
+
+    /**
+     * Android 13 and later hide an app's notifications until the owner allows
+     * them, so "Saving comments…" (RedditWorker) never showed. Asked once;
+     * saving works the same either way.
+     */
+    private void askForNotificationsOnce() {
+        if (android.os.Build.VERSION.SDK_INT < 33) return;
+        String permission = android.Manifest.permission.POST_NOTIFICATIONS;
+        if (checkSelfPermission(permission) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
+        android.content.SharedPreferences prefs = getSharedPreferences("shoebox", MODE_PRIVATE);
+        if (prefs.getBoolean("askedNotifications", false)) return;
+        prefs.edit().putBoolean("askedNotifications", true).apply();
+        requestPermissions(new String[] {permission}, 4311);
     }
 
     /** The phone's Back: the page first, then the page before, then leave (Back.java). */
