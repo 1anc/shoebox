@@ -3,7 +3,14 @@ import type { SaveState } from "./messages";
 import { isWebPage } from "./saved-links";
 
 /** A save that hasn't reached Shoebox yet, kept until it does (spec 2.1: saves are never lost). */
-export type QueuedSave = { clientSaveId: string; url: string; title: string; note: string };
+export type QueuedSave = {
+  clientSaveId: string;
+  url: string;
+  title: string;
+  note: string;
+  /** The categories ticked in the popup; they go with the save. */
+  categoryIds?: string[];
+};
 
 export type OutboxStore = {
   get(): Promise<QueuedSave[]>;
@@ -33,6 +40,7 @@ export type SaveRecord = {
   url: string;
   title: string;
   note: string;
+  categoryIds?: string[];
   answer: SaveAnswer | null;
   finished: boolean;
 };
@@ -73,6 +81,7 @@ export class PopupSave {
     return this.page.url !== "";
   }
   private note = "";
+  private categoryIds: string[] = [];
   private finished = false;
 
   constructor(
@@ -94,6 +103,7 @@ export class PopupSave {
     const save = new PopupSave(api, outbox, options, clientSaveId);
     save.page = { url: record.url, title: record.title };
     save.note = record.note;
+    save.categoryIds = record.categoryIds ?? [];
     save.answer = record.answer;
     save.finished = record.finished;
     return save;
@@ -104,6 +114,7 @@ export class PopupSave {
       clientSaveId: this.clientSaveId,
       ...this.page,
       note: this.note,
+      categoryIds: this.categoryIds,
       answer: this.answer,
       finished: this.finished,
     });
@@ -153,6 +164,7 @@ export class PopupSave {
         url,
         savedAt: this.answer.savedAt,
         note: this.answer.note,
+        categoryIds: this.answer.categoryIds ?? [],
       });
     } catch (error) {
       if (error instanceof OfflineError) {
@@ -174,34 +186,51 @@ export class PopupSave {
     void this.keep().catch(() => {});
   }
 
+  /** The categories ticked in the popup; sent with Done or when it closes. */
+  setCategories(ids: string[]) {
+    this.categoryIds = ids;
+    void this.keep().catch(() => {});
+  }
+
   /** Done, or the popup closed: keep the save, with the note (spec 2.1, SAVE-3). */
   async finish(): Promise<void> {
     if (this.finished) return;
     this.finished = true;
     await this.keep();
     const note = this.note.trim();
-    if (!note) return;
+    const categoryIds = this.categoryIds;
+    if (!note && !categoryIds.length) return;
     // Kept with the waiting save first, in case the background stops meanwhile.
-    await this.setQueuedNote(this.clientSaveId, note);
+    await this.setQueued(this.clientSaveId, note, categoryIds);
     await this.sent;
     // Sent by the retry meanwhile (after a restart)? Then its answer is stored.
     this.answer ??= (await this.options.records.get(this.clientSaveId))?.answer ?? null;
-    if (!this.answer) return; // Still waiting: the note goes with the save.
+    if (!this.answer) return; // Still waiting: the note and categories go with the save.
     try {
-      await this.api.addNote(this.answer.id, note);
+      if (note) await this.api.addNote(this.answer.id, note);
+      if (categoryIds.length) await this.api.addCategories(this.answer.id, categoryIds);
     } catch (error) {
       if (!(error instanceof OfflineError)) throw error;
-      // Offline after all: a repeat of the save brings the note, which Shoebox adds.
+      // Offline after all: a repeat of the save brings them, which Shoebox adds.
       await changeQueued(this.outbox, (items) => [
         ...items,
-        { clientSaveId: crypto.randomUUID(), ...this.page, note },
+        {
+          clientSaveId: crypto.randomUUID(),
+          ...this.page,
+          note,
+          ...(categoryIds.length ? { categoryIds } : {}),
+        },
       ]);
     }
   }
 
-  private setQueuedNote(clientSaveId: string, note: string) {
+  private setQueued(clientSaveId: string, note: string, categoryIds: string[]) {
     return changeQueued(this.outbox, (items) =>
-      items.map((item) => (item.clientSaveId === clientSaveId ? { ...item, note } : item)),
+      items.map((item) =>
+        item.clientSaveId === clientSaveId
+          ? { ...item, note, ...(categoryIds.length ? { categoryIds } : {}) }
+          : item,
+      ),
     );
   }
 

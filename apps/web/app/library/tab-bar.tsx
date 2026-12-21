@@ -8,12 +8,12 @@ import { cn } from "@shoebox/ui/lib/utils";
 /** The phone's tabs. A place that is a category, or the Categories page, belongs to Categories. */
 export type Tab = "library" | "categories" | "review";
 
-/** Places that are part of the Library: the Inbox and the Quick filters (spec 1b). */
-const LIBRARY_PLACES = new Set(["inbox", "favorites", "archive", "reminders", "trash"]);
+/** Places that are part of the Library: the Inbox, Trash and Reminders (spec 1b). */
+const LIBRARY_PLACES = new Set(["inbox", "reminders", "trash"]);
 
 /**
- * Which tab a place shows under: the Library, the Inbox and the Quick
- * filters under Library; the Categories page and every category under
+ * Which tab a place shows under: the Library (with any filter, such as
+ * Favorites or Archived), the Inbox and Trash under Library; the Categories page and every category under
  * Categories; Review under its own tab.
  */
 export function tabOf(place: string | null): Tab {

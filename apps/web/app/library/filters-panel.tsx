@@ -121,15 +121,13 @@ export function FiltersPanel({
         <div className="flex min-h-0 flex-1 flex-col gap-space-6 overflow-y-auto p-space-4">
           <Section title="Show only">
             <ul className="flex flex-col">
-              {place.kind !== "favorites" ? (
-                <ToggleRow
-                  label="Favorites"
-                  icon={Star}
-                  count={n(counts?.favorites)}
-                  checked={filters.favorite}
-                  onChange={(v) => onChange({ ...filters, favorite: v })}
-                />
-              ) : null}
+              <ToggleRow
+                label="Favorites"
+                icon={Star}
+                count={n(counts?.favorites)}
+                checked={filters.favorite}
+                onChange={(v) => onChange({ ...filters, favorite: v })}
+              />
               <ToggleRow
                 label="Has notes"
                 icon={StickyNote}
@@ -144,15 +142,13 @@ export function FiltersPanel({
                 checked={filters.needs}
                 onChange={(v) => onChange({ ...filters, needs: v })}
               />
-              {place.kind !== "archive" ? (
-                <ToggleRow
-                  label="Archived"
-                  icon={Archive}
-                  count={n(counts?.archived)}
-                  checked={filters.archived}
-                  onChange={(v) => onChange({ ...filters, archived: v })}
-                />
-              ) : null}
+              <ToggleRow
+                label="Archived"
+                icon={Archive}
+                count={n(counts?.archived)}
+                checked={filters.archived}
+                onChange={(v) => onChange({ ...filters, archived: v })}
+              />
             </ul>
           </Section>
 

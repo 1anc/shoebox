@@ -1,0 +1,3 @@
+**2026-12-21: The extension keeps its own copy of the categories for the popup's picker, and the popup's ticks are only ever added to a bookmark.**
+
+The popup must never wait for Shoebox (product rule 1), so the picker shows the copy kept in the extension and fetches a fresh one in the background each time the popup opens (as the phone's save sheet does). Ticks travel like the note: kept with the save, added on Done or when the popup closes, and sent with a save that waited for a connection. The web side reuses the phone sheet's functions (`addCategories`, `phoneCategories`, `createPhoneCategory` in apps/web/lib/phone/sheet.ts), so both apps follow the same rules.

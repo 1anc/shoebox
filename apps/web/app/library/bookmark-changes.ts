@@ -1,0 +1,26 @@
+import type { LibraryBookmark } from "./types";
+
+/**
+ * A change to the list on screen that the owner just made, shown before the
+ * server confirms it (architecture pattern 14).
+ * - `set`: new values for one bookmark, such as `{ favorite: true }`.
+ * - `hide`: the bookmark leaves this list (Archive, Move to Trash).
+ * - `put`: it comes back where it was (Undo), unless it is already there.
+ */
+export type BookmarkChange =
+  | { id: string; set: Partial<LibraryBookmark> }
+  | { id: string; hide: true }
+  | { put: LibraryBookmark; at: number };
+
+export function applyBookmarkChange(
+  list: LibraryBookmark[],
+  change: BookmarkChange,
+): LibraryBookmark[] {
+  if ("put" in change) {
+    if (list.some((b) => b.id === change.put.id)) return list;
+    const at = Math.min(Math.max(change.at, 0), list.length);
+    return [...list.slice(0, at), change.put, ...list.slice(at)];
+  }
+  if ("hide" in change) return list.filter((b) => b.id !== change.id);
+  return list.map((b) => (b.id === change.id ? { ...b, ...change.set } : b));
+}

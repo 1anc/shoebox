@@ -22,7 +22,7 @@ The app is called **Shoebox**. This file says what it does. How it looks is in `
 ## 1. Global UX rules (apply everywhere)
 
 - The app opens straight to the bookmark list, loaded from a copy on the device, then syncs in the background. No blocking spinner on start.
-- Every tap gets visible feedback within 100 ms.
+- Every tap gets visible feedback within 100 ms. An action shows its result at once (a star fills in, a bookmark leaves the list, a tag appears) while the server confirms in the background. If the server refuses, the screen goes back and a notice says what happened in plain English. Closing or reloading the page while a change is still being saved asks "Leave page?" first. Only actions whose result the server must work out first, such as signing in, imports and AI suggestions, show a "working…" state instead.
 - Use Undo instead of "Are you sure?" dialogs. Destructive actions show a 6-second Undo bar. Emptying Trash is the one exception: it asks once, and then also shows the Undo bar.
 - No spinner ever blocks saving.
 - Every screen defines four states: empty, loading, offline and error. An error says what happened and what the owner can do, in plain English.
@@ -57,15 +57,15 @@ Each screen and tab appears once the feature behind it is built.
 - Opening a category from the Categories tab stays inside that tab: the category's bookmarks show there, and Back returns to the tree where the owner left it. On the phone every category belongs to the Categories tab, and the Inbox to Library. "Where the owner left it" includes the open branches, the sort, Show empty and the search box.
 - A bookmark's screen keeps the tab bar at the bottom. Tapping a tab leaves the bookmark for that tab's list.
 - (Changed 2026-12-15: the tab bar moved from Phase 2 to Phase 1, so the Categories page can be reached on the phone. The owner asked for it with the overnight work.) The Categories tab is for browsing by where things live; Library is for everything, searching and filtering.
-- Pull to refresh on every list screen (Library, Inbox, quick filters, categories and the Categories page): pulling down at the top shows a small circle, and letting go past the mark reloads the screen. (Added 2026-12-18, the owner asked after trying the Android app.)
+- Pull to refresh on every list screen (Library, Inbox, Trash, categories and the Categories page): pulling down at the top shows a small circle, and letting go past the mark reloads the screen. (Added 2026-12-18, the owner asked after trying the Android app.)
 - A list also reloads by itself when the owner comes back to the app or the browser tab, and, in the Android app, as soon as a save from the share sheet has uploaded, so a shared link shows without restarting the app. (Added 2026-12-18, the owner found a shared link only showed after a restart.)
-- The Library tab's top bar has a ⋯ menu with Select many, Trash and Settings. Inside a category, that ⋯ holds Select many and the category's own actions instead. (Changed 2026-12-14: was the Categories tab's top bar.)
+- The Library tab's top bar has a ⋯ menu with Select many, Trash and Settings. Inside a category, that ⋯ holds Select many and the category's own actions instead. (Changed 2026-12-14: was the Categories tab's top bar.) Desktop has the same ⋯ menu in the Library's top bar (changed 2026-12-19). Trash shows how many items are in it. Select many and Settings join the menu with their features.
 
 **Desktop (web app in Vivaldi)**
 - A sidebar with, from the top:
   - the app name and the "+ New" button
   - Browse: Library, Rediscover, Review and Insights
-  - Quick filters: Favorites, Reminders, Archive and Trash
+  - (No Quick filters section. Changed 2026-12-19, the owner: Favorites is the quick chip under the search box, Archived is in the Filters panel, and Trash is in the Library's ⋯ menu.)
   - Categories: pinned categories first, then the full collapsible category tree (section 4.1)
   - Settings
 - The library list sits in the middle. A clicked bookmark opens in a panel on the right (section 6.1).
@@ -165,7 +165,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 ### 2.2 Vivaldi extension (Must, Phase 1)
 
 - A toolbar button saves the current page. A right-click menu saves any link on the page.
-- The popup shows the same fields as the phone's save sheet.
+- The popup shows the same fields as the phone's save sheet: the category picker (search or create, the most used ones as chips, Browse all) and "What caught your eye?". The extension keeps its own copy of the categories, fetched again each time the popup opens, so the picker shows at once and works offline; only "+ Create" needs Shoebox. Ticked categories are added when Done is pressed or the popup closes, or sent with a save that waited for a connection; they are only ever added, never taken away. On an already-saved page, the categories it's already in start ticked (SAVE-4).
 - The toolbar badge shows a mark when the current page is already saved.
 - On reddit.com, the extension reads the post and its comments from the open, logged-in tab (section 3). This is the most reliable capture route.
   - Right after a Reddit post is saved from the popup, the extension opens the post's hidden "more replies" pieces in that tab, as clicking them would, without moving the page. It opens a couple at a time, opens more each round while Reddit keeps answering, and slows down and tries a piece once more when Reddit doesn't answer, so Reddit doesn't block it. If Reddit still says "rate limited", it opens nothing more and sends what has loaded. It stops at the comment cap, after a minute, or when nothing new loads. Then it sends the post, the comments and the links mentioned to Shoebox. A later capture of the same post adds to the earlier one. While it works, a ring around the toolbar icon fills up (by comments loaded or by time used, whichever is further along), hovering over the icon shows the count ("Shoebox: saving comments, 274 of 3,708"), and the popup says how many comments have loaded ("Saving comments: 120 of 1,299. Keep this tab open."). The ✓ waits while the ring fills. When it's done, the ring goes, the ✓ comes back, and the popup says how many were saved, or that they couldn't be.
@@ -371,7 +371,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 
 ### 4.5 Other organizing features (Must, Phase 1)
 
-- **Favorites:** a star on any bookmark, plus a Favorites filter.
+- **Favorites:** a star on any bookmark, plus a Favorites filter. Favorites is not a screen of its own: it is the Library with the Favorites filter on, and the old `/favorites` address opens that (the owner, 2026-12-19: a filtered view reuses the Library list instead of being a separate screen).
 - **Notes:** one Markdown note field per bookmark. The save sheet's "What caught your eye?" text fills its first line.
   - The editor shows formatted text, not Markdown symbols, and saves Markdown behind the scenes.
   - It has 8 buttons: bold, italic, strikethrough, link, bullet list, numbered list, checklist and heading. On the phone they sit in a slim bar above the keyboard.
@@ -387,11 +387,11 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - Deleted bookmarks and categories go to Trash and can be restored.
   - Emptying Trash removes them for good.
   - Nothing is removed from Trash automatically. Items stay there until the owner empties Trash or deletes them one by one.
-  - The Trash screen lists deleted bookmarks and categories, newest first, each with Restore and Delete forever. Desktop: under Quick filters. Phone: from the Library tab's ⋯ menu.
+  - The Trash screen lists deleted bookmarks and categories, newest first, each with Restore and Delete forever. On the phone and desktop it opens from the Library's ⋯ menu, and shows under the Library (phone tab and sidebar).
   - A category that went to Trash with its subcategories is one row ("Category and 2 subcategories"); Restore and Delete forever cover them all.
   - Delete forever shows the Undo notice first, and the item is removed only once the notice has gone without Undo.
   - Empty Trash asks once, then works the same way: everything leaves the list at once, with an Undo notice, and Trash is emptied only once the notice has gone without Undo.
-- **Archive:** archived bookmarks leave the main list but stay searchable when the Archived filter is on.
+- **Archive:** archived bookmarks leave the main list but stay searchable when the Archived filter is on. Archive is not a screen of its own: it is the Library with the Archived filter on (in the Filters panel), and the old `/archive` address opens that (the owner, 2026-12-19).
 
 ### 4.6 Should
 
@@ -442,7 +442,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - sites and subreddits
   - toggles: favorite, unread (Phase 5), has notes, has highlights (Phase 6), archived, needs details, and reminders (Phase 5: upcoming, overdue, done)
   - each option appears once its feature is built
-- Filters and sort work the same in every list: the Library, the Inbox, a category, Favorites and Archive. Inside Archive every bookmark is archived, so the archived toggle is hidden there; inside Favorites, the favorite toggle is hidden.
+- Filters and sort work the same in every list: the Library, the Inbox and a category. Favorites and Archive are the Library with the Favorites or Archived filter on (changed 2026-12-19), so they share the Library's remembered sort. With only one of them on and nothing found, the list says so in its own words ("No favorites yet", "Nothing archived").
 - With no filter on, one-tap quick chips sit under the search box: Favorites, Reddit, Has notes and Needs details.
 - Tapping a category or tag anywhere in the app also filters by it.
 - Active filters show as chips under the search box.
@@ -695,7 +695,7 @@ Settings live on one screen, grouped by area. Every setting that's hard to under
   - Errors that repeat (3 times in a day, same error) are filed by themselves. Repeats of an already open Issue are added to it as a count, never as new Issues.
   - On a shared or self-hosted install, reports go to the repo set by the person running it; if none is set, Report a problem falls back to Copy.
 - **Notifications:** whether the phone allows Shoebox to send notifications, with a button to allow them (or to open the phone's settings if they were turned off there)
-- **Trash** (phone only; desktop has it in the sidebar)
+- **Trash** (also in the Library's ⋯ menu)
 
 ## 10. Accounts, sign-in and multi-user (Must foundations in Phase 1; sharing features in Phase 7)
 

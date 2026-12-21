@@ -10,14 +10,7 @@ import {
 } from "@shoebox/core/search/filters";
 import { createSupabase } from "@/lib/supabase/server";
 import { emptyCounts, TIME_ZONE_COOKIE, toFilterCounts, type FilterCounts } from "./filter-counts";
-import {
-  filterPlace,
-  loadCategories,
-  placeFilters,
-  testPlace,
-  testSubtree,
-  type Place,
-} from "./load";
+import { filterPlace, loadCategories, testPlace, testSubtree, type Place } from "./load";
 import { sampleCounts } from "./test-filter";
 
 /**
@@ -39,7 +32,7 @@ export async function loadFilterCounts(
     if (query) list = list.filter((b) => b.title.toLowerCase().includes(query.toLowerCase()));
     return sampleCounts(
       list,
-      placeFilters(place, filters),
+      filters,
       testSubtree,
       categories.map((c) => c.id),
     );
@@ -55,7 +48,7 @@ export async function loadFilterCounts(
 
 /**
  * Remembers the sort the owner chose for a category (spec 5.3), in the database.
- * The Library, the Inbox, Favorites and Archive keep theirs in a cookie on
+ * The Library and the Inbox keep theirs in a cookie on
  * this device, which the browser sets itself (app-shell.tsx).
  */
 export async function rememberCategorySort(id: string, sort: Sort): Promise<{ ok: boolean }> {
