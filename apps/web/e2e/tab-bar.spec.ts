@@ -112,15 +112,26 @@ test.describe("phone tab bar (spec 1b)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Categories" })).toBeVisible();
   });
 
-  for (const path of ["/inbox", "/favorites", "/archive"])
-    test(`${path} belongs to Library`, async ({ page }) => {
+  test("/inbox belongs to Library", async ({ page }) => {
+    await page.goto("/inbox");
+    const tabs = page.getByRole("navigation", { name: "Tabs" });
+    await expect(tabs.getByRole("link", { name: "Library" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByRole("link", { name: "Back to the Library" })).toBeVisible();
+  });
+
+  // Favorites and Archive are the Library with a filter on, and Trash opens
+  // from the Library's ⋯ menu, so all three show under the Library tab.
+  for (const path of ["/favorites", "/archive", "/?favorite=1", "/trash"])
+    test(`${path} shows under Library`, async ({ page }) => {
       await page.goto(path);
       const tabs = page.getByRole("navigation", { name: "Tabs" });
       await expect(tabs.getByRole("link", { name: "Library" })).toHaveAttribute(
         "aria-current",
         "page",
       );
-      await expect(page.getByRole("link", { name: "Back to the Library" })).toBeVisible();
     });
 
   test("the bookmark screen keeps the tab bar, and a tab closes it", async ({ page }) => {

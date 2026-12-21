@@ -40,7 +40,7 @@ test.describe("Back on an open bookmark", () => {
   });
 
   test("× closes it too, and Back afterwards doesn't reopen it", async ({ page }) => {
-    await page.goto("/favorites");
+    await page.goto("/inbox");
     await page.goto("/");
     await page.getByRole("button", { name: /sourdough starter/ }).click();
     const panel = page.getByRole("region", { name: "Bookmark" });
@@ -49,7 +49,7 @@ test.describe("Back on an open bookmark", () => {
     // × took the bookmark's own step off the history, so Back goes where it
     // would have gone before the bookmark was opened.
     await page.goBack();
-    await expect(page).toHaveURL("/favorites");
+    await expect(page).toHaveURL("/inbox");
     await expect(panel).toHaveCount(0);
   });
 });
