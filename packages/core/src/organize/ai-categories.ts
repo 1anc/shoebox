@@ -138,6 +138,16 @@ export const suggestCategoriesTask: AiTask<CategoryTaskInput, CategorySuggestion
     lines.push("</bookmark>");
     return lines.join("\n");
   },
+  // The first category it isn't in yet, and one new category named after the
+  // site: enough for suggestion chips to show in test runs.
+  standIn: ({ bookmark, categories, alreadyIn }) => {
+    const free = categories.findIndex((c) => !alreadyIn.includes(c.id));
+    const reason = "Stand-in AI for test runs";
+    return {
+      existing: free >= 0 ? [{ category: ref(free), confidence: 0.8, reason }] : [],
+      new: [{ name: bookmark.siteName || "Reading", parent: null, confidence: 0.8, reason }],
+    };
+  },
   check: (answer, { categories, alreadyIn }) => {
     if (!isObject(answer) || !Array.isArray(answer.existing) || !Array.isArray(answer.new)) {
       throw new AiError("bad_output", "The category answer wasn't in the agreed shape");

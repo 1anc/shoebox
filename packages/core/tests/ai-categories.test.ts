@@ -241,3 +241,23 @@ describe("suggest_categories job", () => {
     expect(t.ai_suggestions).toHaveLength(0);
   });
 });
+
+describe("category stand-in answer (test runs only)", () => {
+  it("suggests the first category it isn't in and a new one named after the site", () => {
+    expect(check(suggestCategoriesTask.standIn?.(input))).toEqual([
+      {
+        kind: "existing",
+        categoryId: "bread",
+        confidence: 0.8,
+        reason: "Stand-in AI for test runs",
+      },
+      {
+        kind: "new",
+        name: "Bread Blog",
+        parentId: null,
+        confidence: 0.8,
+        reason: "Stand-in AI for test runs",
+      },
+    ]);
+  });
+});

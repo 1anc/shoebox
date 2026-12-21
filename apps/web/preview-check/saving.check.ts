@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { devices, expect, test, type Page } from "@playwright/test";
-import { bookmarkActivity, readRows, resetTestUser, signInPath } from "./test-user";
+import { bookmarkActivity, readRows, resetTestUser, signInPath, useRealAi } from "./test-user";
 
 /**
  * The saving slice on a real preview (Issue #5): sign in, "+ New" for a link,
@@ -151,6 +151,8 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
   });
 
   await test.step("AI category suggestions arrive in the save sheet (spec 2.1, 4.4)", async () => {
+    // The one step that uses the real AI; every other step gets the stand-in.
+    await useRealAi(ownerId);
     await page
       .getByRole("navigation", { name: "Main" })
       .getByRole("button", { name: "New" })
@@ -193,6 +195,12 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
       .annotations.push({ type: "suggestions", description: `arrived after ${seconds} s` });
     console.log(`Suggestions arrived after ${seconds} s`);
     await expect(row).not.toContainText("Inbox");
+    // This save's suggestions only: earlier steps' came from the stand-in.
+    const models = (await readRows(ownerId, "ai_suggestions"))
+      .filter((r) => Date.parse(String(r.created_at)) >= saved - 2_000)
+      .map((r) => String(r.model));
+    expect(models.length, "suggestions stored").toBeGreaterThan(0);
+    expect(models, "answered by the real AI, not the stand-in").not.toContain("stand-in");
     await shot(page, "save-sheet-suggestions");
     const name = (await suggested.first().getAttribute("aria-label")) ?? "";
     await suggested.first().click();

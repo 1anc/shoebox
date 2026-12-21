@@ -4,6 +4,7 @@ export {
   memoryBudget,
   runAi,
   startOfNextDay,
+  STAND_IN_AI,
   type AiSettings,
   type RunAiOptions,
 } from "./client";
