@@ -51,13 +51,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     # Every run signs in as the same staging test user and starts by clearing
-    # its bookmarks, so two runs at once spoil each other. Runs wait their turn.
-    # GitHub keeps only one waiting run: a third run cancels the one already
-    # waiting, which then shows as "cancelled" on the pull request and needs
-    # starting again.
+    # its bookmarks, so two runs at once spoil each other. Runs wait their turn
+    # in a line (queue: max keeps up to 100 waiting, instead of GitHub's old
+    # rule of one, where a new run cancelled the one already waiting).
     concurrency:
       group: preview-check
       cancel-in-progress: false
+      queue: max
     steps:
       - name: Show "running" on the pull request
         env:
