@@ -109,3 +109,26 @@ test('a long link stays inside the "+ New" box and its save sheet', async ({ pag
   await inside(dialog.getByRole("textbox", { name: "Note" }));
   await inside(dialog.getByRole("list", { name: "Categories" }));
 });
+
+// Issue #114: "Open it" sometimes did nothing, because the new bookmark only
+// reached the list when the list reloaded. The row now shows the moment Save
+// answers (architecture pattern 14), so Open it always has a row to open.
+// In browser tests the list never reloads with the new bookmark, so this
+// failed every time before the fix.
+test('a link saved with "+ New" is in the list at once, and Open it opens it', async ({ page }) => {
+  const dialog = await openNew(page);
+  await dialog
+    .getByRole("textbox", { name: "Link or note" })
+    .fill("https://example.com/just-saved-loaf");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Saved to library")).toBeVisible();
+  await expect(page.locator("main").getByText("example.com/just-saved-loaf")).toHaveCount(1);
+  await dialog.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Open it" }).click();
+  const panel = page.getByRole("region", { name: "Bookmark" });
+  await expect(panel).toBeVisible();
+  await expect(panel.getByRole("link", { name: "Open in new tab" })).toHaveAttribute(
+    "href",
+    "https://example.com/just-saved-loaf",
+  );
+});

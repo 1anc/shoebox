@@ -15,6 +15,8 @@ import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
 import { saveNew } from "./actions";
 import { SaveSheet } from "./save-sheet";
+import { justSavedRow } from "./just-saved";
+import type { LibraryBookmark } from "./types";
 
 type NewDialogProps = {
   open: boolean;
@@ -26,13 +28,15 @@ type NewDialogProps = {
    * which counts as opening it (spec 6.2); a new save showing itself doesn't.
    */
   onSaved: (id: string, openedExisting?: boolean) => void;
+  /** Called with the new bookmark's row the moment the server has saved it (Issue #114). */
+  onShown?: (row: LibraryBookmark) => void;
 };
 
 /**
  * "+ New" (spec 1b, NAV-1): one box for a link, a note, or both. The app
  * works out which (prototype: the "New" sheet).
  */
-export function NewDialog({ open, onOpenChange, onSaved }: NewDialogProps) {
+export function NewDialog({ open, onOpenChange, onSaved, onShown }: NewDialogProps) {
   const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   // Set when the link was already in the library (spec 2.1, Issue #73).
@@ -60,6 +64,9 @@ export function NewDialog({ open, onOpenChange, onSaved }: NewDialogProps) {
         return;
       }
       setSaved(result.id);
+      // The list shows it now, before it reloads, so Open it has a row to open.
+      const row = justSavedRow(text, result.id);
+      if (row) onShown?.(row);
     });
   }
 

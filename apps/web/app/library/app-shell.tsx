@@ -3,7 +3,7 @@
 import { Archive, ArrowLeft, Plus, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { countFilters, noFilters, type Filters, type Sort } from "@shoebox/core/search/filters";
 import { Button } from "@shoebox/ui/components/button";
 import { EmptyState } from "@shoebox/ui/empty-state";
@@ -33,6 +33,7 @@ import { usePanelOpen } from "./use-panel-open";
 import { useListAddress } from "./use-list-address";
 import { useOpenAddress, useOpenFromAddress, type View } from "./use-open-address";
 import { useRefreshWhileProcessing } from "./use-refresh-while-processing";
+import { withJustSaved } from "./just-saved";
 
 /** "favorite" or "archived" when that switch is the only filter on, else null. */
 function onlySwitch(filters: Filters): "favorite" | "archived" | null {
@@ -65,8 +66,23 @@ export function AppShell({
       ? { kind: "inbox" }
       : { kind: "category", id: place.id };
   const address = useListAddress({ filters: serverFilters, sort: serverSort, q: query });
+  // Bookmarks just saved with "+ New", shown until the server's list has them (Issue #114).
+  const [justSaved, setJustSaved] = useState<LibraryBookmark[]>([]);
+  const belongs =
+    (!place || place.id === "inbox") &&
+    !query &&
+    serverSort === "newest" &&
+    countFilters(serverFilters) === 0;
+  const listed = useMemo(
+    () => withJustSaved(fromServer, justSaved, belongs),
+    [fromServer, justSaved, belongs],
+  );
+  // Once the server's list has one, it is no longer needed (so a later Move to
+  // Trash isn't undone by it). Adjusted while rendering, as React suggests.
+  const stillWaiting = justSaved.filter((j) => !fromServer.some((b) => b.id === j.id));
+  if (stillWaiting.length !== justSaved.length) setJustSaved(stillWaiting);
   // The list with the owner's latest actions shown at once (architecture pattern 14).
-  const [bookmarks, act] = useInstant(fromServer, applyBookmarkChange);
+  const [bookmarks, act] = useInstant(listed, applyBookmarkChange);
   const filtering = countFilters(address.filters) > 0;
   // Favorites and Archive are the Library with one switch on (spec 4.5).
   const only = !place && !query ? onlySwitch(address.filters) : null;
@@ -309,7 +325,13 @@ export function AppShell({
       >
         <Plus />
       </Button>
-      <NewDialog key={newKey} open={newOpen} onOpenChange={setNewOpen} onSaved={saved} />
+      <NewDialog
+        key={newKey}
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        onSaved={saved}
+        onShown={(row) => setJustSaved((now) => [row, ...now.filter((j) => j.id !== row.id)])}
+      />
       {showPanel && active ? (
         <BookmarkPanel
           key={active.id}
