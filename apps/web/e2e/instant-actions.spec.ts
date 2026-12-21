@@ -118,3 +118,77 @@ test("once the server has answered, the page closes without asking", async ({ pa
   await expect.poll(() => page.isClosed()).toBe(true);
   expect(asked).toBe(false);
 });
+
+test.describe("categories (desktop sidebar)", () => {
+  test.skip(({ isMobile }) => isMobile, "The sidebar is desktop only (spec 1b).");
+
+  test("Pin and Rename change the sidebar at once on a slow server", async ({ page }) => {
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await page.goto("/");
+    await slowServer(page);
+
+    // Pin: it shows among the pinned categories at once (so twice in the sidebar).
+    await nav.getByRole("link", { name: /Homelab/ }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Pin" }).click();
+    await expect(nav.getByRole("link", { name: /Homelab/ })).toHaveCount(2, AT_ONCE);
+
+    // Rename: the box closes and the sidebar shows the new name at once.
+    await nav
+      .getByRole("link", { name: /Homelab/ })
+      .first()
+      .click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill("Servers");
+    await page.getByRole("button", { name: "Rename" }).click();
+    await expect(page.getByRole("dialog", { name: "Rename category" })).toHaveCount(0, AT_ONCE);
+    await expect(page.getByRole("status")).toContainText("Renamed to “Servers”", AT_ONCE);
+    await expect(nav.getByRole("link", { name: /Servers/ }).first()).toBeVisible(AT_ONCE);
+
+    // Undo: the old name is back at once, while the server is still working.
+    await page.getByRole("status").getByRole("button", { name: "Undo" }).click();
+    await expect(nav.getByRole("link", { name: /Homelab/ }).first()).toBeVisible(AT_ONCE);
+    await expect(nav.getByRole("link", { name: /Servers/ })).toHaveCount(0, AT_ONCE);
+  });
+
+  // Test categories in Trash are shared by every test running (testTrashed), so
+  // this one lets the server refuse, and nothing is stored.
+  test("Move to Trash takes a category out of the sidebar at once", async ({ page }) => {
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await page.goto("/");
+    await slowServer(page, { fail: true });
+    await nav.getByRole("link", { name: /Homelab/ }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Move to Trash…" }).click();
+    await page.getByRole("button", { name: "Move to Trash" }).click();
+    await expect(page.getByRole("status")).toContainText("moved to Trash", AT_ONCE);
+    await expect(nav.getByRole("link", { name: /Homelab/ })).toHaveCount(0, AT_ONCE);
+    // The server refuses: it comes back, and the notice says so.
+    await expect(page.getByRole("status")).toContainText("Couldn't save that change", AFTER_SERVER);
+    await expect(nav.getByRole("link", { name: /Homelab/ })).toBeVisible();
+  });
+
+  test("a rename the server refuses goes back, with a notice", async ({ page }) => {
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await page.goto("/");
+    await slowServer(page, { fail: true });
+    await nav.getByRole("link", { name: /Homelab/ }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill("Servers");
+    await page.getByRole("button", { name: "Rename" }).click();
+    await expect(nav.getByRole("link", { name: /Servers/ })).toBeVisible(AT_ONCE);
+    await expect(page.getByRole("status")).toContainText("Couldn't save that change", AFTER_SERVER);
+    await expect(nav.getByRole("link", { name: /Homelab/ })).toBeVisible();
+  });
+
+  test("a name that is already used keeps the Rename box open, without asking the server", async ({
+    page,
+  }) => {
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await page.goto("/");
+    await nav.getByRole("link", { name: /Homelab/ }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Rename…" }).click();
+    await page.getByRole("textbox", { name: "Name" }).fill("food");
+    await page.getByRole("button", { name: "Rename" }).click();
+    await expect(page.getByRole("dialog", { name: "Rename category" })).toBeVisible();
+    await expect(page.getByRole("alert")).toContainText("already a category called “food”");
+  });
+});
