@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./diagnostics";
 
 /**
  * Quick sign-in on a real preview (spec 10, Issue #119): the button signs in

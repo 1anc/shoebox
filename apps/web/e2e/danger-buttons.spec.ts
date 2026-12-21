@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { expect, test, type Locator, type Page } from "@playwright/test";
+import { waitForAnimations } from "./support/settled";
 
 // Red buttons sit apart from the others (design decision 2026-12-19,
 // 010-general-look-and-feel). On a screen: red on the left, positive buttons on
@@ -15,6 +16,11 @@ test.beforeEach(async ({ page, context }, info) => {
 
 /** `left` and `right` share a row, `left` comes first, with clear space between. */
 async function expectApart(left: Locator, right: Locator) {
+  // A dialog slides in, so measure once it has stopped (Issue #100: the
+  // buttons were once measured 9 px apart mid-animation).
+  await expect(left).toBeVisible();
+  await expect(right).toBeVisible();
+  await waitForAnimations(left.page());
   const a = await left.boundingBox();
   const b = await right.boundingBox();
   if (!a || !b) throw new Error("button not on screen");
