@@ -98,8 +98,22 @@ export function startFakeShoebox(port: number) {
           normalizedUrl: key,
           savedAt: "2026-12-01T10:00:00Z",
           note: already ? "An earlier note" : "",
+          categoryIds: already ? ["cat-recipes"] : [],
         });
       }
+      case "/api/extension/categories":
+        if (request.method === "POST") return send(200, { ok: true, id: `cat-${nextId++}` });
+        return send(200, {
+          ok: true,
+          categories: [
+            { id: "cat-recipes", name: "Recipes", parent_id: null, icon: "" },
+            { id: "cat-bread", name: "Bread", parent_id: "cat-recipes", icon: "" },
+            { id: "cat-travel", name: "Travel", parent_id: null, icon: "" },
+          ],
+          suggested: ["cat-recipes", "cat-travel"],
+        });
+      case "/api/extension/bookmark-categories":
+        return send(200, { ok: true });
       case "/api/extension/note":
       case "/api/extension/cancel":
         return send(200, { ok: true, noteAdded: true });

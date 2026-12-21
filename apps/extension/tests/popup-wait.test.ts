@@ -22,6 +22,9 @@ function slowApi() {
     links: vi.fn(async () => ({ links: [] })),
     reddit: vi.fn(async () => ({ ok: true as const, commentsSaved: 0, linksAdded: 0 })),
     redditProblem: vi.fn(async () => ({ ok: true as const })),
+    categories: vi.fn(async () => ({ categories: [], suggested: [] })),
+    createCategory: vi.fn(async () => ({ id: "cat-new" })),
+    addCategories: vi.fn(async () => ({ ok: true as const })),
   };
   const reply = (already = false) =>
     answer({

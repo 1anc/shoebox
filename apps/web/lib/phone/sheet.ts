@@ -80,6 +80,49 @@ export function noteForRepeat(existing: string, added: string, savedOn: string):
   return mergeNote(existing, `Saved again on ${savedOn.trim() || "a later day"}\n${add}`);
 }
 
+/**
+ * Adds the picked categories to a bookmark, never taking any away (spec 2.1:
+ * a re-save never removes categories). Adding the same ones twice changes
+ * nothing. Used by the phone's save sheet and the Vivaldi popup.
+ */
+export async function addCategories(
+  supabase: Db,
+  bookmarkId: string,
+  categoryIds: string[],
+): Promise<boolean> {
+  if (!categoryIds.length) return true;
+  const now = await supabase
+    .from("bookmark_categories")
+    .select("category_id")
+    .eq("bookmark_id", bookmarkId)
+    .is("deleted_at", null);
+  if (now.error) return false;
+  const have = new Set(now.data.map((l) => l.category_id));
+  const added = categoryIds.filter((c) => !have.has(c));
+  if (!added.length) return true;
+  const put = await supabase.from("bookmark_categories").upsert(
+    added.map((category_id) => ({
+      bookmark_id: bookmarkId,
+      category_id,
+      added_by: "user" as const,
+      added_at: new Date().toISOString(),
+      deleted_at: null,
+    })),
+    { onConflict: "bookmark_id,category_id" },
+  );
+  return !put.error;
+}
+
+/** The categories a bookmark is in now, for "Already saved" (SAVE-4: they start ticked). */
+export async function categoriesOf(supabase: Db, bookmarkId: string): Promise<string[]> {
+  const { data } = await supabase
+    .from("bookmark_categories")
+    .select("category_id")
+    .eq("bookmark_id", bookmarkId)
+    .is("deleted_at", null);
+  return (data ?? []).map((l) => l.category_id);
+}
+
 /** The bookmark a save from the phone belongs to: its own, or the one it saved again. */
 async function bookmarkOfSave(
   supabase: Db,
@@ -122,28 +165,8 @@ export async function applySheet(
   if (!found) return { ok: false, status: 404, error: "That save hasn't arrived yet." };
   const id = found.id;
 
-  if (categoryIds.length) {
-    const now = await supabase
-      .from("bookmark_categories")
-      .select("category_id")
-      .eq("bookmark_id", id)
-      .is("deleted_at", null);
-    if (now.error) return { ok: false, status: 500, error: "Couldn't add the categories." };
-    const have = new Set(now.data.map((l) => l.category_id));
-    const added = categoryIds.filter((c) => !have.has(c));
-    if (added.length) {
-      const put = await supabase.from("bookmark_categories").upsert(
-        added.map((category_id) => ({
-          bookmark_id: id,
-          category_id,
-          added_by: "user" as const,
-          added_at: new Date().toISOString(),
-          deleted_at: null,
-        })),
-        { onConflict: "bookmark_id,category_id" },
-      );
-      if (put.error) return { ok: false, status: 500, error: "Couldn't add the categories." };
-    }
+  if (!(await addCategories(supabase, id, categoryIds))) {
+    return { ok: false, status: 500, error: "Couldn't add the categories." };
   }
 
   const merged = found.repeat
