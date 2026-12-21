@@ -15,9 +15,53 @@ Entries from before 2026-12-18 were moved here from the old single file. Their t
 
 ---
 
+**2026-12-21: The preview check posts its result on the pull request as a "Preview check" check run.**
+
+The preview check is started by hand (workflow_dispatch), and GitHub does not show hand-started runs in a pull request's checks list. So nobody watching the pull request, the owner or a Claude thread, saw when it finished; threads had to keep looking at the Actions tab. Now the workflow creates a "Preview check" check run on the branch's latest commit: "waiting" as soon as it is started, "running" when its turn comes, then passed, failed or cancelled (cancelled means another run took its place in the one-run queue, so start it again).
+
+A check run was chosen over a commit status because tools that watch a pull request's checks (including the Claude threads) are woken by check runs finishing, but not reliably by commit statuses. The workflow's own token can write check runs with one extra permission (`checks: write`), so no app or new service is needed. It is not a required check: main has no required checks. Branches only report once they include this change (merge main into them).
+
+The owner also chose (2026-12-21) to let waiting checks line up instead of cancelling each other: the test job's concurrency uses `queue: max`, so up to 100 runs wait their turn. Before, GitHub kept only one waiting run, and starting a third silently cancelled it. Downside accepted: a long line means longer waits, and a run for an outdated commit still runs unless someone cancels it by hand.
+
+---
+
+**2026-12-21: The phone reads a Reddit post's comments for up to 3 minutes, with the extension's opening code.**
+
+The Vivaldi extension stops after 1 minute because it works in the tab the owner is reading (the owner chose to keep that limit, Dec 20). The phone's reader is a background job in a hidden browser that nobody watches, with a "Saving comments…" notification, so it can wait for Reddit's pace instead: up to 3 minutes or the 1,000-comment cap. The page-opening loop (pace, retry once, stop on "rate limited") moved to `@shoebox/core/enrich/reddit-open`, so both readers stay the same. The phone polls the page for the result rather than giving Reddit's page a JavaScript bridge into the app. A share link is opened as it is (Reddit redirects to the post), so the server accepts a capture for a bookmark that is still a share link.
+
+---
+
+**2026-12-21: The extension keeps its own copy of the categories for the popup's picker, and the popup's ticks are only ever added to a bookmark.**
+
+The popup must never wait for Shoebox (product rule 1), so the picker shows the copy kept in the extension and fetches a fresh one in the background each time the popup opens (as the phone's save sheet does). Ticks travel like the note: kept with the save, added on Done or when the popup closes, and sent with a save that waited for a connection. The web side reuses the phone sheet's functions (`addCategories`, `phoneCategories`, `createPhoneCategory` in apps/web/lib/phone/sheet.ts), so both apps follow the same rules.
+
+---
+
 **2026-12-20: The extension's Reddit capture opens at most 4 hidden pieces a round, and stops opening any as soon as Reddit shows "Your request has been rate limited".**
 
 With up to 6 a round, a 7,623-comment post kept 824 comments in its minute, but Reddit showed "rate limited, please take a break for 98 seconds" near the end, which also blocked the owner's own reading. Reddit's message is the surest sign, and its break is longer than what's left of the one-minute capture, so the capture sends what it has instead of waiting. Text quoted inside the post or a comment is ignored.
+
+---
+
+**2026-12-19: While a change is still on its way to the server, closing or reloading the page asks "Leave page?" first.**
+
+Why: every action now shows at once and the server confirms about a second later (decision 2026-12-19-1550). Closing the tab inside that second could lose a change that already looks done. The owner chose never to risk losing data, so the instant-action helper (`useInstant`, architecture pattern 14) turns on the browser's own "Leave page?" question while any change is still being saved, and turns it off again once the server has answered.
+
+Downside accepted: the question is the browser's own plain box, and it can show if the owner closes the page right after an action. Moving around inside the app never asks, because the change keeps going.
+
+Tests: `e2e/instant-actions.spec.ts` closes the page mid-save (it asks) and after the save (it doesn't).
+
+---
+
+**2026-12-19: The worker started by a save runs that bookmark's own jobs first, then the oldest due jobs as before.**
+
+The save sheet waits for the AI's category suggestions, which need the bookmark's details first. The worker took the oldest due jobs of everyone, so behind a backlog (a big Raindrop import on live, or every preview sharing the staging queue) a new save's jobs waited minutes and the suggestions never reached the open sheet. This happened when the owner tried the save sheet on a preview. A second database function, `claim_bookmark_jobs`, claims only one bookmark's due jobs; the save's worker loops on it (details, then the suggestions they queue) before taking other jobs. The job clock and every other caller are unchanged. Chosen over a priority column on jobs, which would need every job writer to set it.
+
+---
+
+**2026-12-19: Favorites and Archive are filters on the Library, not places of their own.**
+
+The owner decided that a filtered view is never its own screen. The web app's `Place` and the core `FilterPlace` no longer have `favorites` or `archive`: `/favorites` and `/archive` redirect to `/?favorite=1` and `/?archived=1`, keeping the rest of the address. The database's filter functions still accept the places `'favorites'` and `'archive'` (migrations 20261218040000 and 20261218050000); nothing calls them that way now. They are left as they are, because merged migrations are never edited, and can be dropped by a later migration that replaces those functions for another reason. The sidebar no longer counts Favorites and Archive, which saves two count queries on every page.
 
 ---
 
@@ -47,6 +91,12 @@ The owner chose this over an unlisted Chrome Web Store listing (automatic update
 
 ---
 
+**2026-12-19: The "+ New" save sheet shows the AI's category suggestions by asking every second for what the background job stored, instead of asking the AI itself.**
+
+Saving from "+ New" already runs the job worker straight after the answer: it fetches the page details, which queues `suggest_categories`, and the same worker run picks that up at once. So the suggestions are stored a few seconds after Save, made from the real title and description rather than the bare link. The sheet asks the server once a second, for up to 30 seconds, for the bookmark's title, categories and pending suggestions, and stops once no details or suggestion job is waiting. Adding and skipping reuse Review's approve and skip, so a suggestion decided in the sheet is gone from Review too, and one left alone waits there. One way of making suggestions (architecture: the AI client and the job queue), no second path.
+
+---
+
 **2026-12-19: The Android app updates itself from the repository's GitHub releases.**
 
 Installing each new build by hand was slow for the owner. They chose an Update button inside Shoebox over Obtainium (another app to install and trust) and over the Play Store ($25 fee, against the no-spend rule).
@@ -55,6 +105,20 @@ Installing each new build by hand was slow for the owner. They chose an Update b
 - Update streams the APK into an Android `PackageInstaller` session, so no file is left on the phone. Android shows its own confirm screen (it always does for apps outside the Play Store) and refuses a build not signed with the same key, so a wrong file can't replace the app.
 - The app needs the `REQUEST_INSTALL_PACKAGES` permission; Android asks the owner once to allow it.
 - No new library: plain `HttpURLConnection` and `org.json`, as the rest of the app.
+
+---
+
+**2026-12-19: Every action shows its result at once and the server confirms in the background; a failure undoes the change with a plain-English message.**
+
+Why: the owner found that adding a tag did nothing for about a second, which felt like a bug, and asked for one way to fix this across the whole app rather than screen by screen. Each server action takes a round trip to the database and then reloads the screen's data (`revalidatePath`), which the owner felt as about a second. Spec section 1 already asked for visible feedback within 100 ms.
+
+How: one shared helper, `useInstant` in `apps/web/app/library/instant.tsx` (architecture pattern 14), built on React's own `useOptimistic`, so no new library. It is shared like the Undo notice. The star, Archive, Move to Trash and their Undo use it first; the other actions move onto it one area at a time, in small pull requests.
+
+Delete forever and Empty Trash already change the screen at once; the server deletes only once their Undo notice has gone, because a deletion can't be taken back. Exceptions that still wait for the server, with a "working…" state: signing in, connecting the phone or extension, imports, and results only the server can work out (AI suggestions, search results, Reader text).
+
+Downsides accepted: for about a second the screen can show a change the server later refuses; the screen then goes back and says so. Closing the page within that moment might lose the change if the request has not reached the server yet.
+
+Tests: browser tests slow the test server down and make it refuse (`e2e/instant-actions.spec.ts`).
 
 ---
 

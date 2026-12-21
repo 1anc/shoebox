@@ -32,9 +32,11 @@ export async function resetTestUser(): Promise<string> {
     "jobs",
     "activity_events",
     "bookmark_categories",
+    "bookmark_tags",
     "bookmarks",
     "categories",
     "imports",
+    "tags",
     // Today's AI count, or the test user's daily AI budget runs out after a
     // day of preview checks and suggestions stop (seen 2026-12-19).
     "ai_usage",
