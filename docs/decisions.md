@@ -15,6 +15,122 @@ Entries from before 2026-12-18 were moved here from the old single file. Their t
 
 ---
 
+**2026-12-20: The extension's Reddit capture opens at most 4 hidden pieces a round, and stops opening any as soon as Reddit shows "Your request has been rate limited".**
+
+With up to 6 a round, a 7,623-comment post kept 824 comments in its minute, but Reddit showed "rate limited, please take a break for 98 seconds" near the end, which also blocked the owner's own reading. Reddit's message is the surest sign, and its break is longer than what's left of the one-minute capture, so the capture sends what it has instead of waiting. Text quoted inside the post or a comment is ignored.
+
+---
+
+**2026-12-19: The open bookmark and its tab live in the page address (`?open=<id>&view=<tab>`), written with the browser's own history calls, not the Next.js router.**
+
+Issue #86, spec 6.1. A reload closed the open bookmark because it lived only in the page's memory. Putting it in the address means a reload, or a copied link, shows the same bookmark on the same tab.
+
+- The address is rewritten in place (`history.replaceState`), so opening a bookmark doesn't add a Back step on desktop. On the phone `use-back-closes.ts` still adds the bookmark's own step, and the address is written into that step.
+- Going around the router means the list isn't loaded again from the server each time a bookmark or tab changes. Next.js keeps `useSearchParams` in step with these calls.
+- Page, where every bookmark opens, is left out of the address (`view` only appears for Reader, Saved copy or Details).
+- After a reload on the phone the browser keeps the bookmark's history mark on the current step; it is taken off before a new step is added, so Back still closes the bookmark.
+- Only a bookmark that is in the loaded list can be restored. Today the list holds the first 200, the same ones that can be clicked. When paging arrives (#6), a reload may need to load the open bookmark on its own.
+
+---
+
+**2026-12-19: "Update available" reads one fixed release, `android-<live|preview>-latest`.**
+
+The first version read the 30 newest releases. Every preview check also makes a release, so the app's builds soon fall out of that list, and the release list isn't strictly newest first. Now the Android workflow, for a build from main, also moves the release `android-<app>-latest` to that build (delete and create again), and the app reads only that one (`/releases/tags/android-<flavor>-latest`): one small request, whatever else is in the list. The numbered releases stay, for downloading one build by hand. While the release is being moved (a few seconds), the app finds none and simply asks again later.
+
+---
+
+**2026-12-19: The Vivaldi extension updates with a double-click file, not through the Chrome Web Store.**
+
+Each extension change merged to main is built and put on the `extension-latest` pre-release (`.github/workflows/extension-release.yml`). The extension folder holds `update-shoebox.command`, which downloads that zip, swaps the folder's files and opens `vivaldi://extensions`, where the owner presses Reload.
+
+The owner chose this over an unlisted Chrome Web Store listing (automatic updates, but a $5 fee against the spend-nothing rule, a Google review wait on every update, and a store listing and privacy page to keep) and over updating by hand (several minutes of downloading and moving files each time). The cost is a one-time macOS prompt the first time the file is opened, and one Reload click per update.
+
+---
+
+**2026-12-19: The Android app updates itself from the repository's GitHub releases.**
+
+Installing each new build by hand was slow for the owner. They chose an Update button inside Shoebox over Obtainium (another app to install and trust) and over the Play Store ($25 fee, against the no-spend rule).
+
+- The app reads the public releases list (`api.github.com/repos/1anc/shoebox/releases`, no sign-in, at most once an hour) and offers the newest `android-<live|preview>-N` release that is newer than itself and was built from main (its notes start "Built from main,"). Builds from a branch are for trying a change and are never offered.
+- Update streams the APK into an Android `PackageInstaller` session, so no file is left on the phone. Android shows its own confirm screen (it always does for apps outside the Play Store) and refuses a build not signed with the same key, so a wrong file can't replace the app.
+- The app needs the `REQUEST_INSTALL_PACKAGES` permission; Android asks the owner once to allow it.
+- No new library: plain `HttpURLConnection` and `org.json`, as the rest of the app.
+
+---
+
+**2026-12-19: The extension opens a Reddit post's hidden replies in the tab the owner is reading.**
+
+After a Reddit post is saved, the extension clicks its "more replies" and "more comments" loaders in that same tab, for up to a minute, without scrolling. The owner chose this over a background tab (an extra tab flashing in the tab bar, and the post loaded from Reddit twice, which makes rate limits more likely) and over not opening them (big threads would lose most replies until a later re-capture). The one side effect is that the page can grow a little while the owner reads. If that gets in the way, the background tab is the fallback.
+
+The server logs only counts for each capture (comments kept, comments sent, Reddit's own total, new links), so a capture can be checked without reading anyone's comments.
+
+---
+
+**2026-12-19: A worker hands back a job type it doesn't know (architecture pattern 1).**
+
+All previews share one staging database, so an older preview's worker can claim a job of a type that a newer branch just added (seen with `suggest_icon`). Before, it crashed on the missing handler and the job ended up retried or failed by a worker that couldn't run it. Now it puts the job back in the queue for 10 minutes without using up a try, so a worker that knows the type runs it. On live this doesn't happen, because live runs one version.
+
+---
+
+**2026-12-19: On the phone, an open bookmark adds a step to the browser history, and the app's Back asks the page first.**
+
+The owner pressed Back on an open bookmark and the app closed (Issue #64). Capacitor's app does nothing with Back by itself, so Android closed the app. On a phone an open bookmark covers the list, so it should behave like its own screen.
+
+- The web app adds a history step (`history.pushState`, keeping Next.js's state) when a bookmark covers the list, and closes the bookmark when that step is taken off. × takes it off too, so Back never reopens a closed bookmark. This also fixes Back in a phone browser, with no app code. A wide screen adds no step: there the bookmark sits beside the list.
+- The app's Back calls `window.shoeboxBack()` on the page. If the page handled it (true), that's all. Otherwise the web view goes back a page, but only to a Shoebox page and never to a sign-in step (a used sign-in link would fail). From the first page, Back leaves the app as usual.
+- Not chosen: the Capacitor App plugin's back-button event. It would be a new library, and it can't tell a sign-in step from a library page.
+
+---
+
+**2026-12-19: AI icon suggestions are queued by the database (Issue #27 in the archived repository, spec 4.2).**
+
+A trigger on `categories` queues a `suggest_icon` job whenever a category is created or renamed, so every way a category appears (the app, the Vivaldi extension, the Raindrop import, an approved "+ new" suggestion) gets one without each having to remember. The AI chooses only from the icon picker's own list (about 580 Lucide names), and the answer is checked against that list, so it can never suggest an emoji or an icon the picker can't show. Choosing "Change" in Review marks the AI's icon as skipped and uses the owner's pick. A new category that already has an icon gets no suggestion, and only one icon suggestion per category waits at a time.
+
+---
+
+**2026-12-19: A Reddit post's duplicate key is its post ID.** (Issue #61, spec 3 "Reddit links", SAVE-4.)
+- The owner shared a post from a Reddit app, then shared the same post again from the browser, and got a second bookmark with no "Already saved". Apps and browsers send one post as different links: with or without its title words, a different subreddit spelling, `redd.it/ID`, or a comment's link. The duplicate check compared cleaned links as text.
+- `normalizeLink` (the one URL module) now gives every Reddit post link the key `reddit.com/comments/<id>`. The server, the phone's save sheet, the Vivaldi extension and the Raindrop import all use it, so they agree. The phone and the extension pick it up with their next build; until then the server still refuses the second copy.
+- Existing bookmarks get the new key in a migration (`reddit_post_key`, same rules in SQL, tested against the same examples). Where a post was already saved twice, only the first save gets the key, and the later copies keep theirs: nothing is merged or moved without the owner.
+- A `/s/` share link only shows its post once followed, so the details job gives it the post's key when it follows it. If that post is already saved under another bookmark, the new one keeps its own key. Following share links before saving (so no copy is made at all) is a follow-up, because saving must never wait on Reddit.
+
+---
+
+**2026-12-19: The owner's private search golden set is stored encrypted in R2 and run by CI (spec SRCH-2).** The owner chose this over keeping it in the project's private files (not automatic) and over the old private repository (its Actions are off, and private runs use up the free minutes). The set is one file, `golden/private.tar.gz.gpg` in the backup bucket, encrypted with GnuPG like the backups, with its own `GOLDEN_PASSPHRASE` secret. CI's database job downloads and runs it on every pull request (`tests/golden/run-private.sh`), and the output names searches only by number, so the public logs never show what the owner has saved. No new library or service: the AWS command-line tool and GnuPG come with GitHub's machines. The downsides: a pull request from a fork has no secrets and skips it, a future careless log line could leak, and changing the set means encrypting and uploading the file again.
+
+---
+
+**2026-12-18: The search golden set has a public made-up half and a private real half (spec SRCH-2).** The owner chose this once the repository went public. The real searches can't be public in any form: even the words searched show what the owner has saved. So `tests/golden/` holds 30 searches over a made-up library of about 8,600 bookmarks, shaped like the real one (mostly Reddit, then Hacker News; nested categories; German and English), and CI runs them on every pull request. The owner's real searches and library run through the same test, from a private place, with output that names searches only by number. Both sets fail a change that moves an expected bookmark lower than the best place it has reached (`best`); a search that isn't found yet is a "todo" and doesn't fail, so later search work can only move things up. With today's search, both sets have about 17 to 18 of 30 at the top and 8 not found (accents, umlauts left out, typos, plurals, word forms, words only in the category or the link).
+
+---
+
+**2026-12-18: Every Reddit capture route ends in one core function, and the page reader runs where the page is open.**
+- `packages/core/src/enrich/reddit-page.ts` reads Reddit's page (its "shreddit" elements) with the browser's own DOM, so the same code runs in the Vivaldi extension's tab and, later, in the phone's hidden browser page. It is the Phase 0 parser, in TypeScript, tested on a made-up page (`tests/fixtures/reddit/post.html`; no real post, because the repository is public).
+- `packages/core/src/enrich/reddit-store.ts` keeps a capture: the post in `reddit_posts`, the comment tree as one JSON file in R2 (`<owner>/reddit/<bookmark>/comments.json`, architecture pattern 8), and the links in `mentioned_links`. A later capture adds new comments, keeps the ones Reddit didn't show this time, and keeps the text of a comment since deleted on Reddit, marked "removed on Reddit" (spec 3, re-capture). Anything a device sends is checked field by field first (`readCapture`).
+- The extension's route checks with the person's own sign-in that the bookmark is theirs and that the capture is the post it links to, then keeps it through `asOwner`. Why not the person's own sign-in all the way: the comment file goes to R2, which only the server can write, and keeping the Reddit tables server-written means a device can't put anything in them unchecked.
+- The extension now asks for access to www.reddit.com (spec 2.2 already allowed it), so it can read the post tab. It reads only after a save from the popup, never pages the owner just visits.
+
+---
+
+**2026-12-18: Empty Trash waits for its Undo notice, like Delete forever.**
+
+- After the owner confirms Empty Trash, the rows are hidden and the Undo notice shows. `empty_trash` is called only when the notice goes without Undo, or a newer notice replaces it. If the page is closed in those seconds, nothing is deleted (the safe side).
+- `empty_trash` empties what is in Trash at that moment. Something moved to Trash from another device during those seconds would go too; in the same window a new notice ends this one first, so that can't happen there.
+
+Why: the owner chose "ask, then also Undo" for Empty Trash (design decision 110, same date). This updates the 2026-12-18 "Delete forever and Empty Trash" entry, which said Empty Trash only asks.
+
+---
+
+**2026-12-18: The phone keeps a copy of the saved links for "Already saved", and a repeat save can be taken back.** (Spec 2.1, SAVE-4.)
+- The phone keeps every saved link with what the banner needs: its first save date, how many times it was saved, its categories and its note (`/api/phone/links`, kept in `LinkCache.java`, a small SQLite table). The spec asks for the check to be instant, even offline, so it can't wait for the server. The note is included so the sheet can show it offline too.
+- The list is fetched after each upload and when the app opens, like the categories. The phone sends the version it has, and the server only sends the list again when it changed, so the phone doesn't download it every time.
+- The sheet works out the link's key itself, with the same code Shoebox uses (`newItemFromShare` in `@shoebox/core/capture`), so there is still only one set of link rules. The link the owner shares is never sent anywhere to be checked.
+- What's picked on the sheet after "Already saved" goes to the existing bookmark, found through the repeat save's id in its Save history. Before this, those picks waited forever, because the server only looked for a bookmark made by that save. Its note text goes below the earlier note under "Saved again on (date)", with the date from the phone, in the phone's own time.
+- "Saved again · Undo" and × take the repeat save back: its Save history entry is removed and the bookmark stays. A new database rule allows removing only these entries (`saved` events made by a device's save), only by their owner. Opens and other events still can't be changed or removed.
+- Not yet: a link saved on the phone while offline isn't in the copy until it uploads, and tapping the banner doesn't open the bookmark yet (both follow-ups).
+
+---
+
 **2026-12-18: Search results say why they matched (spec 5.1).**
 - The owner searched for a word and couldn't see why one result was there: the word was only in its description (an imported excerpt), which the app didn't show anywhere.
 - A new database function, `search_snippets`, takes the ids on screen and the search words. For each bookmark whose title doesn't hold all the words, it returns the first field that does (note, then description, then link) and a short `ts_headline` snippet. It runs as the signed-in user, so it only sees their own rows.
@@ -47,6 +163,16 @@ Entries from before 2026-12-18 were moved here from the old single file. Their t
 - The pages are rebuilt every night by the "Decision log" workflow (or by hand from the Actions tab), not after every merge. Why: each commit to main is a Vercel deployment, and Hobby allows 100 a day; one rebuild a day costs at most one. The catch: decisions merged since last night are only in the folders until then.
 - The existing entries were moved over unchanged. Their file times are placeholders that keep the old order. One 2026-12-18 entry that sat among the 2026-12-15 ones now sits with the other 2026-12-18 entries. The design decisions made before today stay as they were, in one `_section.md` per screen, because they are grouped by topic rather than by date; new ones are added after them.
 - The owner chose this (option 1) over keeping decisions out of pull requests and adding them after each merge, merging docs-only pull requests in batches, and Claude merging approved pull requests.
+
+---
+
+**2026-12-18: Delete forever and Empty Trash (Issue #11, spec 4.5).**
+
+- The database lets a person remove a bookmark or category for good only once it is in Trash (delete policies with `deleted_at is not null`), so no code path can hard-delete a live item (CLAUDE.md product rule 3). `delete_category_forever` removes a trashed category with the subcategories under it, deepest first; `empty_trash` removes everything in the caller's Trash. Both run as the caller, so Row Level Security applies.
+- Delete forever is undoable by waiting: the row disappears and the Undo notice shows, and the delete is sent only when the notice goes without Undo (or a newer notice replaces it). If the page is closed during those 15 seconds, the item simply stays in Trash, which is the safe side. Empty Trash is the one action that asks first (spec 1).
+- A category trashed together with its subcategories (same time) is one row in Trash. A subcategory trashed on its own earlier is its own row.
+
+Why: spec 4.5 and design-decisions "Trash and first run".
 
 ---
 

@@ -71,6 +71,16 @@ public final class ShareActivity extends Activity {
             }
 
             @Override
+            public void onOpen(String bookmarkId) {
+                closeSheet(true);
+                Intent open = new Intent(ShareActivity.this, MainActivity.class)
+                        .putExtra(MainActivity.OPEN_BOOKMARK, bookmarkId)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                startActivity(open);
+                finish();
+            }
+
+            @Override
             public void onCancel() {
                 closeSheet(false);
                 SaveQueue.get(ShareActivity.this).undo(clientSaveId);

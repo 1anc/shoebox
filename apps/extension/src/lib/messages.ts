@@ -64,4 +64,6 @@ export type RedditProgress = {
   /** What Reddit says the post has; null when the page doesn't say. */
   total: number | null;
   cap: number;
+  /** How far through its time limit the capture is, from 0 to 1. */
+  timeUsed: number;
 };
