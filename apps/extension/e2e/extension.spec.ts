@@ -507,6 +507,47 @@ test("a Reddit capture stops opening replies once Reddit says it's rate limited"
   expect(sent.capture.comments.length).toBeGreaterThan(0);
 });
 
+// Spec 3: a Reddit post's pictures are kept, so a deleted post still shows them.
+test("a saved Reddit post's pictures are downloaded here and sent to Shoebox", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  test.slow();
+  await connect(context, extensionId, background);
+  await context.route("https://www.reddit.com/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: redditPage }),
+  );
+  // A tiny 1×1 PNG, served where Reddit keeps the post's picture.
+  const png = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+    "base64",
+  );
+  await context.route("https://i.redd.it/**", (route) =>
+    route.fulfill({ contentType: "image/png", body: png }),
+  );
+  const tab = await context.newPage();
+  await tab.goto(REDDIT_POST);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect
+    .poll(() => shoebox.calls.find((c) => c.path === "/api/extension/reddit-image"), {
+      timeout: 30_000,
+    })
+    .toMatchObject({ bytes: png.length });
+  const sent = shoebox.calls.find((c) => c.path === "/api/extension/reddit-image")!;
+  // Sent after the comments, for the same bookmark, with the picture's address and size.
+  expect(shoebox.calls.findIndex((c) => c.path === "/api/extension/reddit")).toBeLessThan(
+    shoebox.calls.indexOf(sent),
+  );
+  expect(Object.fromEntries(new URLSearchParams(sent.query))).toMatchObject({
+    url: "https://i.redd.it/loaf.jpg",
+    w: "1",
+    h: "1",
+  });
+});
+
 // Seen in Vivaldi (Dec 19): the save arrived but the comments never did,
 // because the background was stopped before Shoebox answered the save.
 test("a Reddit post's comments still arrive when the background is stopped mid-save", async ({

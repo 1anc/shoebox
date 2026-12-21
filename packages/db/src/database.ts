@@ -581,6 +581,67 @@ export type Database = {
           },
         ];
       };
+      media_files: {
+        Row: {
+          bookmark_id: string;
+          created_at: string;
+          height: number | null;
+          id: string;
+          kind: string;
+          mime_type: string;
+          original_url: string;
+          owner_id: string;
+          position: number;
+          size: number;
+          storage_key: string;
+          width: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          bookmark_id: string;
+          created_at?: string;
+          height?: number | null;
+          id?: string;
+          kind: string;
+          mime_type: string;
+          original_url: string;
+          owner_id?: string;
+          position: number;
+          size: number;
+          storage_key: string;
+          width?: number | null;
+        };
+        Update: {
+          bookmark_id?: string;
+          created_at?: string;
+          height?: number | null;
+          id?: string;
+          kind?: string;
+          mime_type?: string;
+          original_url?: string;
+          owner_id?: string;
+          position?: number;
+          size?: number;
+          storage_key?: string;
+          width?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "media_files_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "media_files_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "inbox_bookmarks";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       mentioned_links: {
         Row: {
           bookmark_id: string;

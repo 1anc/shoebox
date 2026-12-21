@@ -252,7 +252,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 - The post:
   - title, subreddit, author, body text, post type (text, image, gallery, video or link)
   - the linked URL, score, comment count, flair, NSFW flag and posting time
-- Images: downloaded and stored in our own file storage, so a deleted post still shows them.
+- Images: downloaded and stored in our own file storage, so a deleted post still shows them. The device that read the post downloads them (Reddit often refuses servers) and sends them to Shoebox one at a time, after the comments: JPEG, PNG, GIF or WebP from Reddit's own picture addresses, up to 4 MB each. Each picture is kept once per post, however often the post is captured; one that fails is tried again at the next capture.
 - Comments: as many as possible, stored as a tree.
   - Fields per comment: text, author, score, time, parent comment, depth, and whether it was edited.
   - Expanding hidden replies: the job keeps opening Reddit's hidden "load more" branches until the whole thread is saved or a cap is reached. The cap starts at 1,000 comments and can be changed in Settings. A long capture shows a small "Saving comments…" notification, so Android lets it finish. It runs on any connection.
