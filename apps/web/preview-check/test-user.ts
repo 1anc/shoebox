@@ -14,6 +14,11 @@ export const TEST_EMAIL = "preview-check@shoebox.invalid";
 export const BIG_EMAIL = "preview-check-big@shoebox.invalid";
 const STAGING_URL = "https://syoxeiavgbusdtgttuqy.supabase.co";
 
+/** Whether this run checks a Vercel preview, not the app on GitHub's own machine. */
+export function onVercel(): boolean {
+  return new URL(process.env.PREVIEW_URL ?? "http://localhost").hostname.endsWith(".vercel.app");
+}
+
 export function admin() {
   const key = process.env.STAGING_SECRET_KEY;
   if (!key) throw new Error("STAGING_SECRET_KEY is not set");
@@ -69,9 +74,15 @@ export async function clearTestUser(id: string): Promise<void> {
   }
 }
 
-/** Lets the test user's next AI jobs go to the real AI, for the one step that checks it. */
-export async function useRealAi(ownerId: string): Promise<void> {
+/**
+ * Lets the test user's next AI jobs go to the real AI, for the one step that
+ * checks it. Only Vercel previews have the AI key, so elsewhere the stand-in
+ * keeps answering. Returns whether the real AI is on.
+ */
+export async function useRealAi(ownerId: string): Promise<boolean> {
+  if (!onVercel()) return false;
   await setAiMark(ownerId, null);
+  return true;
 }
 
 async function setAiMark(ownerId: string, ai: "stand-in" | null): Promise<void> {
