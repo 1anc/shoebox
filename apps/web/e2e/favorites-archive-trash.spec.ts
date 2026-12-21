@@ -22,7 +22,9 @@ async function openBookmark(page: Page, title: RegExp) {
   return page.getByRole("region", { name: "Bookmark" });
 }
 
-test("the star makes a bookmark a favorite, shown under Favorites", async ({ page }, info) => {
+test("the star makes a bookmark a favorite, shown with the Favorites filter", async ({
+  page,
+}, info) => {
   const title = mine(info.project.name);
   await page.goto("/");
   const panel = await openBookmark(page, title);
@@ -31,8 +33,16 @@ test("the star makes a bookmark a favorite, shown under Favorites", async ({ pag
   await star.click();
   await expect(star).toHaveAttribute("aria-pressed", "true");
 
+  // Favorites is the Library with the Favorites filter on, not its own screen
+  // (the owner, 2026-12-19). The old address still lands there.
   await page.goto("/favorites");
-  await expect(page.getByRole("heading", { name: "Favorites" })).toBeVisible();
+  await expect(page).toHaveURL(/\/\?favorite=1$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await expect(
+    page.getByRole("toolbar", { name: "Filters" }).getByRole("button", {
+      name: "Remove filter Favorites",
+    }),
+  ).toBeVisible();
   const list = page.getByRole("list", { name: "Bookmarks" });
   await expect(list.getByRole("button", { name: title })).toBeVisible();
   // The row's star is filled in, so it reads as "on" (the owner, 2026-12-18).
@@ -62,7 +72,7 @@ test("the star makes a bookmark a favorite, shown under Favorites", async ({ pag
   }).toPass();
 });
 
-test("Archive moves a bookmark out of the Library into Archive, with Undo", async ({
+test("Archive moves a bookmark out of the Library, shown with the Archived filter, with Undo", async ({
   page,
 }, info) => {
   const title = mine(info.project.name);
@@ -74,14 +84,19 @@ test("Archive moves a bookmark out of the Library into Archive, with Undo", asyn
   await expect(page.getByRole("status")).toContainText("Archived");
   await expect(list.getByRole("button", { name: title })).toHaveCount(0);
 
+  // The old Archive address lands on the Library with the Archived filter on.
   await page.goto("/archive");
+  await expect(page).toHaveURL(/\/\?archived=1$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
   await expect(list.getByRole("button", { name: title })).toBeVisible();
-  // Search inside Archive finds it; it isn't found from the Library.
-  await page.goto("/archive?q=" + (info.project.name === "phone" ? "cafés" : "mobility"));
+  // Search with the Archived filter finds it, and the old address keeps the words.
+  const word = info.project.name === "phone" ? "cafés" : "mobility";
+  await page.goto("/archive?q=" + word);
+  await expect(page).toHaveURL(/\?q=.+&archived=1$/);
   await expect(list.getByRole("button", { name: title })).toBeVisible();
 
-  // Unarchive from inside Archive; Undo archives it again; then unarchive for good.
-  await page.goto("/archive");
+  // Unarchive with the Archived filter on; Undo archives it again; then unarchive for good.
+  await page.goto("/?archived=1");
   await (await openBookmark(page, title)).getByRole("button", { name: "More" }).click();
   await page.getByRole("menuitem", { name: "Unarchive" }).click();
   await expect(page.getByRole("status")).toContainText("Back in the Library");
@@ -110,15 +125,27 @@ test("Move to Trash takes a bookmark out of the list, and Undo brings it back", 
   await expect(list.getByRole("button", { name: title })).toBeVisible();
 });
 
-test("the sidebar has Quick filters with counts", async ({ page }, info) => {
+test("the sidebar has no Quick filters", async ({ page }, info) => {
   test.skip(info.project.name === "phone", "The sidebar is desktop only (spec 1b).");
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Main" });
-  await nav.getByRole("link", { name: /Favorites/ }).click();
-  await expect(page).toHaveURL(/\/favorites$/);
-  await expect(nav.getByRole("link", { name: /Favorites/ })).toHaveAttribute(
-    "aria-current",
-    "page",
-  );
-  await expect(nav.getByRole("link", { name: /Archive/ })).toBeVisible();
+  await expect(nav.getByRole("link", { name: /Library/ })).toBeVisible();
+  await expect(nav.getByText("Quick filters")).toHaveCount(0);
+  for (const name of [/Favorites/, /Archive/, /Trash/])
+    await expect(nav.getByRole("link", { name })).toHaveCount(0);
+});
+
+test("Trash opens from the Library's ⋯ menu, with its count", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "More for the Library" }).click();
+  const trash = page.getByRole("menuitem", { name: /Trash/ });
+  await expect(trash).toContainText(/\d/);
+  await trash.click();
+  await expect(page).toHaveURL(/\/trash$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Trash" })).toBeVisible();
+});
+
+test("the ⋯ menu with Trash is only on the Library, not inside a category", async ({ page }) => {
+  await page.goto("/c/bread");
+  await expect(page.getByRole("button", { name: "More for the Library" })).toHaveCount(0);
 });

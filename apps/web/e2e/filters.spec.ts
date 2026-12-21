@@ -137,23 +137,37 @@ test("Sort changes the order, and Random can shuffle again (spec 5.3)", async ({
   await expect(page.getByRole("menuitemradio", { name: "Shuffle again" })).toBeVisible();
 });
 
-test("filters work inside Favorites and Archive", async ({ page }) => {
+test("other filters work with the Favorites and Archived filters", async ({ page }) => {
   // The test library's one favorite is an article.
-  await page.goto("/favorites?type=article");
+  await page.goto("/?favorite=1&type=article");
   const list = page.getByRole("list", { name: "Bookmarks" });
   await expect(list.getByRole("button", { name: /sourdough starter/ })).toBeVisible();
-  await page.goto("/favorites?type=video");
+  await page.goto("/?favorite=1&type=video");
   await expect(page.getByText("No bookmarks match these filters")).toBeVisible();
 
-  // Inside Archive everything is archived, so there is no Archived switch.
+  // Archive is the Archived switch in the Filters panel, on for the old address.
   await page.goto("/archive");
   await page
     .getByRole("toolbar", { name: "Filters" })
-    .getByRole("button", { name: "Filters" })
+    .getByRole("button", { name: /^Filters/ })
     .click();
   const panel = page.getByRole("dialog", { name: "Filters" });
   await expect(panel.getByRole("switch", { name: "Has notes" })).toBeVisible();
-  await expect(panel.getByRole("switch", { name: "Archived" })).toHaveCount(0);
+  await expect(panel.getByRole("switch", { name: "Archived" })).toBeChecked();
+  await expect(panel.getByRole("switch", { name: "Favorites" })).not.toBeChecked();
+});
+
+test("the Archived filter alone, with nothing archived, says so in its own words", async ({
+  page,
+  context,
+}, info) => {
+  // A fresh test library of its own, with nothing archived.
+  await context.addCookies([
+    { name: "shoebox-test", value: `${info.testId}-${info.retry}`, url: "http://localhost:3100" },
+  ]);
+  await page.goto("/?archived=1");
+  await expect(page.getByText("Nothing archived")).toBeVisible();
+  await expect(page.getByText("No bookmarks match these filters")).toHaveCount(0);
 });
 
 test("Favorites is a quick filter, with a count in the panel", async ({ page }) => {
@@ -169,10 +183,10 @@ test("Favorites is a quick filter, with a count in the panel", async ({ page }) 
   await expect(panel.getByRole("switch", { name: "Favorites" })).toBeChecked();
   await expect(panel.getByText("Show 1 bookmark")).toBeVisible();
 
-  // Inside Favorites the quick chip would do nothing, so it isn't there.
+  // The old Favorites address is the same list, with the same chip on.
   await page.goto("/favorites");
-  await expect(row.getByRole("button", { name: "Has notes" })).toBeVisible();
-  await expect(row.getByRole("button", { name: "Favorites", exact: true })).toHaveCount(0);
+  await expect(page).toHaveURL(/\/\?favorite=1$/);
+  await expect(row.getByRole("button", { name: "Remove filter Favorites" })).toBeVisible();
 });
 
 test("the filter chips sit a little below the search box", async ({ page }) => {

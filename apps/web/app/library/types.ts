@@ -55,8 +55,6 @@ export type LibraryBookmark = {
 export type PlaceCounts = {
   library: number;
   inbox: number;
-  favorites: number;
-  archive: number;
   trash: number;
 };
 

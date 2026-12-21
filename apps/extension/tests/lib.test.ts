@@ -8,7 +8,7 @@ import {
   ringFraction,
 } from "../src/lib/capture-progress";
 import type { SaveState } from "../src/lib/messages";
-import { Pace } from "../src/lib/pace";
+import { Pace } from "@shoebox/core/enrich/reddit-open";
 import { PopupSave, sendQueued, type QueuedSave } from "../src/lib/saver";
 import { isWebPage, SavedLinks } from "../src/lib/saved-links";
 import { cleanAddress, sessionFromConnect, type Session } from "../src/lib/session";
@@ -138,6 +138,9 @@ function fakeApi(overrides: Partial<Api> = {}): Api {
     links: vi.fn(async () => ({ links: [] })),
     reddit: vi.fn(async () => ({ ok: true as const, commentsSaved: 0, linksAdded: 0 })),
     redditProblem: vi.fn(async () => ({ ok: true as const })),
+    categories: vi.fn(async () => ({ categories: [], suggested: [] })),
+    createCategory: vi.fn(async () => ({ id: "cat-new" })),
+    addCategories: vi.fn(async () => ({ ok: true as const })),
     ...overrides,
   };
 }
@@ -167,6 +170,31 @@ describe("a save from the popup (spec 2.1 and 2.2)", () => {
     await save.finish();
     expect(api.addNote).toHaveBeenCalledTimes(1);
     expect(api.addNote).toHaveBeenCalledWith("bm-1", "Worth reading");
+  });
+
+  it("adds the ticked categories when the popup closes (spec 2.2)", async () => {
+    const api = fakeApi();
+    const save = new PopupSave(api, memoryOutbox(), opts);
+    await saveAndWait(save, "https://example.com/a", "A");
+    save.setCategories(["cat-1", "cat-2"]);
+    await save.finish();
+    expect(api.addCategories).toHaveBeenCalledWith("bm-1", ["cat-1", "cat-2"]);
+    expect(api.addNote).not.toHaveBeenCalled();
+  });
+
+  it("sends the ticked categories with a save that waited for a connection", async () => {
+    const outbox = memoryOutbox();
+    const api = fakeApi({
+      save: vi.fn(async () => {
+        throw new OfflineError("offline");
+      }),
+    });
+    const save = new PopupSave(api, outbox, opts);
+    await saveAndWait(save, "https://example.com/a", "A");
+    save.setCategories(["cat-1"]);
+    await save.finish();
+    expect(api.addCategories).not.toHaveBeenCalled();
+    expect((await outbox.get())[0]).toMatchObject({ categoryIds: ["cat-1"] });
   });
 
   it("takes back a new save on Cancel, and nothing more (SAVE-6)", async () => {

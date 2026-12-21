@@ -10,6 +10,15 @@ export type SaveAnswer = {
   savedAt: string | null;
   /** The note it already has, when it was saved before. */
   note: string;
+  /** The categories it's already in, when it was saved before (SAVE-4). */
+  categoryIds?: string[];
+};
+
+/** The categories the popup offers (apps/web/app/api/extension/categories). */
+export type CategoryList = {
+  categories: { id: string; name: string; parent_id: string | null; icon: string }[];
+  /** The most used ones, shown as chips before anything is typed. */
+  suggested: string[];
 };
 
 /** The extension isn't signed in, or its sign-in ran out: The owner connects again. */
@@ -105,8 +114,19 @@ export function createApi(store: SessionStore, fetchFn: typeof fetch = fetch, no
 
   return {
     /** A note given here is added to the bookmark, below any earlier note. */
-    save: (page: { url: string; title: string; clientSaveId: string; note?: string }) =>
-      post<SaveAnswer>("/api/extension/save", page),
+    save: (page: {
+      url: string;
+      title: string;
+      clientSaveId: string;
+      note?: string;
+      categoryIds?: string[];
+    }) => post<SaveAnswer>("/api/extension/save", page),
+    categories: () => call<CategoryList>("/api/extension/categories"),
+    createCategory: (name: string, parentId: string | null) =>
+      post<{ id: string }>("/api/extension/categories", { name, parentId }),
+    /** Adds categories to a saved bookmark; never takes any away. */
+    addCategories: (id: string, categoryIds: string[]) =>
+      post<{ ok: true }>("/api/extension/bookmark-categories", { id, categoryIds }),
     addNote: (id: string, note: string) =>
       post<{ noteAdded: boolean }>("/api/extension/note", { id, note }),
     cancel: (id: string, clientSaveId: string) =>

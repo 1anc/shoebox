@@ -3,7 +3,7 @@
  * toolbar mark for already-saved pages, and takes the sign-in from
  * Shoebox's connect page.
  */
-import { createApi, SignedOutError } from "./lib/api";
+import { createApi, OfflineError, SignedOutError, type CategoryList } from "./lib/api";
 import { badgeColour } from "./lib/badge-colour";
 import type {
   ConnectRequest,
@@ -68,8 +68,21 @@ function forget(normalizedUrl: string) {
   void markAllTabs();
 }
 
+/**
+ * Fetches the categories again for the popup's picker (spec 2.2), which shows
+ * the copy kept here at once. Offline: the copy stays as it was.
+ */
+async function refreshCategories() {
+  try {
+    await chrome.storage.local.set({ categories: await api.categories() });
+  } catch (error) {
+    if (error instanceof SignedOutError) await chrome.storage.local.remove("categories");
+  }
+}
+
 /** Fetches the list of saved links again (after sign-in, then every 30 minutes). */
 async function refreshSavedLinks() {
+  void refreshCategories();
   try {
     const { links } = await api.links();
     saved = new SavedLinks(links);
@@ -179,8 +192,10 @@ chrome.runtime.onConnect.addListener((port) => {
     port.onMessage.addListener(async (message: PopupRequest) => {
       if (message.type !== "save-tab") return;
       await ready;
-      // A good moment to send saves that waited for a connection.
+      // A good moment to send saves that waited for a connection,
+      // and to bring the popup's categories up to date.
       void sendQueued(api, outbox, remember, records).catch(() => {});
+      void refreshCategories();
       const [tab] = message.tabId
         ? [await chrome.tabs.get(message.tabId)]
         : await chrome.tabs.query({ active: true, currentWindow: true });
@@ -223,10 +238,15 @@ function closedPopup(clientSaveId: string, port: chrome.runtime.Port) {
 
 chrome.runtime.onMessage.addListener((message: PopupAction, _sender, respond) => {
   if (!message?.type?.startsWith("popup-")) return;
+  if (message.type === "popup-create-category") {
+    void createCategory(message.name, message.parentId).then(respond);
+    return true;
+  }
   void (async () => {
     const save = await popupSave(message.clientSaveId);
     if (!save) return respond({ ok: false });
     if (message.type === "popup-note") save.setNote(message.text);
+    if (message.type === "popup-categories") save.setCategories(message.categoryIds);
     if (message.type === "popup-done") {
       save.setNote(message.text);
       void save.finish().catch(() => {});
@@ -240,6 +260,32 @@ chrome.runtime.onMessage.addListener((message: PopupAction, _sender, respond) =>
   })();
   return true;
 });
+
+/** "+ Create" in the popup's picker (SAVE-9); the new one joins the kept copy at once. */
+async function createCategory(
+  name: string,
+  parentId: string | null,
+): Promise<{ id: string } | { error: string }> {
+  try {
+    const { id } = await api.createCategory(name, parentId);
+    const { categories } = await chrome.storage.local.get("categories");
+    const list = (categories as CategoryList | undefined) ?? { categories: [], suggested: [] };
+    await chrome.storage.local.set({
+      categories: {
+        ...list,
+        categories: [...list.categories, { id, name: name.trim(), parent_id: parentId, icon: "" }],
+      },
+    });
+    return { id };
+  } catch (error) {
+    return {
+      error:
+        error instanceof OfflineError
+          ? "Shoebox can't be reached, so a new category can't be made right now."
+          : (error as Error).message,
+    };
+  }
+}
 
 // Reddit posts: comments from the open tab (spec 3, capture route 1) ----------
 
