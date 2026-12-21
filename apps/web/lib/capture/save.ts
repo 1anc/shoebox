@@ -81,7 +81,9 @@ export async function saveItem(
     // A new job calls the worker straight away, after the answer has gone back,
     // so saving never waits for it (architecture pattern 1).
     after(async () => {
-      await runDueJobs().catch((err: unknown) => console.error("Job worker failed", err));
+      await runDueJobs(undefined, { first: data.id }).catch((err: unknown) =>
+        console.error("Job worker failed", err),
+      );
       onChange();
     });
   }

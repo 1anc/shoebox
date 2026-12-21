@@ -26,7 +26,9 @@ test("Reader shows a saved article on the preview", async ({ page }) => {
     const dialog = page.getByRole("dialog", { name: "New" });
     await dialog.getByRole("textbox", { name: "Link or note" }).fill(ARTICLE);
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog).toBeHidden({ timeout: 15_000 });
+    // The box turns into the save sheet (spec 2.1); Done closes it.
+    await dialog.getByRole("button", { name: "Done" }).click({ timeout: 15_000 });
+    await expect(dialog).toBeHidden();
     const row = page.getByRole("list", { name: "Bookmarks" }).getByRole("listitem").first();
     await expect(row).toContainText(/Sourdough/, { timeout: 60_000 });
     await row.getByRole("button").first().click();
