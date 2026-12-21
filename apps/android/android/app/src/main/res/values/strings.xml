@@ -22,4 +22,6 @@
     <string name="update_downloading">Downloading the update…</string>
     <string name="update_allow">Allow Shoebox to install updates, then go back to Shoebox.</string>
     <string name="update_failed">The update didn\'t download. Shoebox will offer it again next time you open it.</string>
+    <string name="reddit_channel">Saving Reddit comments</string>
+    <string name="reddit_saving">Saving comments…</string>
 </resources>

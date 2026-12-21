@@ -60,6 +60,9 @@ importers:
       eslint-config-next:
         specifier: ^16.5.1
         version: 16.5.1(@typescript-eslint/parser@8.75.0(eslint@9.39.5(jiti@2.7.0))(typescript@6.0.3))(eslint@9.39.5(jiti@2.7.0))(typescript@6.0.3)
+      linkedom:
+        specifier: 0.18.15
+        version: 0.18.15
       tailwindcss:
         specifier: ^4.3.5
         version: 4.3.5
