@@ -208,10 +208,13 @@ test.describe("categories in the sidebar (spec 4.1)", () => {
       "aria-current",
       "page",
     );
-    await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "true");
+    // Only the list waits; the top of the screen never fades (the owner, 2026-12-21).
+    const busy = page.locator('[aria-busy="true"]');
+    await expect(busy.getByRole("list", { name: "Bookmarks" })).toBeVisible();
+    await expect(page.getByRole("main")).not.toHaveAttribute("aria-busy", "true");
     release();
     await expect(page.getByRole("heading", { level: 1, name: "Homelab" })).toBeVisible();
-    await expect(page.getByRole("main")).not.toHaveAttribute("aria-busy", "true");
+    await expect(busy).toHaveCount(0);
   });
 
   test("right-click on a category opens its menu: Pin, Rename, Move to and Move to Trash", async ({

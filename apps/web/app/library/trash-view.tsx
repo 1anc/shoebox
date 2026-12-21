@@ -18,8 +18,8 @@ import {
   DropdownMenuTrigger,
 } from "@shoebox/ui/components/dropdown-menu";
 import { EmptyState } from "@shoebox/ui/empty-state";
+import { LoadingArea } from "@shoebox/ui/shoebox/loading-area";
 import { Icon } from "@shoebox/ui/icon";
-import { cn } from "@shoebox/ui/lib/utils";
 import { DangerButton, DangerDialogFooter } from "@shoebox/ui/shoebox/danger-button";
 import { typeIcon } from "@shoebox/ui/shoebox/type-icon";
 import { restoreBookmark, trashBookmark } from "./bookmark-actions";
@@ -106,13 +106,7 @@ export function TrashView({ items }: { items: TrashItem[] }) {
   }
 
   return (
-    <main
-      aria-busy={pending || undefined}
-      className={cn(
-        "overflow-y-auto pb-space-12 transition-opacity lg:h-dvh",
-        pending && "opacity-50 delay-100",
-      )}
-    >
+    <main className="overflow-y-auto pb-space-12 lg:h-dvh">
       <header className="flex h-bar items-center gap-space-1 px-gutter">
         <Button variant="ghost" size="icon" asChild className="-ml-space-2 lg:hidden">
           <Link href="/" aria-label="Back to the Library">
@@ -126,78 +120,79 @@ export function TrashView({ items }: { items: TrashItem[] }) {
           </DangerButton>
         ) : null}
       </header>
-      {shown.length ? (
-        <>
-          <p className="type-meta px-gutter pb-space-2 text-ink-3" aria-live="polite">
-            {shown.length} {shown.length === 1 ? "item" : "items"}, newest first
-          </p>
-          <ul aria-label="In Trash">
-            {shown.map((t) => (
-              <li
-                key={t.id}
-                className="flex items-center gap-space-3 px-gutter py-space-3 [&+&]:shadow-[inset_0_var(--border-w)_0_var(--line)]"
-              >
-                <span
-                  aria-hidden="true"
-                  className="grid size-thumb flex-none place-items-center rounded-sm bg-cover-1 text-cover-ink"
+      <LoadingArea loading={pending}>
+        {shown.length ? (
+          <>
+            <p className="type-meta px-gutter pb-space-2 text-ink-3" aria-live="polite">
+              {shown.length} {shown.length === 1 ? "item" : "items"}, newest first
+            </p>
+            <ul aria-label="In Trash">
+              {shown.map((t) => (
+                <li
+                  key={t.id}
+                  className="flex items-center gap-space-3 px-gutter py-space-3 [&+&]:shadow-[inset_0_var(--border-w)_0_var(--line)]"
                 >
-                  {t.kind === "bookmark" ? (
-                    <Icon icon={typeIcon[t.type]} size="lg" />
-                  ) : (
-                    <Icon icon={categoryIcon(t.icon)} size="lg" />
-                  )}
-                </span>
-                <span className="flex min-w-0 flex-1 flex-col gap-space-1">
-                  <span className="type-title line-clamp-2">{t.title}</span>
-                  <span className="type-meta flex flex-wrap items-center gap-x-space-2 text-ink-3">
-                    <span className="inline-flex items-center gap-1 text-ink-2">
-                      {t.kind === "category" ? (
-                        <>
-                          <Icon icon={Folder} size="sm" />
-                          Category
-                          {t.subcategories
-                            ? ` and ${t.subcategories} ${t.subcategories === 1 ? "subcategory" : "subcategories"}`
-                            : ""}
-                        </>
-                      ) : (
-                        <>
-                          {t.type === "note" ? <Icon icon={typeIcon.note} size="sm" /> : null}
-                          {t.type === "note" ? "Note" : t.site}
-                        </>
-                      )}
-                    </span>
-                    <span suppressHydrationWarning>deleted {timeAgo(t.deletedAt)}</span>
+                  <span
+                    aria-hidden="true"
+                    className="grid size-thumb flex-none place-items-center rounded-sm bg-cover-1 text-cover-ink"
+                  >
+                    {t.kind === "bookmark" ? (
+                      <Icon icon={typeIcon[t.type]} size="lg" />
+                    ) : (
+                      <Icon icon={categoryIcon(t.icon)} size="lg" />
+                    )}
                   </span>
-                </span>
-                <Button size="sm" variant="outline" onClick={() => void restore(t)}>
-                  <Undo2 />
-                  Restore
-                </Button>
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button variant="ghost" size="icon" aria-label={`More for ${t.title}`}>
-                      <Ellipsis />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem variant="destructive" onSelect={() => deleteForever(t)}>
-                      <Trash2 />
-                      Delete forever
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              </li>
-            ))}
-          </ul>
-        </>
-      ) : (
-        <EmptyState
-          drawing="trash"
-          title="Trash is empty"
-          text="Deleted bookmarks wait here until you empty it."
-        />
-      )}
-
+                  <span className="flex min-w-0 flex-1 flex-col gap-space-1">
+                    <span className="type-title line-clamp-2">{t.title}</span>
+                    <span className="type-meta flex flex-wrap items-center gap-x-space-2 text-ink-3">
+                      <span className="inline-flex items-center gap-1 text-ink-2">
+                        {t.kind === "category" ? (
+                          <>
+                            <Icon icon={Folder} size="sm" />
+                            Category
+                            {t.subcategories
+                              ? ` and ${t.subcategories} ${t.subcategories === 1 ? "subcategory" : "subcategories"}`
+                              : ""}
+                          </>
+                        ) : (
+                          <>
+                            {t.type === "note" ? <Icon icon={typeIcon.note} size="sm" /> : null}
+                            {t.type === "note" ? "Note" : t.site}
+                          </>
+                        )}
+                      </span>
+                      <span suppressHydrationWarning>deleted {timeAgo(t.deletedAt)}</span>
+                    </span>
+                  </span>
+                  <Button size="sm" variant="outline" onClick={() => void restore(t)}>
+                    <Undo2 />
+                    Restore
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="ghost" size="icon" aria-label={`More for ${t.title}`}>
+                        <Ellipsis />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem variant="destructive" onSelect={() => deleteForever(t)}>
+                        <Trash2 />
+                        Delete forever
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </li>
+              ))}
+            </ul>
+          </>
+        ) : (
+          <EmptyState
+            drawing="trash"
+            title="Trash is empty"
+            text="Deleted bookmarks wait here until you empty it."
+          />
+        )}
+      </LoadingArea>
       <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent>
           <DialogHeader>

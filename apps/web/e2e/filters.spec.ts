@@ -231,3 +231,42 @@ test("a search starts on Best match, and can be sorted another way (spec 5.3)", 
   await expect(page).not.toHaveURL(/sort=/);
   await expect(page.getByRole("button", { name: "Sort: Newest" })).toBeVisible();
 });
+
+test("while a filter loads, only the list fades, and more filters can be picked", async ({
+  page,
+}) => {
+  await page.goto("/");
+  // Hold the server's answers back, as on a slow connection.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/*", async (route) => {
+    if (route.request().headers()["rsc"]) await held;
+    await route.continue();
+  });
+  const row = page.getByRole("toolbar", { name: "Filters" });
+  await row.getByRole("button", { name: "Has notes" }).click();
+  const busy = page.locator('[aria-busy="true"]');
+  await expect(busy.getByRole("list", { name: "Bookmarks" })).toBeVisible();
+  // The title, search and filters are outside the fading part, at full strength.
+  for (const top of [
+    page.getByRole("heading", { level: 1, name: "Library" }),
+    page.getByRole("textbox", { name: "Search the library" }),
+    row,
+  ]) {
+    await expect(busy.locator("*").filter({ has: top })).toHaveCount(0);
+    await expect(top).toBeVisible();
+  }
+  // A second filter can be picked straight away (the owner, 2026-12-21).
+  await row.getByRole("button", { name: /^Filters/ }).click();
+  await page
+    .getByRole("dialog", { name: "Filters" })
+    .getByRole("switch", { name: "Favorites" })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(row.getByRole("button", { name: "Remove filter Has notes" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Remove filter Favorites" })).toBeVisible();
+  release();
+  await expect(page).toHaveURL(/notes=1/);
+  await expect(page).toHaveURL(/favorite=1/);
+  await expect(busy).toHaveCount(0);
+});

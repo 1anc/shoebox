@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 import { countFilters, noFilters, type Filters, type Sort } from "@shoebox/core/search/filters";
 import { Button } from "@shoebox/ui/components/button";
 import { EmptyState } from "@shoebox/ui/empty-state";
+import { LoadingArea } from "@shoebox/ui/shoebox/loading-area";
 import { cn } from "@shoebox/ui/lib/utils";
 import { bookmarkOpened } from "./actions";
 import { applyBookmarkChange } from "./bookmark-changes";
@@ -148,13 +149,7 @@ export function AppShell({
         showPanel && "lg:grid-cols-[minmax(0,1fr)_var(--detail-w)]",
       )}
     >
-      <main
-        aria-busy={pending || undefined}
-        className={cn(
-          "overflow-y-auto pb-space-12 transition-opacity",
-          pending && "opacity-50 delay-100",
-        )}
-      >
+      <main className="overflow-y-auto pb-space-12">
         <header className="flex h-bar items-center gap-space-1 px-gutter">
           {place ? (
             <Button
@@ -235,66 +230,68 @@ export function AppShell({
           categories={categories}
           onChange={(next) => address.go({ filters: next })}
         />
-        {shown.length ? (
-          <ul aria-label="Bookmarks">
-            {shown.map((b) => (
-              <li key={b.id} className="[&+&]:shadow-[inset_0_var(--border-w)_0_var(--line)]">
-                <BookmarkRow
-                  bookmark={b}
-                  active={showPanel && b.id === activeId}
-                  onOpen={() => open(b.id)}
-                />
-              </li>
-            ))}
-          </ul>
-        ) : instant ? null : only === "favorite" ? (
-          <EmptyState
-            icon={Star}
-            title="No favorites yet"
-            text="Press the star on a bookmark to find it here."
-          />
-        ) : only === "archived" ? (
-          <EmptyState
-            icon={Archive}
-            title="Nothing archived"
-            text="Archived bookmarks leave the Library, and show here with the Archived filter on."
-          />
-        ) : filtering ? (
-          <EmptyState
-            drawing="search"
-            title="No bookmarks match these filters"
-            text={query ? "Try fewer words, or remove a filter." : "Remove a filter to see more."}
-            action={
-              <Button variant="secondary" onClick={() => address.go({ filters: noFilters })}>
-                Clear all filters
-              </Button>
-            }
-          />
-        ) : query ? (
-          <EmptyState
-            drawing="search"
-            title="Nothing found"
-            text="Try fewer or shorter words. Search looks at titles, descriptions, notes and links."
-          />
-        ) : place?.id === "inbox" ? (
-          <EmptyState
-            drawing="inbox"
-            title="Inbox is clear"
-            text="Every bookmark has a category."
-          />
-        ) : place ? (
-          <EmptyState
-            drawing="inbox"
-            title="Nothing here yet"
-            text="Add bookmarks to this category from their Details tab."
-          />
-        ) : (
-          <EmptyState
-            drawing="inbox"
-            title="Nothing saved yet"
-            text="Press + New to save a link or write a note."
-          />
-        )}
+        <LoadingArea loading={pending}>
+          {shown.length ? (
+            <ul aria-label="Bookmarks">
+              {shown.map((b) => (
+                <li key={b.id} className="[&+&]:shadow-[inset_0_var(--border-w)_0_var(--line)]">
+                  <BookmarkRow
+                    bookmark={b}
+                    active={showPanel && b.id === activeId}
+                    onOpen={() => open(b.id)}
+                  />
+                </li>
+              ))}
+            </ul>
+          ) : instant ? null : only === "favorite" ? (
+            <EmptyState
+              icon={Star}
+              title="No favorites yet"
+              text="Press the star on a bookmark to find it here."
+            />
+          ) : only === "archived" ? (
+            <EmptyState
+              icon={Archive}
+              title="Nothing archived"
+              text="Archived bookmarks leave the Library, and show here with the Archived filter on."
+            />
+          ) : filtering ? (
+            <EmptyState
+              drawing="search"
+              title="No bookmarks match these filters"
+              text={query ? "Try fewer words, or remove a filter." : "Remove a filter to see more."}
+              action={
+                <Button variant="secondary" onClick={() => address.go({ filters: noFilters })}>
+                  Clear all filters
+                </Button>
+              }
+            />
+          ) : query ? (
+            <EmptyState
+              drawing="search"
+              title="Nothing found"
+              text="Try fewer or shorter words. Search looks at titles, descriptions, notes and links."
+            />
+          ) : place?.id === "inbox" ? (
+            <EmptyState
+              drawing="inbox"
+              title="Inbox is clear"
+              text="Every bookmark has a category."
+            />
+          ) : place ? (
+            <EmptyState
+              drawing="inbox"
+              title="Nothing here yet"
+              text="Add bookmarks to this category from their Details tab."
+            />
+          ) : (
+            <EmptyState
+              drawing="inbox"
+              title="Nothing saved yet"
+              text="Press + New to save a link or write a note."
+            />
+          )}
+        </LoadingArea>
       </main>
       {/* On a phone the sidebar is hidden, so "+ New" floats above the tab bar (spec 1b). */}
       <Button
