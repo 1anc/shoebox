@@ -8,7 +8,12 @@ import type { asOwner } from "@shoebox/db/as-owner";
 import type { Json, Row } from "@shoebox/db";
 import { AiError, runAi, type AiBudget, type AiSettings } from "../ai";
 import { buildTree, flatten } from "../organize";
-import { suggestCategoriesTask, type CategoryForAi, type CategoryTaskInput } from "./ai-categories";
+import {
+  suggestCategoriesTask,
+  type BookmarkForAi,
+  type CategoryForAi,
+  type CategoryTaskInput,
+} from "./ai-categories";
 
 type OwnerDb = ReturnType<typeof asOwner>;
 
@@ -110,7 +115,7 @@ export async function requeueIfWaiting(
   db: OwnerDb,
   err: unknown,
   job: {
-    type: "suggest_categories" | "suggest_icon";
+    type: "suggest_categories" | "suggest_icon" | "suggest_tags";
     bookmark_id?: string;
     payload?: NonNullable<Json>;
   },
@@ -169,20 +174,25 @@ export async function gatherInput(db: OwnerDb, bookmark: Bookmark): Promise<Cate
     examples: examples.get(n.category.id) ?? [],
   }));
   return {
-    bookmark: {
-      url: bookmark.url,
-      siteName: bookmark.site_name,
-      title: bookmark.title,
-      description: bookmark.description,
-      type: bookmark.type,
-      // Settings › AI › "Include my notes for AI" is on by default (spec 4.4);
-      // the switch arrives with the Settings screen (Issue #34).
-      note: bookmark.note,
-    },
+    bookmark: gatherBookmarkForAi(bookmark),
     categories,
     pastChoices: [...choices.values()],
     alreadyIn: ((mine.data ?? []) as unknown as { category_id: string }[]).map(
       (m) => m.category_id,
     ),
+  };
+}
+
+/** What the AI is shown of one bookmark (spec 4.4), for every AI task about it. */
+export function gatherBookmarkForAi(bookmark: Bookmark): BookmarkForAi {
+  return {
+    url: bookmark.url,
+    siteName: bookmark.site_name,
+    title: bookmark.title,
+    description: bookmark.description,
+    type: bookmark.type,
+    // Settings › AI › "Include my notes for AI" is on by default (spec 4.4);
+    // the switch arrives with the Settings screen (Issue #34).
+    note: bookmark.note,
   };
 }

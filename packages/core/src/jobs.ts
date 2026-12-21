@@ -51,6 +51,12 @@ export const jobTypes: Record<JobType, JobSpec> = {
     runner: "minute",
     retryDelays: [10 * MINUTE, HOUR, DAY],
   },
+  // Spec 4.3: AI tags after the details arrive, added without asking.
+  // Same rules as suggest_categories.
+  suggest_tags: {
+    runner: "minute",
+    retryDelays: [10 * MINUTE, HOUR, DAY],
+  },
 };
 
 /**

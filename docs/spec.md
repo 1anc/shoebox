@@ -338,10 +338,12 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - Merging keeps the old name as an alias of the merged tag, so typing the old name later picks the merged tag.
 - For now, tags show on the bookmark's Details tab, not in the library list. Search (`#tag`) and the tag filter still work.
 - AI auto-tag rules:
-  - AI tags are added without asking.
+  - AI tags are added without asking, in the background right after a saved link's details arrive (the same moment as category suggestions, section 4.4). The AI is shown the same bookmark details as for categories, the owner's existing tags (most used first) and the category names.
+  - A bookmark is tagged once. If it has ever had an AI tag, kept or removed, it isn't tagged again.
+  - Imported bookmarks are not tagged yet: they wait for the 100-bookmark trial below.
   - It reuses existing tags first. A new tag is created only if it would clearly fit other bookmarks too.
   - At most 4 tags per bookmark, lowercase, in a consistent form. A tag never repeats a category name.
-  - Near-duplicates are merged, such as "recipe" and "recipes". The variants are kept as aliases.
+  - Near-duplicates are merged, such as "recipe" and "recipes", or "to-try" and "to try". When the AI writes a variant of an existing tag, the existing tag is used and the variant is kept as its alias.
   - AI tags look slightly different from the owner's tags. One tap removes a tag, and a removed tag is never re-added to that bookmark.
   - Before all 9,000 imported bookmarks are tagged, the rules run on 100 of them and the owner reviews the result.
   - A monthly tidy-up suggests merges and removal of rarely used tags (Should, Phase 6).

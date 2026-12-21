@@ -214,6 +214,56 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     await expect(dialog).toBeHidden();
   });
 
+  await test.step("AI tags are added to the same save, by the real AI (spec 4.3)", async () => {
+    // Same save as the step before, the only one the real AI answers: its
+    // suggest_tags job runs right after the category suggestions.
+    let all: Record<string, unknown>[] = [];
+    let links: Record<string, unknown>[] = [];
+    await expect
+      .poll(
+        async () => {
+          all = (await readRows(ownerId, "bookmark_tags")).filter((l) => l.added_by === "ai");
+          links = all.filter((l) => l.model !== "stand-in");
+          return links.length;
+        },
+        { timeout: SUGGEST_WAIT },
+      )
+      .toBeGreaterThan(0)
+      .catch(async (error: unknown) => {
+        const jobs = (await readRows(ownerId, "jobs")).filter((j) => j.type === "suggest_tags");
+        console.log(
+          "No AI tag arrived. Jobs:",
+          JSON.stringify(
+            jobs.map(({ status, attempts, last_error }) => ({ status, attempts, last_error })),
+          ),
+        );
+        throw error;
+      });
+    const byBookmark = new Map<string, Record<string, unknown>[]>();
+    for (const l of all) {
+      const key = String(l.bookmark_id);
+      byBookmark.set(key, [...(byBookmark.get(key) ?? []), l]);
+    }
+    // TAG-2: at most 4 AI tags on one bookmark.
+    for (const list of byBookmark.values()) expect(list.length).toBeLessThanOrEqual(4);
+    const names = new Map((await readRows(ownerId, "tags")).map((t) => [t.id, String(t.name)]));
+    const tagged = links.map((l) => names.get(l.tag_id) ?? "?").join(", ");
+    test.info().annotations.push({ type: "ai tags", description: tagged });
+    console.log(`AI tags: ${tagged}`);
+    // They show on the Details tab with the ✨ mark, each with a ×.
+    await page.goto("/");
+    await page
+      .getByRole("list", { name: "Bookmarks" })
+      .getByRole("button", { name: /Sourdough/ })
+      .first()
+      .click();
+    const panel = page.getByRole("region", { name: "Bookmark" });
+    await panel.getByRole("tab", { name: /Details/ }).click();
+    const tags = panel.getByRole("list", { name: "Tags", exact: true });
+    await expect(tags.getByRole("img", { name: "Added by AI" }).first()).toBeVisible();
+    await shot(page, "ai-tags-details");
+  });
+
   await test.step("screenshots", async () => {
     await page.reload();
     await shot(page, "desktop-library");

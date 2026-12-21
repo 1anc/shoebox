@@ -7,6 +7,7 @@ import { jobTypes, nextRetry, type JobType } from "@shoebox/core/jobs";
 import type { AiSettings } from "@shoebox/core/ai";
 import { dailyBudgetFrom, ownerBudget } from "@shoebox/core/ai/budget";
 import { suggestCategoriesJob } from "@shoebox/core/organize/suggest-categories-job";
+import { suggestTagsJob } from "@shoebox/core/organize/suggest-tags-job";
 import { suggestIconJob, type IconJobPayload } from "@shoebox/core/organize/suggest-icon-job";
 import { ICONS } from "@shoebox/ui/shoebox/icon-catalog";
 import { createAdmin } from "./admin";
@@ -34,6 +35,11 @@ const handlers: Record<JobType, (db: OwnerDb, job: Job, ctx: JobContext) => Prom
       settings: await ctx.ai(),
       budget: ownerBudget(db, dailyBudgetFrom()),
       icons: ICON_CHOICES,
+    }),
+  suggest_tags: async (db, job, ctx) =>
+    suggestTagsJob(db, job.bookmark_id ?? "", {
+      settings: await ctx.ai(),
+      budget: ownerBudget(db, dailyBudgetFrom()),
     }),
 };
 
