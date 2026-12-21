@@ -156,6 +156,7 @@
   --spacing-control-sm: var(--control-sm);
   --spacing-chip: var(--chip-h);
   --spacing-chip-sm: var(--chip-h-sm);
+  --spacing-chip-xs: var(--chip-h-xs);
   --spacing-row: var(--row-min);
   --spacing-bar: var(--bar-h);
   --spacing-tab: var(--tab-h);
