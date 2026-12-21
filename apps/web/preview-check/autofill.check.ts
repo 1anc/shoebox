@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./diagnostics";
 import { normalizeLink } from "@shoebox/core/url";
 import { admin, resetTestUser, signInPath } from "./test-user";
 

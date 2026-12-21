@@ -17,6 +17,8 @@ export default defineConfig({
   use: {
     baseURL: process.env.PREVIEW_URL,
     trace: "off",
+    // A failing check leaves a picture of the screen, attached to the run's pre-release.
+    screenshot: "only-on-failure",
     // Gets the test browser past Vercel's login wall for previews.
     extraHTTPHeaders: bypass
       ? { "x-vercel-protection-bypass": bypass, "x-vercel-set-bypass-cookie": "true" }

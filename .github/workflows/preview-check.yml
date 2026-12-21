@@ -13,6 +13,14 @@ on:
       url:
         description: "Preview address, for example https://bookmarking-app-git-....vercel.app"
         required: true
+      only:
+        description: "Optional: run only the checks whose names contain this (a Playwright --grep), to chase a random failure"
+        required: false
+        default: ""
+      repeat:
+        description: "Optional: run each check this many times (more than 1 only with 'only', as it holds the queue)"
+        required: false
+        default: "1"
   # GitHub only lets a workflow be started by hand once it has run on some
   # branch. A pull request that changes this file gives it that run (skipped).
   pull_request:
@@ -100,7 +108,17 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_FILES_ACCESS_KEY_ID: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
           R2_FILES_SECRET_ACCESS_KEY: ${{ secrets.R2_FILES_SECRET_ACCESS_KEY }}
-        run: pnpm exec playwright test --config preview-check/playwright.config.ts
+          ONLY: ${{ inputs.only }}
+          REPEAT: ${{ inputs.repeat }}
+        run: |
+          args=(--config preview-check/playwright.config.ts)
+          if [ -n "$ONLY" ]; then
+            args+=(--grep "$ONLY" --repeat-each "${REPEAT:-1}")
+          elif [ "${REPEAT:-1}" != 1 ]; then
+            echo "::error::Repeat only works together with 'only', so a run never holds the queue for long."
+            exit 1
+          fi
+          pnpm exec playwright test "${args[@]}"
       - name: Attach screenshots
         if: ${{ !cancelled() }}
         working-directory: apps/web

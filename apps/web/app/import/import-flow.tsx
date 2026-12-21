@@ -449,12 +449,24 @@ function DoneView({
   step: Extract<Step, { at: "done" }>;
   onUndone: () => void;
 }) {
-  const { progress, check, dry } = step;
+  const { progress, dry } = step;
+  // Null when the check couldn't run; it can be run again (Issue #117).
+  const [check, setCheck] = useState(step.check);
+  const [checking, setChecking] = useState(false);
+  async function checkAgain() {
+    setChecking(true);
+    const again = await importCheck(step.id).catch(() => null);
+    setChecking(false);
+    if (again && "sample" in again) setCheck(again);
+  }
   const r = progress.result;
   const expected = dry ? countsPerCategory(dry.plan) : null;
-  const mismatches = expected
-    ? [...expected].filter(([path, count]) => (check?.categoryCounts[path] ?? 0) !== count)
-    : [];
+  // Only a check that ran can show a mismatch: without one, every category
+  // would read "0 now", as if the import had lost them.
+  const mismatches =
+    expected && check
+      ? [...expected].filter(([path, count]) => (check.categoryCounts[path] ?? 0) !== count)
+      : [];
   return (
     <section className="flex flex-col gap-space-4" aria-label="Import finished">
       <div>
@@ -475,6 +487,18 @@ function DoneView({
             ? `${n(mismatches.length)} categories hold a different number of bookmarks than the file says:`
             : `Count check: all ${n(expected.size)} categories hold the same number of bookmarks as in the file.`}
         </p>
+      ) : null}
+      {expected && !check ? (
+        <div className="flex flex-wrap items-center gap-space-3">
+          <p role="alert" className="type-small flex items-center gap-space-2">
+            <Icon icon={CircleAlert} className="text-danger" />
+            Couldn&apos;t run the count check, so it isn&apos;t known yet whether every category got
+            its bookmarks. The import itself finished.
+          </p>
+          <Button size="sm" variant="outline" onClick={checkAgain} disabled={checking}>
+            {checking ? "Checking…" : "Check again"}
+          </Button>
+        </div>
       ) : null}
       {mismatches.length ? (
         <ul className="type-small flex flex-col gap-space-1">

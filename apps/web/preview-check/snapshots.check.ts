@@ -1,7 +1,7 @@
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { createClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./diagnostics";
 import { createStore, storageKey } from "@shoebox/core/storage";
 import { resetTestUser, signInPath } from "./test-user";
 

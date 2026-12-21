@@ -6,6 +6,7 @@ import type { Json } from "@shoebox/db";
 import type { PlannedItem, RaindropRow } from "@shoebox/core/import/raindrop";
 import { createSupabase } from "@/lib/supabase/server";
 import { runDueJobs } from "@/lib/jobs/worker";
+import { testServerMood } from "../library/test-library";
 
 /**
  * The import screen's server side (spec 8.0, 8.1). Everything runs as the
@@ -179,9 +180,21 @@ export type ImportCheck = {
 
 export async function importCheck(importId: string): Promise<ImportCheck | Fail> {
   const supabase = await createSupabase();
-  if (!supabase) return testMode() ? { categoryCounts: {}, sample: [] } : notSetUp;
-  const counts = await supabase.rpc("import_category_counts", { target_import: importId });
-  if (counts.error) return { ok: false, error: "Couldn't count the categories." };
+  if (!supabase) {
+    if (!testMode()) return notSetUp;
+    // Browser tests can make the check fail, as staging sometimes did (Issue #117).
+    if ((await testServerMood()).fail)
+      return { ok: false, error: "Couldn't count the categories." };
+    return { categoryCounts: {}, sample: [] };
+  }
+  let counts = await supabase.rpc("import_category_counts", { target_import: importId });
+  // A passing hiccup between the app and the database: try once more.
+  if (counts.error)
+    counts = await supabase.rpc("import_category_counts", { target_import: importId });
+  if (counts.error) {
+    console.error(`Import count check failed: ${counts.error.message}`);
+    return { ok: false, error: "Couldn't count the categories." };
+  }
   const imp = await supabase.from("imports").select("row_count").eq("id", importId).single();
   const total = imp.data?.row_count ?? 0;
   // 20 random row numbers; fetching only those keeps this quick for 9,000 rows.
@@ -193,7 +206,10 @@ export async function importCheck(importId: string): Promise<ImportCheck | Fail>
     .eq("import_id", importId)
     .in("row_number", [...wanted])
     .order("row_number");
-  if (rows.error) return { ok: false, error: "Couldn't load the spot-check." };
+  if (rows.error) {
+    console.error(`Import spot-check failed: ${rows.error.message}`);
+    return { ok: false, error: "Couldn't load the spot-check." };
+  }
   return {
     categoryCounts: Object.fromEntries(counts.data.map((c) => [c.path, c.bookmarks])),
     sample: rows.data.map((r) => {
