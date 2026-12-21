@@ -47,6 +47,18 @@ export const suggestIconTask: AiTask<IconTaskInput, IconSuggestion> = {
     ]
       .filter((line, i) => line || i === 1)
       .join("\n"),
+  // An icon whose search words share a word with the category's own name,
+  // else the first icon: good enough to show an icon suggestion in test runs.
+  standIn: ({ path, icons }) => {
+    const words = (path.split(" › ").pop() ?? "").toLowerCase().split(/\W+/).filter(Boolean);
+    const match = icons.find((i) =>
+      `${i.name} ${i.words}`
+        .toLowerCase()
+        .split(/\W+/)
+        .some((w) => words.includes(w)),
+    );
+    return { icon: (match ?? icons[0])?.name ?? "", reason: "Stand-in AI for test runs" };
+  },
   check: (answer, { icons }) => {
     const raw = (answer as { icon?: unknown; reason?: unknown } | null) ?? {};
     const name = typeof raw.icon === "string" ? raw.icon.trim().toLowerCase() : "";
