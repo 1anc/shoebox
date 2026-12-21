@@ -8,19 +8,17 @@ type TagProps = {
   ai?: boolean;
   /** Shows a × inside the pill. A tag the person removes is never re-added. */
   onRemove?: () => void;
+  /** Makes the name a button, such as "show everything with this tag" (spec 4.3). */
+  onOpen?: () => void;
+  /** What onOpen does, for screen readers. */
+  openLabel?: string;
   className?: string;
 };
 
 /** A tag pill: "#sourdough", or "✨ recipe" when the AI added it. */
-export function Tag({ name, ai = false, onRemove, className }: TagProps) {
-  return (
-    <span
-      className={cn(
-        "type-label inline-flex h-space-6 items-center gap-0.5 rounded-full bg-surface-2 pl-space-2 text-ink-2",
-        onRemove ? "pr-0" : "pr-space-2",
-        className,
-      )}
-    >
+export function Tag({ name, ai = false, onRemove, onOpen, openLabel, className }: TagProps) {
+  const label = (
+    <>
       {ai ? (
         <Icon icon={Sparkles} size="xs" className="text-ink-3" label="Added by AI" />
       ) : (
@@ -29,6 +27,28 @@ export function Tag({ name, ai = false, onRemove, className }: TagProps) {
         </span>
       )}
       {name}
+    </>
+  );
+  return (
+    <span
+      className={cn(
+        "type-label inline-flex h-space-6 items-center gap-0.5 rounded-full bg-surface-2 pl-space-2 text-ink-2",
+        onRemove ? "pr-0" : "pr-space-2",
+        className,
+      )}
+    >
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          aria-label={openLabel}
+          className="inline-flex h-full items-center gap-0.5 rounded-full hover:text-ink focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
+        >
+          {label}
+        </button>
+      ) : (
+        label
+      )}
       {onRemove ? (
         <button
           type="button"

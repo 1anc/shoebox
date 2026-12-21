@@ -6,7 +6,17 @@ import { normalizeLink } from "@shoebox/core/url";
  * the /api/extension calls and two ordinary pages. It records every call, so
  * tests can check what the extension sent.
  */
-export type Call = { method: string; path: string; body: unknown; auth: string; cookie: string };
+export type Call = {
+  method: string;
+  path: string;
+  /** The address's query, as "?a=b". */
+  query: string;
+  /** How many bytes were sent (a picture's size). */
+  bytes: number;
+  body: unknown;
+  auth: string;
+  cookie: string;
+};
 
 export const SESSION = {
   accessToken: "access-1",
@@ -25,13 +35,14 @@ const connectPage = `<!doctype html><title>Connect</title>
     window.postMessage({ type: "shoebox:connect", session: ${JSON.stringify(SESSION)} }, location.origin);
 </script>`;
 
-async function readJson(request: IncomingMessage): Promise<unknown> {
-  let text = "";
-  for await (const chunk of request) text += chunk;
+async function readBody(request: IncomingMessage): Promise<{ json: unknown; bytes: number }> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  const raw = Buffer.concat(chunks);
   try {
-    return JSON.parse(text);
+    return { json: JSON.parse(raw.toString("utf8")), bytes: raw.length };
   } catch {
-    return null;
+    return { json: null, bytes: raw.length };
   }
 }
 
@@ -47,7 +58,8 @@ export function startFakeShoebox(port: number) {
 
   const server: Server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
-    const body = request.method === "POST" ? await readJson(request) : null;
+    const read = request.method === "POST" ? await readBody(request) : { json: null, bytes: 0 };
+    const body = read.json;
     const send = (status: number, value: unknown) => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(value));
@@ -56,6 +68,8 @@ export function startFakeShoebox(port: number) {
       calls.push({
         method: request.method ?? "",
         path: url.pathname,
+        query: url.search,
+        bytes: read.bytes,
         body,
         auth: request.headers.authorization ?? "",
         cookie: request.headers.cookie ?? "",
@@ -117,6 +131,8 @@ export function startFakeShoebox(port: number) {
       case "/api/extension/note":
       case "/api/extension/cancel":
         return send(200, { ok: true, noteAdded: true });
+      case "/api/extension/reddit-image":
+        return send(200, { ok: true, position: 1, already: false });
       case "/api/extension/reddit": {
         const sent = (body as { capture?: { comments?: unknown[] } } | null)?.capture?.comments;
         return send(200, { ok: true, commentsSaved: sent?.length ?? 0, linksAdded: 0 });

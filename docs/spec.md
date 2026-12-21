@@ -252,7 +252,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 - The post:
   - title, subreddit, author, body text, post type (text, image, gallery, video or link)
   - the linked URL, score, comment count, flair, NSFW flag and posting time
-- Images: downloaded and stored in our own file storage, so a deleted post still shows them.
+- Images: downloaded and stored in our own file storage, so a deleted post still shows them. The device that read the post downloads them (Reddit often refuses servers) and sends them to Shoebox one at a time, after the comments: JPEG, PNG, GIF or WebP from Reddit's own picture addresses, up to 4 MB each. Each picture is kept once per post, however often the post is captured; one that fails is tried again at the next capture.
 - Comments: as many as possible, stored as a tree.
   - Fields per comment: text, author, score, time, parent comment, depth, and whether it was edited.
   - Expanding hidden replies: the job keeps opening Reddit's hidden "load more" branches until the whole thread is saved or a cap is reached. The cap starts at 1,000 comments and can be changed in Settings. A long capture shows a small "Saving comments…" notification, so Android lets it finish. It runs on any connection.
@@ -331,7 +331,11 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 ### 4.3 Tags (Must, Phase 1; AI auto-tags Phase 3)
 
 - Tags are cross-cutting labels such as format (tutorial, review, discussion), purpose (to-try, reference), places and products.
-- The owner can add, rename, merge and remove tags. Tapping a tag shows everything with that tag.
+- The owner can add, rename, merge and remove tags. Tapping a tag shows the library filtered by that tag (section 5.2); a tag has no page of its own.
+  - On the Details tab, "Add tag" offers existing tags as the owner types, or makes a new one. A typed "#" is dropped. Tag names are unique ignoring capitals.
+  - A new tag shows the moment it is added, and the box clears for the next one; the save runs in the background. A bookmark's tags stay in the order they were added.
+  - Right-clicking a tag on the computer, or long-pressing it on the phone, opens its menu: Rename…, Merge into… and Remove tag, each with an Undo notice. Managing a tag never leaves the current screen. Every change, and its Undo, shows at once while the save runs in the background; a failed save puts the screen back and says why. Renaming to a name another tag has is refused, with a pointer to Merge.
+  - Merging keeps the old name as an alias of the merged tag, so typing the old name later picks the merged tag.
 - For now, tags show on the bookmark's Details tab, not in the library list. Search (`#tag`) and the tag filter still work.
 - AI auto-tag rules:
   - AI tags are added without asking.
@@ -708,7 +712,7 @@ A self-hosted copy is simply the shared app with a single user. There is never a
 **Foundations (Must, Phase 1)**
 - Every row of user data has an owner. The database itself (Supabase Row Level Security) enforces that each person can only read and change their own rows. No query in the app can bypass this.
 - All service accounts and keys live in settings or environment variables, never in the code. The AI key can also be set per person, so each user can bring their own.
-- Sign-in: Supabase email magic link (a sign-in link sent by email). Each person signs in once on each device and stays signed in.
+- Sign-in: Supabase email magic link (a sign-in link sent by email). Each person signs in once on each device and stays signed in. Opening any page while signed out goes to sign-in first, and signing in (by the email link, or quick sign-in on a preview) then opens the page that was asked for, with its address, instead of the plain Library (added 2026-12-21, Issue #103).
 - Until Shoebox has its own email sender (before Phase 2), the email holds only the link, because Supabase's free plan doesn't allow changing its built-in sign-in email. The link must be opened in the same browser that asked for it. Issue #63.
 - Each device is listed in `devices`, so the owner can see and sign out their devices.
 - Sign-in emails: Supabase's built-in sender allows only 2 sign-in emails an hour. That's enough for the owner. Before sharing, an email-sending service is added (Phase 7, the owner's OK needed).

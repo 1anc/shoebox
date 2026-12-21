@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shoebox",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "Save the page you're on, or any link, to your Shoebox library.",
   "homepage_url": "https://bookmarking-app-one.vercel.app/",
   "icons": {
@@ -23,6 +23,12 @@
     "type": "module"
   },
   "permissions": ["storage", "tabs", "contextMenus", "notifications", "alarms", "scripting"],
-  "host_permissions": ["https://bookmarking-app-one.vercel.app/*", "https://www.reddit.com/*"],
+  "host_permissions": [
+    "https://bookmarking-app-one.vercel.app/*",
+    "https://www.reddit.com/*",
+    "https://i.redd.it/*",
+    "https://preview.redd.it/*",
+    "https://external-preview.redd.it/*"
+  ],
   "optional_host_permissions": ["https://*/*", "http://localhost/*"]
 }

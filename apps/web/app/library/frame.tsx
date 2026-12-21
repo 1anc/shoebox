@@ -17,13 +17,15 @@ import { CategoryManager } from "./category-manager";
 import { TIME_ZONE_COOKIE } from "./filter-counts";
 import { Sidebar } from "./sidebar";
 import { TabBar, tabOf } from "./tab-bar";
-import type { LibraryCategory, PlaceCounts } from "./types";
+import type { LibraryCategory, LibraryTag, PlaceCounts } from "./types";
 import { useInstant } from "./instant";
 import { UndoProvider } from "./undo";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
 
 type FrameValue = {
   categories: LibraryCategory[];
+  /** Every live tag, A to Z (spec 4.3). */
+  tags: LibraryTag[];
   /** True from a click in the sidebar until the new place's list arrives. */
   pending: boolean;
   /** Goes up by one each time the sidebar's "+ New" is pressed. */
@@ -45,6 +47,7 @@ const FIRST_VIEW: CategoriesView = { find: "", sort: "az", showEmpty: false };
 
 const FrameContext = createContext<FrameValue>({
   categories: [],
+  tags: [],
   pending: false,
   newRequests: 0,
   tabTaps: 0,
@@ -67,12 +70,13 @@ const PLACES = ["inbox", "trash", "categories", "review"];
 function placeOf(path: string): string | null {
   const named = path.slice(1);
   if (PLACES.includes(named)) return named;
-  const m = /^\/c\/([^/]+)/.exec(path);
+  const m = /^\/[ct]\/([^/]+)/.exec(path);
   return m ? decodeURIComponent(m[1]!) : null;
 }
 
 type FrameProps = {
   categories: LibraryCategory[];
+  tags: LibraryTag[];
   counts: PlaceCounts;
   /** Suggestions waiting in Review (spec 4.4). */
   reviewCount?: number;
@@ -94,7 +98,13 @@ export function Frame(props: FrameProps) {
   );
 }
 
-function FrameBody({ categories: fromServer, counts, reviewCount = 0, children }: FrameProps) {
+function FrameBody({
+  categories: fromServer,
+  tags,
+  counts,
+  reviewCount = 0,
+  children,
+}: FrameProps) {
   // The categories with the owner's latest changes shown at once (architecture pattern 14).
   const [categories, actOnCategories] = useInstant(fromServer, applyCategoryChange);
   const here = placeOf(usePathname());
@@ -128,6 +138,7 @@ function FrameBody({ categories: fromServer, counts, reviewCount = 0, children }
     <FrameContext.Provider
       value={{
         categories,
+        tags,
         pending,
         newRequests,
         tabTaps,
