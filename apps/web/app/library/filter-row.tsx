@@ -5,6 +5,7 @@ import {
   Calendar,
   CircleAlert,
   Globe,
+  Hash,
   MessageSquare,
   SlidersHorizontal,
   Star,
@@ -22,7 +23,8 @@ import {
 import { Chip } from "@shoebox/ui/shoebox/chip";
 import { typeIcon, type BookmarkType } from "@shoebox/ui/shoebox/type-icon";
 import { categoryIcon } from "./category-icon";
-import type { LibraryCategory } from "./types";
+import { useFrame } from "./frame";
+import type { LibraryCategory, LibraryTag } from "./types";
 
 /** The icon for a content type ("other" shows as a plain link). */
 export function contentTypeIcon(t: ContentType): LucideIcon {
@@ -32,7 +34,11 @@ export function contentTypeIcon(t: ContentType): LucideIcon {
 type ActiveChip = { key: string; label: string; icon: LucideIcon; without: Filters };
 
 /** Every filter that is on, as a chip that removes it (spec 5.2). */
-export function activeChips(f: Filters, categories: LibraryCategory[]): ActiveChip[] {
+export function activeChips(
+  f: Filters,
+  categories: LibraryCategory[],
+  tags: Pick<LibraryTag, "id" | "name">[] = [],
+): ActiveChip[] {
   const out: ActiveChip[] = [];
   for (const id of f.categories) {
     const c = categories.find((x) => x.id === id);
@@ -41,6 +47,14 @@ export function activeChips(f: Filters, categories: LibraryCategory[]): ActiveCh
       label: c?.name ?? "Category",
       icon: categoryIcon(c?.icon),
       without: { ...f, categories: f.categories.filter((x) => x !== id) },
+    });
+  }
+  for (const id of f.tags) {
+    out.push({
+      key: `tag-${id}`,
+      label: tags.find((x) => x.id === id)?.name ?? "Tag",
+      icon: Hash,
+      without: { ...f, tags: f.tags.filter((x) => x !== id) },
     });
   }
   for (const t of f.types) {
@@ -126,7 +140,8 @@ export function FilterRow({
   onChange: (next: Filters) => void;
   onOpenPanel: () => void;
 }) {
-  const chips = activeChips(filters, categories);
+  const { tags } = useFrame();
+  const chips = activeChips(filters, categories, tags);
   const on = countFilters(filters);
   return (
     <div

@@ -31,12 +31,15 @@ import { categoryIcon } from "./category-icon";
 import { loadFilterCounts } from "./filter-actions";
 import type { FilterCounts } from "./filter-counts";
 import { contentTypeIcon } from "./filter-row";
+import { useFrame } from "./frame";
 import type { Place } from "./load";
 import type { LibraryCategory } from "./types";
 import { useWide } from "./use-wide";
 
 /** Sites shown before searching; the rest are found by typing. */
 const SITES_SHOWN = 12;
+/** Tags shown before searching, biggest first; the rest are found by typing. */
+const TAGS_SHOWN = 20;
 
 /**
  * The Filters panel (spec 5.2). Every option shows how many bookmarks it
@@ -63,6 +66,8 @@ export function FiltersPanel({
   const counts = useCounts(open, place, query, filters);
   const [siteQ, setSiteQ] = useState("");
   const [catQ, setCatQ] = useState("");
+  const [tagQ, setTagQ] = useState("");
+  const { tags: allTags } = useFrame();
   const [picking, setPicking] = useState(false);
 
   const toggle = <T,>(list: T[], v: T) =>
@@ -102,6 +107,23 @@ export function FiltersPanel({
       ),
     ];
   }, [counts, siteQ, filters.sites]);
+
+  // Tags: the chosen ones first, then the biggest here (or those matching
+  // what's typed, old names after a merge included).
+  const tagRows = useMemo(() => {
+    const here = (id: string) => counts?.tags[id] ?? 0;
+    const q = tagQ.trim().replace(/^#+/, "").toLowerCase();
+    const picked = allTags.filter((t) => filters.tags.includes(t.id));
+    const others = allTags
+      .filter((t) => !filters.tags.includes(t.id))
+      .filter((t) =>
+        q
+          ? t.name.toLowerCase().includes(q) || t.aliases.some((a) => a.toLowerCase().includes(q))
+          : here(t.id) > 0,
+      )
+      .sort((a, b) => here(b.id) - here(a.id) || a.name.localeCompare(b.name));
+    return [...picked, ...others.slice(0, q ? 40 : TAGS_SHOWN)];
+  }, [allTags, counts, tagQ, filters.tags]);
 
   const n = (v: number | undefined) => (counts ? (v ?? 0) : undefined);
   const range = filters.date && /\.\./.test(filters.date) ? filters.date.split("..") : null;
@@ -230,6 +252,37 @@ export function FiltersPanel({
               ) : null}
             </div>
           </Section>
+
+          {allTags.length ? (
+            <Section title="Tags">
+              <SearchField
+                value={tagQ}
+                onValueChange={setTagQ}
+                placeholder="Find a tag"
+                label="Find a tag to filter by"
+              />
+              <div
+                className="flex flex-wrap gap-space-2"
+                role="group"
+                aria-label="Tags to filter by"
+              >
+                {tagRows.map((t) => (
+                  <Chip
+                    key={t.id}
+                    label={`#${t.name}`}
+                    count={n(counts?.tags[t.id])}
+                    selected={filters.tags.includes(t.id)}
+                    onClick={() => onChange({ ...filters, tags: toggle(filters.tags, t.id) })}
+                  />
+                ))}
+                {counts && !tagRows.length ? (
+                  <p className="type-small text-ink-3">
+                    {tagQ.trim() ? "No tag matches" : "No tags here"}
+                  </p>
+                ) : null}
+              </div>
+            </Section>
+          ) : null}
 
           {place.kind !== "inbox" ? (
             <Section title="Categories">

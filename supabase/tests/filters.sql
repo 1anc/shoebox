@@ -171,6 +171,32 @@ begin
   perform pg_temp.expect(pg_temp.c('{"favorite":true}', 'types', 'video'), 1, 'Videos inside Favorites');
 end $$;
 
+-- Tags (spec 4.3, 5.2): a bookmark with any chosen tag passes; links taken
+-- off and removed tags don't count.
+insert into public.tags (id, name) values
+  ('00000000-0000-0000-0000-0000000c7a01', 'rye'),
+  ('00000000-0000-0000-0000-0000000c7a02', 'pie'),
+  ('00000000-0000-0000-0000-0000000c7a03', 'gone');
+insert into public.bookmark_tags (bookmark_id, tag_id, removed_at) values
+  ('00000000-0000-0000-0000-00000000c001', '00000000-0000-0000-0000-0000000c7a01', null),
+  ('00000000-0000-0000-0000-00000000c002', '00000000-0000-0000-0000-0000000c7a01', null),
+  ('00000000-0000-0000-0000-00000000c004', '00000000-0000-0000-0000-0000000c7a01', now()),
+  ('00000000-0000-0000-0000-00000000c004', '00000000-0000-0000-0000-0000000c7a02', null),
+  ('00000000-0000-0000-0000-00000000c004', '00000000-0000-0000-0000-0000000c7a03', null);
+update public.tags set deleted_at = now() where id = '00000000-0000-0000-0000-0000000c7a03';
+do $$
+begin
+  perform pg_temp.expect(pg_temp.n('{"tags":["00000000-0000-0000-0000-0000000c7a01"]}'), 2, 'Tagged rye');
+  perform pg_temp.expect(pg_temp.n('{"tags":["00000000-0000-0000-0000-0000000c7a01","00000000-0000-0000-0000-0000000c7a02"]}'), 3, 'Rye or pie');
+  perform pg_temp.expect(pg_temp.n('{"tags":["00000000-0000-0000-0000-0000000c7a03"]}'), 0, 'A removed tag');
+  perform pg_temp.expect(pg_temp.n('{"tags":["00000000-0000-0000-0000-0000000c7a01"],"types":["video"]}'), 1, 'Rye videos');
+  perform pg_temp.expect(pg_temp.c('{}', 'tags', '00000000-0000-0000-0000-0000000c7a01'), 2, 'Count rye');
+  perform pg_temp.expect(pg_temp.c('{"tags":["00000000-0000-0000-0000-0000000c7a02"]}', 'tags', '00000000-0000-0000-0000-0000000c7a01'), 2, 'Count rye with pie on (any of)');
+  perform pg_temp.expect(pg_temp.c('{"types":["reddit"]}', 'tags', '00000000-0000-0000-0000-0000000c7a01'), 1, 'Count rye inside Reddit');
+  perform pg_temp.expect(pg_temp.c('{}', 'tags', '00000000-0000-0000-0000-0000000c7a03'), 0, 'Count a removed tag');
+  perform pg_temp.expect(pg_temp.c('{"tags":["00000000-0000-0000-0000-0000000c7a01"]}', 'types', 'video'), 1, 'Videos inside rye');
+end $$;
+
 -- A category remembers its sort; only known sorts are allowed.
 update public.categories set sort_order = 'title' where id = '00000000-0000-0000-0000-0000000000c1';
 do $$
@@ -192,6 +218,7 @@ begin
   perform pg_temp.expect(pg_temp.n('{"place":"favorites"}'), 0, 'D''s Favorites');
   perform pg_temp.expect(pg_temp.n('{"place":"00000000-0000-0000-0000-0000000000c1"}'), 0, 'D opening C''s category');
   perform pg_temp.expect(pg_temp.n('{"categories":["00000000-0000-0000-0000-0000000000c1"]}'), 0, 'D filtering by C''s category');
+  perform pg_temp.expect(pg_temp.n('{"tags":["00000000-0000-0000-0000-0000000c7a01"]}'), 0, 'D filtering by C''s tag');
   if exists (select 1 from public.filter_counts('{}') where bookmarks > 0) then
     raise exception 'D can count C''s bookmarks';
   end if;

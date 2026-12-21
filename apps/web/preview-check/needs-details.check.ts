@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./diagnostics";
 import { admin, resetTestUser, signInPath } from "./test-user";
 
 /**

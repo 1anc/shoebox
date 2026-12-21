@@ -9,6 +9,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { Button } from "@shoebox/ui/components/button";
 import {
   DropdownMenu,
@@ -33,6 +34,8 @@ import { SavedCopyTab } from "./saved-copy-tab";
 import type { LibraryBookmark, LibraryCategory } from "./types";
 import { VIEWS, type View } from "./use-open-address";
 import { useSwipePanes } from "./use-swipe-panes";
+import { closeThen } from "./use-back-closes";
+import { useWide } from "./use-wide";
 
 /** One tab's pane: as wide as the row, snapping into place. Swiping moves between them in VIEWS order (spec 6.1). */
 const PANE = "flex min-h-0 w-full flex-none snap-start snap-always flex-col";
@@ -72,6 +75,15 @@ export function BookmarkPanel({
   onTabChange: setTab,
   onClose,
 }: BookmarkPanelProps) {
+  const router = useRouter();
+  const wide = useWide();
+  // Tapping a tag shows the Library filtered by it (spec 4.3, 5.2). On the
+  // phone the bookmark covers the list, so it closes first.
+  const showTag = (id: string) => {
+    const go = () => router.push(`/?tag=${encodeURIComponent(id)}`);
+    if (wide) go();
+    else closeThen(onClose, go);
+  };
   const isNote = b.type === "note";
   const { setRow, near } = useSwipePanes(VIEWS, tab, setTab);
   // Every action shows at once; the server confirms behind it (spec 1: feedback
@@ -159,7 +171,7 @@ export function BookmarkPanel({
       </div>
       {isNote ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <DetailsTab bookmark={b} categories={categories} act={act} />
+          <DetailsTab bookmark={b} categories={categories} act={act} onShowTag={showTag} />
         </div>
       ) : (
         <UnderlineTabs
@@ -206,7 +218,7 @@ export function BookmarkPanel({
               className={`${PANE} overflow-y-auto`}
             >
               {near("details") ? (
-                <DetailsTab bookmark={b} categories={categories} act={act} />
+                <DetailsTab bookmark={b} categories={categories} act={act} onShowTag={showTag} />
               ) : null}
             </UnderlineTabsContent>
           </div>

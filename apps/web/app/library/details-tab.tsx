@@ -27,11 +27,14 @@ export function DetailsTab({
   bookmark: b,
   categories,
   act,
+  onShowTag,
 }: {
   bookmark: LibraryBookmark;
   categories: LibraryCategory[];
   /** Changes the bookmark at once (instant.tsx); the server confirms behind it. */
   act: (action: Instant<BookmarkChange>) => void;
+  /** Shows the Library filtered by a tag. */
+  onShowTag?: (id: string) => void;
 }) {
   const note = b.type === "note" ? b.note?.split("\n").slice(1).join("\n").trim() : b.note;
   return (
@@ -60,7 +63,7 @@ export function DetailsTab({
         <CategoryEditor bookmark={b} categories={categories} act={act} />
       </Section>
       <Section title="Tags">
-        <TagEditor bookmark={b} />
+        <TagEditor bookmark={b} onShowTag={onShowTag} />
       </Section>
       {note ? (
         <Section title="Note">

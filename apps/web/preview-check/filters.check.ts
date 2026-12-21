@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { devices, expect, test, type Page } from "@playwright/test";
+import { devices, expect, test, type Page } from "./diagnostics";
 import { resetTestUser, seedBookmarks, seedCategories, signInPath } from "./test-user";
 
 /**

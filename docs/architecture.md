@@ -93,7 +93,7 @@ Each module has one job, and other modules use it only through its exported func
    - A new job calls the worker straight away. Supabase Cron also checks the `jobs` table every minute, inside the database, and calls the worker only when a job is due (a retry, a scheduled run). Most minutes nothing is due, so nothing is called.
      - The clock is `public.job_clock_tick()` (migration `…_job_clock.sql`), calling through `pg_net`. The worker's address, its secret and Vercel's preview bypass code are kept in Supabase Vault, never in code or in Vercel settings.
      - The secret is made at random by the migration, once per database. The app checks it through `job_worker_secret_matches()` with the admin key, so nobody copies it around.
-     - The live app writes its own address the first time its worker runs (`apps/web/lib/jobs/clock.ts`). Staging has no fixed app address: the preview check points staging's clock at the preview it checks.
+     - The live app writes its own address the first time its worker runs (`apps/web/lib/jobs/clock.ts`). Staging has no fixed app address: the preview check points staging's clock at a Vercel preview when it is given one, and switches the clock off when it runs the app on GitHub's machine.
      - A job left "running" for 5 minutes (a cut-off function) is claimed again.
    - The worker claims a few due jobs (`FOR UPDATE SKIP LOCKED`), runs them, and stops before the function's time limit.
    - Failed jobs and other errors are written to `error_log` and shown in Settings › Background work. No outside error service.
@@ -106,7 +106,7 @@ Each module has one job, and other modules use it only through its exported func
    - logs the model used
    - switches between providers with one setting (`AI_PROVIDER`; only Gemini so far) and the model with `AI_MODEL`
    - takes one call from a daily budget (`AiBudget`) before each call, and returns `AiError` with a retry time when the budget or a long rate limit stops it, so the job queue tries again later
-   - has a stand-in provider (`STAND_IN_AI`): each task's fixed `standIn` answer, with no network call. The worker uses it only for the preview check's test account (marked `app_metadata.ai = "stand-in"`, see `apps/web/lib/jobs/stand-in-ai.ts`) and never on live, so test runs don't use up the real AI's daily allowance. One preview-check step switches the mark off to check the real AI.
+   - has a stand-in provider (`STAND_IN_AI`): each task's fixed `standIn` answer, with no network call. The worker uses it only for the preview check's test account (marked `app_metadata.ai = "stand-in"`, see `apps/web/lib/jobs/stand-in-ai.ts`) and never on live, so test runs don't use up the real AI's daily allowance. One preview-check step switches the mark off to check the real AI, only on a Vercel preview (the only place with the AI key).
 3. **One file-storage helper** (`packages/core/storage`). Every R2 read and write goes through it, and the keys follow one naming scheme: `storageKey(owner, area, bookmark, name)` gives `<owner>/<area>/<bookmark>/<name>`. Each environment has its own bucket (`R2_FILES_BUCKET`: `shoebox-files-staging` or `shoebox-files-live`) and its own key (`R2_FILES_ACCESS_KEY_ID`, `R2_FILES_SECRET_ACCESS_KEY`), separate from the backup key. Requests are signed by the small `aws4fetch` library (the owner approved it on 2026-12-15).
 4. **Generated database types.** The types are generated from the database (`supabase gen types typescript`) and are never hand-written. CI fails if they are out of date.
 5. **One URL module**, used for link cleaning, duplicates, imports and links mentioned alike. Its list of tracking parameters lives in one place.
@@ -155,6 +155,7 @@ Migrations reach the real databases only through GitHub Actions (`.github/workfl
 - Category and tag links store `added_by` (user, import or ai), so AI can never quietly reorganise the library.
 - Fixed lists (types, statuses) are enforced with database enums or check constraints.
 - All changes are migration files.
+- A database function whose best plan depends on its argument (one import among many, one owner's rows) is PL/pgSQL with `set plan_cache_mode = force_custom_plan`, so it is planned for the value asked for. A plain SQL function is planned once for any value and can read a whole table (Issue #117).
 
 | Table | Key fields |
 |---|---|
@@ -199,7 +200,7 @@ That is 28 tables in all. Every table of user data, link tables included, has `o
 - Decision files are named right, and no pull request edits the pages made from them (`scripts/decision-log.mjs`).
 - Browser tests for the web app and the extension, with an automatic accessibility scan.
 - Database tests for the privacy rules (`MU-1`) and the worker helper.
-- A speed check of the library list and search against staging seeded with 9,000 made-up bookmarks.
+- A speed check of the library list and search against staging seeded with 9,000 made-up bookmarks. They belong to their own test account and stay between runs, so each run doesn't make and delete them again.
 - PR checks stay under about 3 minutes, to save GitHub minutes. The Android APK is built only for releases, and each release gets a short manual checklist on the owner's phone.
 - Dependabot security alerts are on.
 - Awkward cases have tests: the app killed mid-save, the signal dropping mid-upload, the same link shared twice within a second, very long text, emoji and umlauts, redirect chains, paywalls, dead sites, sites refusing the Page tab, oversized files, an expired sign-in email, a device signed out while offline, restoring a bookmark whose category was deleted, and the AI limit running out mid-import.

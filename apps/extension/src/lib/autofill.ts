@@ -31,11 +31,18 @@ export class NeedsDetails {
     this.links = new Set(links);
   }
 
-  /** The key to send the page under, or null when this page isn't one of them. */
-  wanted(url: string | undefined): string | null {
-    if (!isWebPage(url)) return null;
-    const key = normalizeLink(url);
-    return this.links.has(key) && !this.tried.has(key) ? key : null;
+  /**
+   * The key to send the page under, or null when this page isn't one of them.
+   * Give the address the tab started from too: a link that redirects (a
+   * Reddit share link, say) is saved under that one, not where it ends up.
+   */
+  wanted(...urls: (string | undefined)[]): string | null {
+    for (const url of urls) {
+      if (!isWebPage(url)) continue;
+      const key = normalizeLink(url);
+      if (this.links.has(key) && !this.tried.has(key)) return key;
+    }
+    return null;
   }
 
   /** Sent (or failed): don't send it again until the list is fetched again. */

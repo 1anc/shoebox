@@ -1,9 +1,12 @@
 name: Preview check
 
-# Real-browser tests against a Vercel preview, signed in as a test user in the
-# STAGING database (apps/web/preview-check). Started by Claude or the owner from the
-# Actions tab when a pull request is ready to try; not on every push, to save
-# GitHub minutes. Screenshots are attached to a pre-release named
+# Real-browser tests against the branch's app, signed in as a test user in the
+# STAGING database (apps/web/preview-check). The app is built and run on
+# GitHub's own machine, so a run uses none of Vercel's free CPU allowance
+# (4 hours per 30 days; going over it stops the live app too). Give a Vercel
+# preview address only when the change is about Vercel itself or the job clock.
+# Started by Claude or the owner from the Actions tab when a pull request is
+# ready to try; not on every push. Screenshots are attached to a pre-release named
 # preview-check-<run number> (preview-check-<run number>-attempt-<N> on a
 # re-run). The result also shows in the pull request's
 # checks list as "Preview check" (start it on the pull request's branch).
@@ -11,8 +14,17 @@ on:
   workflow_dispatch:
     inputs:
       url:
-        description: "Preview address, for example https://bookmarking-app-git-....vercel.app"
-        required: true
+        description: "Leave empty. A Vercel preview address uses up the free Vercel allowance: only for the job clock or Vercel itself"
+        required: false
+        default: ""
+      only:
+        description: "Optional: run only the checks whose names contain this (a Playwright --grep), to chase a random failure"
+        required: false
+        default: ""
+      repeat:
+        description: "Optional: run each check this many times (more than 1 only with 'only', as it holds the queue)"
+        required: false
+        default: "1"
   # GitHub only lets a workflow be started by hand once it has run on some
   # branch. A pull request that changes this file gives it that run (skipped).
   pull_request:
@@ -24,6 +36,13 @@ permissions:
   # check run, so it shows in the pull request's checks list. (GitHub never
   # lists hand-started runs there by itself.)
   checks: write
+
+env:
+  # A project's id is public (it's in its web address), not a secret.
+  STAGING_PROJECT_ID: syoxeiavgbusdtgttuqy
+  # What is being checked: a Vercel preview when an address was given,
+  # otherwise the app on this run's own machine.
+  TARGET: ${{ inputs.url || 'http://localhost:3200' }}
 
 jobs:
   # Runs at once, outside the queue, so the pull request shows "waiting"
@@ -80,8 +99,9 @@ jobs:
             exit 1
           fi
           case "$URL" in
+            "") ;;
             https://*-ians-projects-e1955199.vercel.app*) ;;
-            *) echo "::error::Only Vercel previews (staging) can be checked."; exit 1 ;;
+            *) echo "::error::Leave the address empty, or give a Vercel preview (staging)."; exit 1 ;;
           esac
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -90,17 +110,59 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter web exec playwright install --with-deps chromium
+      - name: Build the app and start it on this machine
+        if: inputs.url == ''
+        working-directory: apps/web
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          NEXT_PUBLIC_SUPABASE_URL: https://${{ env.STAGING_PROJECT_ID }}.supabase.co
+          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
+          # Behaves like a Vercel preview. Quick sign-in uses the test account.
+          VERCEL_ENV: preview
+          PREVIEW_SIGN_IN_EMAIL: preview-check@shoebox.invalid
+          R2_FILES_BUCKET: shoebox-files-staging
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+          R2_FILES_ACCESS_KEY_ID: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
+          R2_FILES_SECRET_ACCESS_KEY: ${{ secrets.R2_FILES_SECRET_ACCESS_KEY }}
+        run: |
+          # The publishable key is meant for browsers, so it isn't a secret.
+          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(curl -sS --fail-with-body \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$STAGING_PROJECT_ID/api-keys" \
+            | jq -r '[.[] | select(.type == "publishable")][0].api_key // empty')
+          if [ -z "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" ]; then
+            echo "::error::Couldn't read staging's publishable key from Supabase."
+            exit 1
+          fi
+          export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+          unset SUPABASE_ACCESS_TOKEN
+          pnpm build
+          nohup pnpm start -p 3200 > "$RUNNER_TEMP/app.log" 2>&1 &
+          curl -sS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3200/sign-in
       - name: Run the checks
         working-directory: apps/web
         env:
-          PREVIEW_URL: ${{ inputs.url }}
+          PREVIEW_URL: ${{ env.TARGET }}
           STAGING_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
           VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
           # Saved copies (snapshots.check.ts) put a test copy in the staging bucket.
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_FILES_ACCESS_KEY_ID: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
           R2_FILES_SECRET_ACCESS_KEY: ${{ secrets.R2_FILES_SECRET_ACCESS_KEY }}
-        run: pnpm exec playwright test --config preview-check/playwright.config.ts
+          ONLY: ${{ inputs.only }}
+          REPEAT: ${{ inputs.repeat }}
+        run: |
+          args=(--config preview-check/playwright.config.ts)
+          if [ -n "$ONLY" ]; then
+            args+=(--grep "$ONLY" --repeat-each "${REPEAT:-1}")
+          elif [ "${REPEAT:-1}" != 1 ]; then
+            echo "::error::Repeat only works together with 'only', so a run never holds the queue for long."
+            exit 1
+          fi
+          pnpm exec playwright test "${args[@]}"
+      - name: What the app said (when a check failed)
+        if: ${{ failure() && inputs.url == '' }}
+        run: tail -n 200 "$RUNNER_TEMP/app.log" || true
       - name: Attach screenshots
         if: ${{ !cancelled() }}
         working-directory: apps/web
@@ -122,7 +184,7 @@ jobs:
           gh release create "$tag" "${files[@]}" \
             --prerelease --target "${{ github.sha }}" \
             --title "$name" \
-            --notes "Screenshots from ${{ inputs.url }} (branch ${{ github.ref_name }})."
+            --notes "Screenshots from $TARGET (branch ${{ github.ref_name }})."
 
   # Posts the final result on the pull request, whatever happened above:
   # passed, failed, or cancelled while waiting.
@@ -136,7 +198,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           RESULT: ${{ needs.preview.result }}
-          URL: ${{ inputs.url }}
+          URL: ${{ env.TARGET }}
         run: |
           case "$RESULT" in
             success) conclusion=success; title="Passed"; text="Passed against $URL" ;;

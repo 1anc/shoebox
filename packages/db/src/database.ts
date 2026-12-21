@@ -1313,10 +1313,12 @@ export type Database = {
           ok_needs: boolean;
           ok_notes: boolean;
           ok_sites: boolean;
+          ok_tags: boolean;
           ok_types: boolean;
           rank: number;
           saved_at: string;
           site: string;
+          tags: string[];
           type: Database["public"]["Enums"]["bookmark_type"];
         }[];
       };

@@ -105,9 +105,20 @@ async function refreshSavedLinks() {
 
 // The toolbar mark (EXT-2) ------------------------------------------------------
 
+/**
+ * The address a tab's page is saved under: where the tab started when that is
+ * the saved one and the page it landed on isn't (a Reddit share link that
+ * redirected to its post, #123), so it isn't saved a second time.
+ */
+async function savedAddress(tabId: number, url: string | undefined): Promise<string | undefined> {
+  const key = `start:${tabId}`;
+  const start = (await chrome.storage.session.get(key))[key] as string | undefined;
+  return start && !saved.has(url) && saved.has(start) ? start : url;
+}
+
 async function markTab(tabId: number, url: string | undefined) {
   await ready;
-  const isSaved = saved.has(url);
+  const isSaved = saved.has(await savedAddress(tabId, url));
   // While a Reddit capture's ring is filling, the ✓ waits until it's done (the owner's choice).
   const key = captureKey(tabId);
   const capture = (await chrome.storage.session.get(key))[key] as CaptureStatus | undefined;
@@ -151,7 +162,9 @@ chrome.tabs.onActivated.addListener(async ({ tabId }) => {
  */
 async function autofill(tabId: number, url: string | undefined) {
   await ready;
-  const key = needsDetails.wanted(url);
+  const startKey = `start:${tabId}`;
+  const startUrl = (await chrome.storage.session.get(startKey))[startKey] as string | undefined;
+  const key = needsDetails.wanted(startUrl, url);
   if (!key || !(await chrome.permissions.contains(ALL_SITES))) return;
   needsDetails.tryOnce(key);
   try {
@@ -162,7 +175,7 @@ async function autofill(tabId: number, url: string | undefined) {
     });
     const page = result?.result as ReturnType<typeof readOpenPage> | undefined;
     if (!page?.html) return;
-    await api.details(page);
+    await api.details(startUrl && startUrl !== page.url ? { ...page, startUrl } : page);
     needsDetails.done(key);
     await chrome.storage.local.set({ needsDetails: needsDetails.toArray() });
   } catch (error) {
@@ -171,6 +184,16 @@ async function autofill(tabId: number, url: string | undefined) {
     console.warn("Couldn't fill in the details", error);
   }
 }
+
+/**
+ * Where each tab's page started, before any redirect (Issue #123): a Reddit
+ * share link lands on the post's own address, but its bookmark is saved
+ * under the share link.
+ */
+chrome.webNavigation.onBeforeNavigate.addListener(({ tabId, frameId, url }) => {
+  if (frameId === 0) void chrome.storage.session.set({ [`start:${tabId}`]: url });
+});
+chrome.tabs.onRemoved.addListener((tabId) => void chrome.storage.session.remove(`start:${tabId}`));
 
 /** The switch was just turned on: fill in the pages that are already open. */
 chrome.permissions.onAdded.addListener(async () => {
@@ -244,7 +267,8 @@ chrome.runtime.onConnect.addListener((port) => {
       const [tab] = message.tabId
         ? [await chrome.tabs.get(message.tabId)]
         : await chrome.tabs.query({ active: true, currentWindow: true });
-      await save.start(tab?.url ?? "", tab?.title ?? "", (state) => {
+      const address = tab?.id !== undefined ? await savedAddress(tab.id, tab.url) : tab?.url;
+      await save.start(address ?? "", tab?.title ?? "", (state) => {
         if (state.state === "cannot" || state.state === "signed-out" || state.state === "error") {
           try {
             port.postMessage(state);

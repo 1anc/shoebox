@@ -37,3 +37,28 @@ test("a file that isn't a Raindrop export is refused", async ({ page }) => {
   });
   await expect(page.getByText(/doesn.t look like a Raindrop export/)).toBeVisible();
 });
+
+test("a count check that couldn't run says so, and can run again (Issue #117)", async ({
+  page,
+  context,
+}) => {
+  // The test server refuses the count check, as staging sometimes did.
+  const url = "http://localhost:3100";
+  await context.addCookies([{ name: "shoebox-fail", value: "1", url }]);
+  await page.goto("/import");
+  await page.getByLabel("Raindrop export file").setInputFiles(sample);
+  await page
+    .getByRole("region", { name: "Dry run" })
+    .getByRole("button", { name: "Import 19 rows" })
+    .click();
+  const done = page.getByRole("region", { name: "Import finished" });
+  await expect(done).toContainText("17 new, 2 merged, 0 skipped, of 19 rows");
+  // Not "0 now" for every category, which read as if the import had lost them.
+  await expect(done.getByRole("alert")).toContainText("Couldn't run the count check");
+  await expect(done).not.toContainText("0 now");
+
+  await context.clearCookies({ name: "shoebox-fail" });
+  await done.getByRole("button", { name: "Check again" }).click();
+  await expect(done.getByRole("alert")).toHaveCount(0);
+  await expect(done).toContainText(/categories hold/);
+});
