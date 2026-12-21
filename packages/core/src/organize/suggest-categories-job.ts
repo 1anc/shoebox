@@ -48,11 +48,27 @@ type Link = {
   bookmarks: { title: string } | null;
 };
 
+/**
+ * Runs the suggestions, then queues the bookmark's AI tags (spec 4.3). Tags
+ * come second on purpose: they must not repeat a category name, and a new
+ * category the AI has just proposed counts too. While the AI is only waiting
+ * (not set up, rate-limited, budget spent) the tags wait with it.
+ */
 export async function suggestCategoriesJob(
   db: OwnerDb,
   bookmarkId: string,
   deps: SuggestDeps,
 ): Promise<void> {
+  if ((await suggestCategories(db, bookmarkId, deps)) === "waiting") return;
+  const next = await db.insert("jobs", { type: "suggest_tags", bookmark_id: bookmarkId });
+  if (next.error) console.error(`Couldn't queue suggest_tags: ${next.error.message}`);
+}
+
+async function suggestCategories(
+  db: OwnerDb,
+  bookmarkId: string,
+  deps: SuggestDeps,
+): Promise<"done" | "waiting"> {
   const now = deps.now ?? (() => new Date());
   const read = await db
     .select(
@@ -65,7 +81,7 @@ export async function suggestCategoriesJob(
   const bookmark = read.data as Bookmark | null;
   // In Trash or gone: nothing to suggest. Imported bookmarks get grouped
   // suggestions instead, so Review isn't flooded (spec 4.4, CAT-3).
-  if (!bookmark || bookmark.deleted_at || bookmark.saved_via === "import") return;
+  if (!bookmark || bookmark.deleted_at || bookmark.saved_via === "import") return "done";
 
   const asked = await db
     .select("ai_suggestions", "id")
@@ -73,7 +89,8 @@ export async function suggestCategoriesJob(
     .eq("kind", "category")
     .limit(1);
   if (asked.error) throw new Error(`Couldn't read suggestions: ${asked.error.message}`);
-  if (asked.data.length) return; // Already asked once; skipped suggestions don't come back.
+  // Already asked once; skipped suggestions don't come back.
+  if (asked.data.length) return "done";
 
   const input = await gatherInput(db, bookmark);
 
@@ -84,11 +101,11 @@ export async function suggestCategoriesJob(
     if (
       await requeueIfWaiting(db, err, { type: "suggest_categories", bookmark_id: bookmarkId }, now)
     )
-      return;
+      return "waiting";
     throw err;
   }
 
-  if (!result.output.length) return;
+  if (!result.output.length) return "done";
   const rows = result.output.map((s) => ({
     kind: "category" as const,
     bookmark_id: bookmarkId,
@@ -104,6 +121,7 @@ export async function suggestCategoriesJob(
   if (saved.error && saved.error.code !== "23505") {
     throw new Error(`Couldn't store the suggestions: ${saved.error.message}`);
   }
+  return "done";
 }
 
 /**

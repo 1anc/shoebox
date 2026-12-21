@@ -178,6 +178,20 @@ describe("suggest_tags job", () => {
     expect(t.tags?.[0]?.aliases).toEqual(["recipes"]);
   });
 
+  it("treats a new category the AI just proposed as a category name", async () => {
+    const t = tables({
+      ai_suggestions: [
+        { kind: "category", status: "pending", proposed_name: "Baking", bookmark_id: BOOKMARK },
+      ],
+    });
+    await suggestTagsJob(
+      fakeOwnerDb(t, unique(t)),
+      BOOKMARK,
+      deps(answering([tag("baking"), tag("recipe")])),
+    );
+    expect(t.bookmark_tags?.map((l) => l.tag_id)).toEqual(["t-recipe"]);
+  });
+
   it("TAG-1: a removed AI tag does not come back after re-processing", async () => {
     const t = tables({
       bookmark_tags: [

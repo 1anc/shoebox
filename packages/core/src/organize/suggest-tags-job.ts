@@ -96,9 +96,9 @@ export async function suggestTagsJob(
   }
 }
 
-/** The owner's live tags with how often each was used lately, and every category name. */
+/** The owner's live tags with how often each was used lately, and every category name, also proposed ones. */
 async function gatherTags(db: OwnerDb): Promise<{ tags: TagForAi[]; categoryNames: string[] }> {
-  const [tags, links, cats] = await Promise.all([
+  const [tags, links, cats, proposed] = await Promise.all([
     db.select("tags", "id, name, aliases").is("deleted_at", null),
     db
       .select("bookmark_tags", "tag_id")
@@ -106,8 +106,11 @@ async function gatherTags(db: OwnerDb): Promise<{ tags: TagForAi[]; categoryName
       .order("created_at", { ascending: false })
       .limit(RECENT_LINKS),
     db.select("categories", "name").is("deleted_at", null),
+    // New categories the AI proposed and the owner hasn't decided on yet
+    // count as category names too: "Baking" proposed, so no "baking" tag.
+    db.select("ai_suggestions", "proposed_name").eq("kind", "category").eq("status", "pending"),
   ]);
-  for (const r of [tags, links, cats])
+  for (const r of [tags, links, cats, proposed])
     if (r.error) throw new Error(`Couldn't read tags: ${r.error.message}`);
   const count = new Map<string, number>();
   for (const l of (links.data ?? []) as unknown as { tag_id: string }[])
@@ -119,7 +122,12 @@ async function gatherTags(db: OwnerDb): Promise<{ tags: TagForAi[]; categoryName
       aliases: t.aliases ?? [],
       count: count.get(t.id) ?? 0,
     })),
-    categoryNames: ((cats.data ?? []) as unknown as { name: string }[]).map((c) => c.name),
+    categoryNames: [
+      ...((cats.data ?? []) as unknown as { name: string }[]).map((c) => c.name),
+      ...((proposed.data ?? []) as unknown as { proposed_name: string | null }[]).flatMap((p) =>
+        p.proposed_name ? [p.proposed_name] : [],
+      ),
+    ],
   };
 }
 

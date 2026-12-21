@@ -258,8 +258,13 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
       .first()
       .click();
     const panel = page.getByRole("region", { name: "Bookmark" });
-    await panel.getByRole("tab", { name: /Details/ }).click();
+    const details = panel.getByRole("tab", { name: /Details/ });
+    await details.click();
+    await expect(details).toHaveAttribute("aria-selected", "true");
     const tags = panel.getByRole("list", { name: "Tags", exact: true });
+    await expect(tags.getByRole("img", { name: "Added by AI" }).first()).toBeVisible();
+    // Opening a bookmark also updates the address; let that settle first.
+    await page.waitForTimeout(1_000);
     await expect(tags.getByRole("img", { name: "Added by AI" }).first()).toBeVisible();
     await shot(page, "ai-tags-details");
   });
