@@ -1,11 +1,14 @@
 import { newItemFromPage } from "@shoebox/core/capture";
 import { saveItem } from "@/lib/capture/save";
 import { extensionAuth, json, readBody, text } from "@/lib/extension/auth";
+import { categoryIdsFrom } from "@/lib/extension/categories";
+import { addCategories, categoriesOf } from "@/lib/phone/sheet";
 
 /**
  * The extension saves a page or a link (spec 2.2, EXT-1). The bookmark is
  * written at once; details are fetched in the background. A note, if sent,
- * is added below any earlier note of an already-saved page.
+ * is added below any earlier note of an already-saved page, and categories,
+ * if sent, are added (never taken away).
  */
 export async function POST(request: Request) {
   const auth = await extensionAuth(request);
@@ -18,6 +21,8 @@ export async function POST(request: Request) {
   item.note = text(body?.note, 20_000).trim();
   const result = await saveItem(auth.supabase, item, "extension", clientSaveId);
   if (!result.ok) return json(result, 500);
+  // ...and the categories ticked in the popup.
+  await addCategories(auth.supabase, result.id, categoryIdsFrom(body?.categoryIds));
   // The popup's "Already saved" banner shows when it was first saved.
   const saved = await auth.supabase
     .from("bookmarks")
@@ -29,5 +34,7 @@ export async function POST(request: Request) {
     normalizedUrl: item.normalized_url,
     savedAt: saved.data?.saved_at ?? null,
     note: result.already ? (saved.data?.note ?? "") : "",
+    // An already-saved page's categories start ticked in the popup (SAVE-4).
+    categoryIds: result.already ? await categoriesOf(auth.supabase, result.id) : [],
   });
 }

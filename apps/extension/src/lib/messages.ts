@@ -17,6 +17,10 @@ export type PopupAction =
   /** The "What caught your eye?" box changed. */
   | { type: "popup-note"; clientSaveId: string; text: string }
   | { type: "popup-done"; clientSaveId: string; text: string }
+  /** The ticked categories changed (all of them, not just the change). */
+  | { type: "popup-categories"; clientSaveId: string; categoryIds: string[] }
+  /** "+ Create" in the picker; answered with `{ id }` or `{ error }`. */
+  | { type: "popup-create-category"; clientSaveId: string; name: string; parentId: string | null }
   | { type: "popup-cancel"; clientSaveId: string };
 
 /** What the popup shows (spec 2.1 and 2.2). */
@@ -31,6 +35,8 @@ export type SaveState =
       savedAt: string | null;
       /** The note it already has, when it was saved before. */
       note: string;
+      /** The categories it's already in, when it was saved before: they start ticked. */
+      categoryIds?: string[];
     }
   /** Shoebox couldn't be reached: kept in the extension and sent once it can be. */
   | { state: "queued"; clientSaveId: string; title: string; url: string }

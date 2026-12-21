@@ -37,3 +37,12 @@ describe("the connect page", () => {
     expect(isConnectedReply(null)).toBe(false);
   });
 });
+
+describe("categories sent by the extension", () => {
+  it("keep only plain ids, at most 50", async () => {
+    const { categoryIdsFrom } = await import("../lib/extension/categories");
+    expect(categoryIdsFrom(["a", 3, "", null, "b"])).toEqual(["a", "b"]);
+    expect(categoryIdsFrom("a")).toEqual([]);
+    expect(categoryIdsFrom(Array.from({ length: 80 }, (_, i) => `c${i}`))).toHaveLength(50);
+  });
+});

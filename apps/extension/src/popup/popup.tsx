@@ -14,6 +14,9 @@ import { Input } from "@shoebox/ui/components/input";
 import { Label } from "@shoebox/ui/components/label";
 import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
+import { CategoryPicker, type PickerCategory } from "@shoebox/ui/shoebox/category-picker";
+import { iconByName } from "@shoebox/ui/shoebox/icon-search";
+import type { CategoryList } from "../lib/api";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,7 +46,8 @@ const siteOf = (url: string) => {
 
 /**
  * The toolbar popup (spec 2.2): opening it saves the current page at once,
- * then shows the same fields as the phone's save sheet that exist so far.
+ * then shows the same fields as the phone's save sheet: categories and
+ * "What caught your eye?".
  * Done or clicking away keeps the save; only × takes it back (spec 2.1).
  */
 export function Popup() {
@@ -54,6 +58,10 @@ export function Popup() {
   const waiting = useRef<((id: string) => void) | null>(null);
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const capture = useCaptureStatus();
+  const categoryList = useCategories();
+  const [picked, setPicked] = useState<string[]>([]);
+  /** Ticked by the owner here, so Shoebox's later answer doesn't untick them. */
+  const touched = useRef(false);
 
   useEffect(() => {
     let port: chrome.runtime.Port | null = null;
@@ -63,6 +71,10 @@ export function Popup() {
         saveId.current = next.clientSaveId;
         waiting.current?.(next.clientSaveId);
         waiting.current = null;
+      }
+      // An already-saved page's categories start ticked (SAVE-4).
+      if ("categoryIds" in next && next.categoryIds?.length && !touched.current) {
+        setPicked(next.categoryIds);
       }
       setState(next);
     };
@@ -240,6 +252,40 @@ export function Popup() {
         </div>
       )}
 
+      {categoryList && (
+        <section className="flex max-h-72 min-h-0 flex-col gap-space-1 overflow-y-auto">
+          <h2 className="text-sm leading-none font-medium">Categories</h2>
+          <CategoryPicker
+            categories={categoryList.categories}
+            picked={picked}
+            suggested={categoryList.suggested}
+            onPickedChange={(ids) => {
+              touched.current = true;
+              setPicked(ids);
+              withId(
+                (clientSaveId) =>
+                  void tell({ type: "popup-categories", clientSaveId, categoryIds: ids }),
+              );
+            }}
+            onCreate={(name, parentId) =>
+              // Answered by the background once Shoebox has made it.
+              chrome.runtime
+                .sendMessage({
+                  type: "popup-create-category",
+                  clientSaveId: saveId.current ?? "",
+                  name,
+                  parentId,
+                } satisfies PopupAction)
+                .then(
+                  (made: { id: string } | { error: string } | undefined) =>
+                    made ?? { error: "Couldn't make the category. Try again." },
+                )
+                .catch(() => ({ error: "Couldn't make the category. Try again." }))
+            }
+          />
+        </section>
+      )}
+
       <div className="flex flex-col gap-space-1">
         <Label htmlFor="note">What caught your eye?</Label>
         <Textarea
@@ -343,6 +389,30 @@ function Message({
       <p className="type-small text-ink-3">{children}</p>
     </div>
   );
+}
+
+/**
+ * The categories for the picker, from the copy the extension keeps (so the
+ * popup never waits), kept current when the background fetches them again.
+ * Null until there is a copy (first use, or never connected).
+ */
+function useCategories(): { categories: PickerCategory[]; suggested: string[] } | null {
+  const [list, setList] = useState<CategoryList | null>(null);
+  useEffect(() => {
+    const onChange = (changes: Record<string, chrome.storage.StorageChange>) => {
+      if ("categories" in changes) setList((changes.categories!.newValue as CategoryList) ?? null);
+    };
+    void chrome.storage.local
+      .get("categories")
+      .then(({ categories }) => setList((categories as CategoryList | undefined) ?? null));
+    chrome.storage.local.onChanged.addListener(onChange);
+    return () => chrome.storage.local.onChanged.removeListener(onChange);
+  }, []);
+  if (!list) return null;
+  return {
+    categories: list.categories.map((c) => ({ ...c, icon: iconByName(c.icon) })),
+    suggested: list.suggested,
+  };
 }
 
 /**
