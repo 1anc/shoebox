@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { createSupabase } from "@/lib/supabase/server";
-import { testChanges } from "./test-library";
+import { testChanges, testServerMood } from "./test-library";
 
 type Done = { ok: true } | { ok: false; error: string };
 
@@ -17,6 +17,8 @@ async function testChange(
 ): Promise<Done> {
   if (process.env.SHOEBOX_TEST_LIBRARY !== "1")
     return { ok: false, error: "Bookmarks aren't set up on this copy of Shoebox yet." };
+  if ((await testServerMood()).fail)
+    return { ok: false, error: "Couldn't save that change. Try again." };
   const changes = await testChanges();
   changes.set(id, { ...changes.get(id), ...change });
   revalidatePath("/", "layout");
