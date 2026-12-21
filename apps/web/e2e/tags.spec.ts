@@ -152,6 +152,45 @@ test("renaming to a name another tag has is refused at once", async ({ page }) =
   await expect(dialog.getByRole("alert")).toContainText("Merge into");
 });
 
+test("tapping a tag shows the Library filtered by it, with a chip", async ({ page }) => {
+  const tags = await openDetails(page, /sourdough starter/);
+  await tags.getByRole("button", { name: "Show everything tagged sourdough" }).click();
+  await expect(page).toHaveURL(/[?&]tag=tag-sourdough/);
+  await expect(page.getByText("1 bookmark", { exact: true })).toBeVisible();
+  const list = page.getByRole("list", { name: "Bookmarks" });
+  await expect(list.getByRole("listitem")).toHaveCount(1);
+  const row = page.getByRole("toolbar", { name: "Filters" });
+  await row.getByRole("button", { name: /sourdough/ }).click();
+  await expect(page).not.toHaveURL(/tag=/);
+  await expect(page.getByText("6 bookmarks")).toBeVisible();
+});
+
+test("Back from a tag's filtered Library goes back to the whole Library", async ({ page }) => {
+  const tags = await openDetails(page, /sourdough starter/);
+  await tags.getByRole("button", { name: "Show everything tagged sourdough" }).click();
+  await expect(page).toHaveURL(/[?&]tag=tag-sourdough/);
+  await expect(page.getByText("1 bookmark", { exact: true })).toBeVisible();
+  await page.goBack();
+  await expect(page).not.toHaveURL(/tag=/);
+  await expect(page.getByText("6 bookmarks")).toBeVisible();
+});
+
+test("the Filters panel has a searchable tag list with counts", async ({ page }) => {
+  await page.goto("/");
+  await page
+    .getByRole("toolbar", { name: "Filters" })
+    .getByRole("button", { name: "Filters" })
+    .click();
+  const panel = page.getByRole("dialog", { name: "Filters" });
+  const tagList = panel.getByRole("group", { name: "Tags to filter by" });
+  await expect(tagList.getByRole("button", { name: /#sourdough/ })).toContainText("1");
+  await panel.getByRole("textbox", { name: "Find a tag to filter by" }).fill("pow");
+  await expect(tagList.getByRole("button")).toHaveCount(1);
+  await tagList.getByRole("button", { name: /#power/ }).click();
+  await expect(page).toHaveURL(/tag=tag-power/);
+  await expect(panel.getByText("Show 1 bookmark")).toBeVisible();
+});
+
 test("a tag has no page of its own", async ({ page }) => {
   const res = await page.goto("/t/tag-sourdough");
   expect(res?.status()).toBe(404);
