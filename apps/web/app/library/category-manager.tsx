@@ -171,15 +171,17 @@ export function CategoryManager({
     const branch = categories.filter((c) => gone.has(c.id));
     const id = target.id;
     close();
+    // The open category is going to Trash: go back to the Library first, so the
+    // server's answer reloads the Library rather than a category page that no
+    // longer exists, which could leave you on it (Issue 98).
+    const open = /^\/c\/([^/]+)/.exec(path)?.[1];
+    if (open && gone.has(decodeURIComponent(open))) router.push("/");
     act({
       change: { hide: [...gone] },
       run: () => trashCategory(id),
       text: `“${target.name}” moved to Trash`,
       undo: { change: { put: branch }, run: () => restoreCategory(id) },
     });
-    // The open category went to Trash: go back to the Library.
-    const open = /^\/c\/([^/]+)/.exec(path)?.[1];
-    if (open && gone.has(decodeURIComponent(open))) router.push("/");
   }
 
   const targets = target && action === "move" ? moveTargets(target.id, categories) : [];
