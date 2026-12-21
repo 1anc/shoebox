@@ -119,4 +119,36 @@ test("favorites, archive and Trash work on the preview", async ({ page }) => {
     // Trash belongs to the Library, so the sidebar marks Library.
     await expect(side("Library")).toHaveAttribute("aria-current", "page");
   });
+
+  await test.step("Archive changes the screen at once; the server confirms behind it (architecture pattern 14)", async () => {
+    await side("Library").click();
+    await list.getByRole("button", { name: /Check pasta/ }).click();
+    await panel.getByRole("button", { name: "More" }).click();
+    const menuItem = page.getByRole("menuitem", { name: "Archive" });
+    await menuItem.waitFor();
+    const started = Date.now();
+    await menuItem.click();
+    await expect(notice).toContainText("Archived");
+    await expect(list.getByRole("button", { name: /Check pasta/ })).toHaveCount(0);
+    const onScreen = Date.now() - started;
+    // The server has confirmed once the change shows after a reload. Wait a
+    // moment first: leaving while it's still saving asks "Leave page?".
+    await page.waitForTimeout(2000);
+    await expect
+      .poll(
+        async () => {
+          await page.goto("/?archived=1");
+          return list.getByRole("button", { name: /Check pasta/ }).count();
+        },
+        { timeout: 15_000 },
+      )
+      .toBe(1);
+    const confirmed = Date.now() - started;
+    test.info().annotations.push({
+      type: "timing",
+      description: `Archive: on screen after ${onScreen} ms, server confirmed within ${confirmed} ms`,
+    });
+    console.log(`Archive: on screen after ${onScreen} ms, server confirmed within ${confirmed} ms`);
+    expect(onScreen, "the screen must change before the server answers").toBeLessThan(500);
+  });
 });
