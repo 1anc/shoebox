@@ -21,10 +21,21 @@ import {
 import { Input } from "@shoebox/ui/components/input";
 import { useFrame } from "./frame";
 import { deleteTag, mergeTags, renameTag, unmergeTags } from "./tag-actions";
-import type { LibraryTag } from "./types";
+import type { LibraryTag, TagRef } from "./types";
 import { useUndo } from "./undo";
 
 type Action = "rename" | "merge";
+
+export type Done = { ok: true } | { ok: false; error: string };
+
+/**
+ * Changes the bookmark's tags on screen at once (`next`), then runs the save;
+ * if the save fails, the screen goes back. Given by the tag editor.
+ */
+export type Edit = (next: (tags: TagRef[]) => TagRef[], work: () => Promise<Done>) => Promise<Done>;
+
+/** Each tag once: after a merge the bookmark may already have the target. */
+const once = (tags: TagRef[]) => tags.filter((t, i) => tags.findIndex((x) => x.id === t.id) === i);
 
 /**
  * Managing a tag (spec 4.3): right-click a tag pill on the computer, or
@@ -33,55 +44,90 @@ type Action = "rename" | "merge";
  * Merging keeps the old name as an alias, so typing it later finds the
  * merged tag.
  */
-export function TagMenu({ tag, children }: { tag: LibraryTag; children: ReactNode }) {
+export function TagMenu({
+  tag,
+  edit,
+  children,
+}: {
+  tag: LibraryTag;
+  edit: Edit;
+  children: ReactNode;
+}) {
   const say = useUndo();
   const { tags } = useFrame();
   const [action, setAction] = useState<Action | null>(null);
   const [name, setName] = useState(tag.name);
   const [find, setFind] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
 
   function start(a: Action) {
     setAction(a);
     setName(tag.name);
     setFind("");
     setProblem(null);
-    setBusy(false);
   }
 
-  async function run(work: () => Promise<{ ok: true } | { ok: false; error: string }>) {
-    setBusy(true);
-    const done = await work();
-    setBusy(false);
-    if (!done.ok) {
-      setProblem(done.error);
-      return false;
-    }
+  // Every change shows at once, with its Undo notice; the save runs in the
+  // background, and a failed save puts the screen back with the reason (the
+  // owner found waiting for the notice slow, 2026-12-21).
+  const tell = (done: Done) => {
+    if (!done.ok) say({ text: done.error });
+  };
+  const named = (id: string, to: string) => (list: TagRef[]) =>
+    list.map((t) => (t.id === id ? { ...t, name: to } : t));
+
+  function rename() {
+    const to = name.trim().replace(/^#+/, "").trim();
+    if (!to) return setProblem("Type a name.");
+    if (to.length > 50) return setProblem("Tag names can be at most 50 characters.");
+    const taken = tags.find((t) => t.id !== tag.id && t.name.toLowerCase() === to.toLowerCase());
+    if (taken)
+      return setProblem(`There's already a tag called “${to}”. Use Merge into… to make them one.`);
     setAction(null);
-    return true;
-  }
-
-  async function rename() {
-    const to = name.trim().replace(/^#+/, "");
-    if (!(await run(() => renameTag(tag.id, to)))) return;
-    say({ text: `Renamed to #${to}`, back: () => renameTag(tag.id, tag.name) });
-  }
-
-  async function merge(into: LibraryTag) {
-    if (!(await run(() => mergeTags(tag.id, into.id)))) return;
+    if (to === tag.name) return;
+    void edit(named(tag.id, to), () => renameTag(tag.id, to)).then(tell);
     say({
-      text: `Merged #${tag.name} into #${into.name}`,
-      back: () => unmergeTags(tag.id, into.id),
+      text: `Renamed to #${to}`,
+      back: () => edit(named(tag.id, tag.name), () => renameTag(tag.id, tag.name)),
     });
   }
 
-  async function remove() {
-    const done = await deleteTag(tag.id);
-    if (!done.ok) return say({ text: done.error });
+  function merge(into: LibraryTag) {
+    setAction(null);
+    let before: TagRef[] = [];
+    void edit(
+      (list) => {
+        before = list;
+        return once(list.map((t) => (t.id === tag.id ? { id: into.id, name: into.name } : t)));
+      },
+      () => mergeTags(tag.id, into.id),
+    ).then(tell);
+    say({
+      text: `Merged #${tag.name} into #${into.name}`,
+      back: () =>
+        edit(
+          () => before,
+          () => unmergeTags(tag.id, into.id),
+        ),
+    });
+  }
+
+  function remove() {
+    let before: TagRef[] = [];
+    void edit(
+      (list) => {
+        before = list;
+        return list.filter((t) => t.id !== tag.id);
+      },
+      () => deleteTag(tag.id),
+    ).then(tell);
     say({
       text: `Removed #${tag.name} from ${tag.count === 1 ? "1 bookmark" : `${tag.count} bookmarks`}`,
-      back: () => deleteTag(tag.id, false),
+      back: () =>
+        edit(
+          () => before,
+          () => deleteTag(tag.id, false),
+        ),
     });
   }
 
@@ -118,7 +164,7 @@ export function TagMenu({ tag, children }: { tag: LibraryTag; children: ReactNod
           <form
             onSubmit={(e) => {
               e.preventDefault();
-              void rename();
+              rename();
             }}
             className="flex flex-col gap-space-4"
           >
@@ -143,9 +189,7 @@ export function TagMenu({ tag, children }: { tag: LibraryTag; children: ReactNod
               <Button type="button" variant="ghost" onClick={() => setAction(null)}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={busy}>
-                Rename
-              </Button>
+              <Button type="submit">Rename</Button>
             </DialogFooter>
           </form>
         </DialogContent>
@@ -176,8 +220,7 @@ export function TagMenu({ tag, children }: { tag: LibraryTag; children: ReactNod
               <li key={t.id}>
                 <button
                   type="button"
-                  disabled={busy}
-                  onClick={() => void merge(t)}
+                  onClick={() => merge(t)}
                   className="type-control flex min-h-control-sm w-full items-center gap-space-2 rounded-sm px-space-2 text-left hover:bg-surface-sunken focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none"
                 >
                   <span className="min-w-0 flex-1 truncate">#{t.name}</span>

@@ -1,13 +1,14 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Tag } from "@shoebox/ui/shoebox/tag";
 import { useFrame } from "./frame";
 import { addTag, removeTag, restoreTag } from "./tag-actions";
 import { TagMenu } from "./tag-manager";
 import type { LibraryBookmark, TagRef } from "./types";
+import type { Done, Edit } from "./tag-manager";
 import { useUndo } from "./undo";
 
 /** How many existing tags are offered while typing. */
@@ -45,7 +46,23 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
     window.addEventListener("beforeunload", stay);
     return () => window.removeEventListener("beforeunload", stay);
   }, [busy]);
-  if (from !== b.tags) {
+  // Changes still waiting for the server (remove, Undo, rename, merge). While
+  // any is, the server's list waits too, so it can't undo what's on screen.
+  const [held, setHeld] = useState(0);
+  const now = useRef(shown);
+  useEffect(() => {
+    now.current = shown;
+  }, [shown]);
+  const edit: Edit = async (next, work) => {
+    const before = now.current;
+    setShown(next(before));
+    setHeld((n) => n + 1);
+    const done = await work();
+    setHeld((n) => n - 1);
+    if (!done.ok) setShown(before);
+    return done;
+  };
+  if (from !== b.tags && held === 0) {
     setFrom(b.tags);
     // Tags still being saved stay on screen after the server's list.
     setShown([
@@ -109,14 +126,24 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
     );
   }
 
-  async function remove(t: TagRef) {
-    setShown((now) => now.filter((x) => x.id !== t.id));
-    const done = await removeTag(b.id, t.id);
-    if (!done.ok) {
-      setShown((now) => [...now, t]);
-      return say({ text: done.error });
-    }
-    say({ text: `Removed #${t.name}`, back: () => restoreTag(b.id, t) });
+  // The tag goes and the Undo notice shows at once; Undo puts it back at once
+  // too (the owner found waiting for either slow, 2026-12-21).
+  function remove(t: TagRef) {
+    const before = shown;
+    say({
+      text: `Removed #${t.name}`,
+      back: () =>
+        edit(
+          () => before,
+          () => restoreTag(b.id, t),
+        ),
+    });
+    void edit(
+      (list) => list.filter((x) => x.id !== t.id),
+      () => removeTag(b.id, t.id),
+    ).then((done: Done) => {
+      if (!done.ok) say({ text: done.error });
+    });
   }
 
   return (
@@ -138,7 +165,17 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
           );
           // A tag still being saved has nothing to manage yet.
           const known = saving.has(t.id) ? undefined : all.find((x) => x.id === t.id);
-          return <li key={t.id}>{known ? <TagMenu tag={known}>{pill}</TagMenu> : pill}</li>;
+          return (
+            <li key={t.id}>
+              {known ? (
+                <TagMenu tag={known} edit={edit}>
+                  {pill}
+                </TagMenu>
+              ) : (
+                pill
+              )}
+            </li>
+          );
         })}
         {!adding ? (
           <li>

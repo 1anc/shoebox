@@ -110,6 +110,48 @@ test("long-press on a tag opens the same menu (the phone's right-click)", async 
   await expect(page.getByRole("menuitem", { name: "Merge into…" })).toBeVisible();
 });
 
+test("removing a tag, its Undo, and renaming all show at once", async ({ page }) => {
+  const tags = await openDetails(page, /sourdough starter/);
+  // Slow every save down, so only an instant screen change passes.
+  await page.route("**/*", async (route) => {
+    if (route.request().method() === "POST") await new Promise((done) => setTimeout(done, 2000));
+    await route.fallback();
+  });
+  const notice = page.getByRole("status").and(page.locator("[aria-live]"));
+  const fast = { timeout: 500 };
+  // × on one bookmark.
+  await tags.getByRole("button", { name: "Remove tag sourdough" }).click();
+  await expect(notice).toContainText("Removed #sourdough", fast);
+  await expect(tags.getByRole("button", { name: "Remove tag sourdough" })).toHaveCount(0, fast);
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await expect(tags.getByRole("button", { name: "Remove tag sourdough" })).toBeVisible(fast);
+  // Remove tag from the right-click menu.
+  await tags.locator('[data-tag-menu="recipe"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Remove tag" }).click();
+  await expect(notice).toContainText("Removed #recipe from", fast);
+  await expect(tags.getByRole("button", { name: "Remove tag recipe" })).toHaveCount(0, fast);
+  await notice.getByRole("button", { name: "Undo" }).click();
+  await expect(tags.getByRole("button", { name: "Remove tag recipe" })).toBeVisible(fast);
+  // Rename.
+  await tags.locator('[data-tag-menu="sourdough"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename tag" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("levain");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(tags.getByRole("button", { name: "Remove tag levain" })).toBeVisible(fast);
+  await expect(notice).toContainText("Renamed to #levain", fast);
+});
+
+test("renaming to a name another tag has is refused at once", async ({ page }) => {
+  const tags = await openDetails(page, /sourdough starter/);
+  await tags.locator('[data-tag-menu="sourdough"]').click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Rename tag" });
+  await dialog.getByRole("textbox", { name: "Name" }).fill("Recipe");
+  await dialog.getByRole("button", { name: "Rename" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("Merge into");
+});
+
 test("a tag has no page of its own", async ({ page }) => {
   const res = await page.goto("/t/tag-sourdough");
   expect(res?.status()).toBe(404);
