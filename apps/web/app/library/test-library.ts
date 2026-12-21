@@ -108,6 +108,20 @@ type TestChange = {
  */
 const testScopes = new Map<string, Map<string, TestChange>>();
 
+/**
+ * A slow or failing server, for the browser tests that check every action
+ * shows at once (architecture pattern 14). The `shoebox-slow` cookie holds
+ * how long the server takes, in milliseconds; `shoebox-fail` makes it refuse.
+ * Answers whether to refuse. Only test changes read these.
+ */
+export async function testServerMood(): Promise<{ fail: boolean }> {
+  const { cookies } = await import("next/headers");
+  const jar = await cookies();
+  const slow = Math.min(Number(jar.get("shoebox-slow")?.value) || 0, 10_000);
+  if (slow > 0) await new Promise((r) => setTimeout(r, slow));
+  return { fail: jar.get("shoebox-fail")?.value === "1" };
+}
+
 /** The changes of the test that sent this request. */
 export async function testChanges(): Promise<Map<string, TestChange>> {
   const { cookies } = await import("next/headers");

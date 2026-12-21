@@ -22,6 +22,7 @@ The owner is a first-time builder, so explain things in plain English. When some
 3. Nothing is hard-deleted without the owner's action. Deleted bookmarks go to Trash first.
 4. The owner's data must stay exportable. Nightly backups must keep working.
 5. Every row of user data has an owner, and the database enforces that users only see their own rows. Never write a query or table that bypasses this. Background workers, which use the admin key, go only through the owner-scoped helper (architecture pattern 10).
+6. Every action feels instant. The screen shows the result at once, the server confirms in the background, and a failure puts the screen back with a plain-English message. Use the one shared helper (architecture pattern 14); only the exceptions listed there may wait for the server.
 
 ## How work is done
 
