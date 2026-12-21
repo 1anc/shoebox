@@ -16,7 +16,7 @@ const input: TagTaskInput = {
   tags: [
     { id: "t-recipe", name: "recipe", aliases: [], count: 40 },
     { id: "t-try", name: "to-try", aliases: ["later"], count: 12 },
-    { id: "t-berlin", name: "Berlin", aliases: [], count: 3 },
+    { id: "t-lisbon", name: "Lisbon", aliases: [], count: 3 },
     { id: "t-gone", name: "fermentation", aliases: [], count: 5 },
   ],
   categoryNames: ["Bread", "Food"],
@@ -31,7 +31,7 @@ const tag = (name: string, confidence = 0.9) => ({ name, confidence });
 describe("AI tag task (spec 4.3)", () => {
   it("lists existing tags most used first, categories and blocked tags, and fences the bookmark", () => {
     const prompt = suggestTagsTask.prompt(input);
-    expect(prompt).toContain("Existing tags: recipe, to-try, fermentation, Berlin");
+    expect(prompt).toContain("Existing tags: recipe, to-try, fermentation, Lisbon");
     expect(prompt).toContain("Categories: Bread, Food");
     expect(prompt).toContain("Don't use: fermentation");
     expect(prompt).toMatch(/<bookmark>[\s\S]*Title: My rye sourdough[\s\S]*<\/bookmark>/);
@@ -39,10 +39,10 @@ describe("AI tag task (spec 4.3)", () => {
   });
 
   it("reuses existing tags first, matching capitals, aliases and plurals", () => {
-    expect(check({ tags: [tag("Recipes"), tag("later"), tag("berlin")] })).toEqual([
+    expect(check({ tags: [tag("Recipes"), tag("later"), tag("lisbon")] })).toEqual([
       { kind: "existing", tagId: "t-recipe", variant: "recipes", confidence: 0.9 },
       { kind: "existing", tagId: "t-try", variant: null, confidence: 0.9 },
-      { kind: "existing", tagId: "t-berlin", variant: null, confidence: 0.9 },
+      { kind: "existing", tagId: "t-lisbon", variant: null, confidence: 0.9 },
     ]);
     // "to try" is the same tag as "to-try", kept as an alias.
     expect(check({ tags: [tag("to try")] })).toEqual([
