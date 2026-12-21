@@ -155,6 +155,7 @@ function fakeApi(overrides: Partial<Api> = {}): Api {
     createCategory: vi.fn(async () => ({ id: "cat-new" })),
     addCategories: vi.fn(async () => ({ ok: true as const })),
     redditImage: vi.fn(async () => ({ ok: true as const, position: 1, already: false })),
+    details: vi.fn(async () => ({ ok: true as const, id: "bm-1" })),
     ...overrides,
   };
 }

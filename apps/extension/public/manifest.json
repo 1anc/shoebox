@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Shoebox",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "description": "Save the page you're on, or any link, to your Shoebox library.",
   "homepage_url": "https://bookmarking-app-one.vercel.app/",
   "icons": {
@@ -30,5 +30,5 @@
     "https://preview.redd.it/*",
     "https://external-preview.redd.it/*"
   ],
-  "optional_host_permissions": ["https://*/*", "http://localhost/*"]
+  "optional_host_permissions": ["https://*/*", "http://*/*"]
 }
