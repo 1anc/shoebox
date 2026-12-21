@@ -4,7 +4,7 @@ export * from "@playwright/test";
 
 /**
  * What the browser did during a check, printed only when the check fails
- * (Issue #60): server actions and list reloads with their timings, page
+ * (Issue #60): server actions, page data loads and prefetches with their timings, page
  * errors, failed requests and console errors. A random failure on staging
  * can't be run again by hand, so this is what tells an app bug (an action
  * that failed, a reload that came back late) from a check that waited too
@@ -32,10 +32,8 @@ function watch(context: BrowserContext, started: number, events: Event[]) {
   const kind = (request: Request): string | null => {
     const headers = request.headers();
     if (headers["next-action"]) return `action ${headers["next-action"].slice(0, 8)}`;
-    if (headers["rsc"] === "1") {
-      if (headers["next-router-prefetch"]) return null;
-      return "list reload";
-    }
+    // A prefetch is kept and may be shown later instead of a fresh load.
+    if (headers["rsc"] === "1") return headers["next-router-prefetch"] ? "prefetch" : "page data";
     return null;
   };
   const onPage = (page: Page) => {
