@@ -155,6 +155,7 @@ Migrations reach the real databases only through GitHub Actions (`.github/workfl
 - Category and tag links store `added_by` (user, import or ai), so AI can never quietly reorganise the library.
 - Fixed lists (types, statuses) are enforced with database enums or check constraints.
 - All changes are migration files.
+- A database function whose best plan depends on its argument (one import among many, one owner's rows) is PL/pgSQL with `set plan_cache_mode = force_custom_plan`, so it is planned for the value asked for. A plain SQL function is planned once for any value and can read a whole table (Issue #117).
 
 | Table | Key fields |
 |---|---|
@@ -199,7 +200,7 @@ That is 28 tables in all. Every table of user data, link tables included, has `o
 - Decision files are named right, and no pull request edits the pages made from them (`scripts/decision-log.mjs`).
 - Browser tests for the web app and the extension, with an automatic accessibility scan.
 - Database tests for the privacy rules (`MU-1`) and the worker helper.
-- A speed check of the library list and search against staging seeded with 9,000 made-up bookmarks.
+- A speed check of the library list and search against staging seeded with 9,000 made-up bookmarks. They belong to their own test account and stay between runs, so each run doesn't make and delete them again.
 - PR checks stay under about 3 minutes, to save GitHub minutes. The Android APK is built only for releases, and each release gets a short manual checklist on the owner's phone.
 - Dependabot security alerts are on.
 - Awkward cases have tests: the app killed mid-save, the signal dropping mid-upload, the same link shared twice within a second, very long text, emoji and umlauts, redirect chains, paywalls, dead sites, sites refusing the Page tab, oversized files, an expired sign-in email, a device signed out while offline, restoring a bookmark whose category was deleted, and the AI limit running out mid-import.
