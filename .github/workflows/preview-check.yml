@@ -4,7 +4,8 @@ name: Preview check
 # STAGING database (apps/web/preview-check). Started by Claude or the owner from the
 # Actions tab when a pull request is ready to try; not on every push, to save
 # GitHub minutes. Screenshots are attached to a pre-release named
-# preview-check-<run number>.
+# preview-check-<run number>. The result also shows in the pull request's
+# checks list as "Preview check" (start it on the pull request's branch).
 on:
   workflow_dispatch:
     inputs:
@@ -18,21 +19,48 @@ on:
 
 permissions:
   contents: write
-
-# Every run signs in as the same staging test user and starts by clearing its
-# bookmarks, so two runs at once spoil each other. Runs wait their turn.
-# GitHub keeps only one waiting run: a third run cancels the one already
-# waiting, which then shows as "cancelled" and needs starting again.
-concurrency:
-  group: preview-check
-  cancel-in-progress: false
+  # The result is posted on the branch's latest commit as a "Preview check"
+  # status, so it shows in the pull request's checks list.
+  statuses: write
 
 jobs:
-  preview:
+  # Runs at once, outside the queue, so the pull request shows "waiting"
+  # straight away even when another thread's check is running.
+  queued:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 2
     steps:
+      - name: Show "waiting" on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state=pending -f context="Preview check" \
+            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            -f description="Waiting for its turn (one preview check at a time)"
+
+  preview:
+    needs: queued
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Every run signs in as the same staging test user and starts by clearing
+    # its bookmarks, so two runs at once spoil each other. Runs wait their turn.
+    # GitHub keeps only one waiting run: a third run cancels the one already
+    # waiting, which then shows as "cancelled" on the pull request and needs
+    # starting again.
+    concurrency:
+      group: preview-check
+      cancel-in-progress: false
+    steps:
+      - name: Show "running" on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state=pending -f context="Preview check" \
+            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            -f description="Running against the staging database"
       - uses: actions/checkout@v4
       - name: Stop if not set up yet, or if pointed at the live site
         env:
@@ -79,3 +107,28 @@ jobs:
             --prerelease --target "${{ github.sha }}" \
             --title "Preview check ${{ github.run_number }}" \
             --notes "Screenshots from ${{ inputs.url }} (branch ${{ github.ref_name }})."
+
+  # Posts the final result on the pull request, whatever happened above:
+  # passed, failed, or cancelled while waiting.
+  report:
+    needs: [queued, preview]
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Show the result on the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RESULT: ${{ needs.preview.result }}
+          URL: ${{ inputs.url }}
+        run: |
+          case "$RESULT" in
+            success) state=success; text="Passed on $URL" ;;
+            failure) state=failure; text="Failed: open Details for the failing check and screenshots" ;;
+            cancelled) state=error; text="Cancelled (another run took its place in the queue): start it again" ;;
+            *) state=error; text="Did not run ($RESULT): start it again" ;;
+          esac
+          gh api "repos/${{ github.repository }}/statuses/${{ github.sha }}" \
+            -f state="$state" -f context="Preview check" \
+            -f target_url="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+            -f description="${text:0:140}"
