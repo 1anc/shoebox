@@ -287,6 +287,35 @@ async function createCategory(
   }
 }
 
+/** Bigger pictures are skipped: Shoebox takes at most 4 MB a request. */
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+
+/**
+ * Downloads a saved Reddit post's pictures here, in the owner's browser
+ * (Reddit often refuses servers), and sends them to Shoebox one at a time,
+ * so a deleted post still shows them (spec 3). A picture that fails is
+ * skipped; capturing the post again tries it again.
+ */
+async function keepRedditImages(bookmarkId: string, images: string[]) {
+  let kept = 0;
+  for (const url of images) {
+    try {
+      const response = await fetch(url, { credentials: "omit" });
+      if (!response.ok) continue;
+      const picture = await response.blob();
+      if (!picture.size || picture.size > MAX_IMAGE_BYTES) continue;
+      const bitmap = await createImageBitmap(picture).catch(() => null);
+      const size = bitmap ? { w: bitmap.width, h: bitmap.height } : {};
+      bitmap?.close();
+      await api.redditImage(bookmarkId, url, picture, size);
+      kept += 1;
+    } catch (error) {
+      console.warn("Couldn't keep a Reddit picture", error);
+    }
+  }
+  return kept;
+}
+
 // Reddit posts: comments from the open tab (spec 3, capture route 1) ----------
 
 /** Reddit's post pages, the ones its page reader understands. */
@@ -402,6 +431,8 @@ chrome.runtime.onMessage.addListener((message: RedditCaptured, sender) => {
     const id = await bookmarkFor(message);
     if (message.capture) {
       const answer = await api.reddit(id, message.capture);
+      // The post's pictures, once its comments are kept (spec 3).
+      void keepRedditImages(id, message.capture.post.images);
       await finish({
         state: "done",
         kept: answer.commentsSaved,
