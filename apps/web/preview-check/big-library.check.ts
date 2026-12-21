@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
+import { expect, test } from "./diagnostics";
 import { admin, resetTestUser, signInPath, TEST_EMAIL } from "./test-user";
 
 /**
