@@ -5,6 +5,7 @@ import {
   DEFAULT_MODEL,
   memoryBudget,
   runAi,
+  STAND_IN_AI,
   startOfNextDay,
   type AiTask,
 } from "../src/ai";
@@ -202,5 +203,28 @@ describe("daily budget per person", () => {
     expect(dailyBudgetFrom({})).toBe(DEFAULT_DAILY_BUDGET);
     expect(dailyBudgetFrom({ AI_DAILY_BUDGET: "50" })).toBe(50);
     expect(dailyBudgetFrom({ AI_DAILY_BUDGET: "lots" })).toBe(DEFAULT_DAILY_BUDGET);
+  });
+});
+
+describe("the stand-in AI", () => {
+  const withStandIn: AiTask<string, string> = { ...echo, standIn: (word) => ({ word }) };
+
+  it("answers from the task's stand-in without calling any AI", async () => {
+    const fetchMock = vi.fn<typeof fetch>();
+    const budget = memoryBudget(10);
+    const result = await runAi(withStandIn, "sourdough", {
+      settings: STAND_IN_AI,
+      budget,
+      fetch: fetchMock,
+    });
+    expect(result).toEqual({ output: "sourdough", provider: "stand-in", model: "stand-in" });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(budget.used).toBe(1);
+  });
+
+  it("refuses a task without a stand-in answer, so it waits instead of inventing one", async () => {
+    await expect(
+      runAi(echo, "sourdough", { settings: STAND_IN_AI, budget: memoryBudget(10) }),
+    ).rejects.toMatchObject({ kind: "not_configured" });
   });
 });
