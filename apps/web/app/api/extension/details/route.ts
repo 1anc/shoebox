@@ -8,7 +8,7 @@ import { createAdmin } from "@/lib/jobs/admin";
 /** The most of a page the extension sends: enough for its head and its text. */
 const MAX_PAGE_CHARS = 2_000_000;
 
-type Body = { url?: unknown; html?: unknown; contentType?: unknown };
+type Body = { url?: unknown; startUrl?: unknown; html?: unknown; contentType?: unknown };
 
 /**
  * Auto-fill (spec 2.2, 2.3, DET-1): a "needs details" bookmark was opened in
@@ -33,11 +33,14 @@ export async function POST(request: Request) {
     typeof body?.contentType === "string" ? body.contentType.slice(0, 200) : "text/html";
   if (!url || !html) return refuse(400, "Which page?", "nothing sent");
 
-  const key = normalizeLink(url);
+  // Where the tab started, before a redirect: a Reddit share link is saved
+  // under its own address, not the post's (Issue #123).
+  const startUrl = typeof body?.startUrl === "string" ? body.startUrl.slice(0, 4000) : "";
+  const keys = [...new Set([startUrl, url].filter(Boolean).map((link) => normalizeLink(link)))];
   const { data: bookmark } = await auth.supabase
     .from("bookmarks")
     .select("id")
-    .eq("normalized_url", key)
+    .in("normalized_url", keys)
     .eq("processing_state", "needs_details")
     .is("deleted_at", null)
     .limit(1)
@@ -51,7 +54,7 @@ export async function POST(request: Request) {
   // The open tab's page stands in for fetching it; anything else the job
   // asks for (an oEmbed answer, say) is fetched as usual.
   const fetcher: typeof fetchPage = async (link, options) =>
-    normalizeLink(link) === key
+    keys.includes(normalizeLink(link))
       ? ({ finalUrl: url, status: 200, contentType, html } satisfies FetchedPage)
       : fetchPage(link, options);
   try {

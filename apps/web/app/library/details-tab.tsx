@@ -24,9 +24,12 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function DetailsTab({
   bookmark: b,
   categories,
+  onShowTag,
 }: {
   bookmark: LibraryBookmark;
   categories: LibraryCategory[];
+  /** Shows the Library filtered by a tag. */
+  onShowTag?: (id: string) => void;
 }) {
   const note = b.type === "note" ? b.note?.split("\n").slice(1).join("\n").trim() : b.note;
   return (
@@ -55,7 +58,7 @@ export function DetailsTab({
         <CategoryEditor bookmark={b} categories={categories} />
       </Section>
       <Section title="Tags">
-        <TagEditor bookmark={b} />
+        <TagEditor bookmark={b} onShowTag={onShowTag} />
       </Section>
       {note ? (
         <Section title="Note">

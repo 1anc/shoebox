@@ -1,16 +1,19 @@
-import { expect, test } from "@playwright/test";
-import { admin, resetTestUser } from "./test-user";
+import { expect, test } from "./diagnostics";
+import { admin, onVercel, resetTestUser } from "./test-user";
 
 /**
  * The job clock on a real preview (Issue #61): Supabase Cron in the staging
  * database finds a due retry and calls this preview's worker, which fetches
  * the details. Nothing in the app is opened, so only the clock can do it.
+ * Runs only when a Vercel preview is given; start it with only: "job clock"
+ * for a change to the job clock or the worker.
  */
 
 const CLOCK_WAIT = 150_000;
 const LINK = "https://en.wikipedia.org/wiki/Sourdough";
 
 test("the job clock runs a due retry on its own", async ({ request, baseURL }) => {
+  test.skip(!onVercel(), "Supabase can only call a public address: give a Vercel preview");
   test.setTimeout(CLOCK_WAIT + 30_000);
   const ownerId = await resetTestUser();
   const db = admin();

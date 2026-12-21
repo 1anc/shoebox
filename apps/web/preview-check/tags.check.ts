@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test, type Locator, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "./diagnostics";
 import { resetTestUser, seedBookmarks, signInPath } from "./test-user";
 
 /**
@@ -159,5 +159,25 @@ test("tags work on the preview", async ({ page }) => {
     await notice.getByRole("button", { name: "Undo" }).click();
     await expect(has(tags, "check-soup")).toBeVisible({ timeout: 15_000 });
     await expect(has(await tagsOf(/Check ramen/), "check-soup")).toBeVisible();
+  });
+
+  await test.step("tapping a tag shows the Library filtered by it", async () => {
+    const tags = await tagsOf(/Check ramen/);
+    await tags.getByRole("button", { name: "Show everything tagged check-soup" }).click();
+    await expect(page).toHaveURL(/[?&]tag=/);
+    await expect(list.getByRole("listitem")).toHaveCount(1, { timeout: 15_000 });
+    await expect(list.getByRole("button", { name: /Check ramen/ })).toBeVisible();
+    const row = page.getByRole("toolbar", { name: "Filters" });
+    await row.getByRole("button", { name: "Filters" }).click();
+    const filters = page.getByRole("dialog", { name: "Filters" });
+    await filters.getByRole("textbox", { name: "Find a tag to filter by" }).fill("check-so");
+    await expect(
+      filters.getByRole("group", { name: "Tags to filter by" }).getByRole("button", {
+        name: /#check-soup/,
+      }),
+    ).toContainText("1");
+    await page.keyboard.press("Escape");
+    await row.getByRole("button", { name: /check-soup/ }).click();
+    await expect(page).not.toHaveURL(/tag=/);
   });
 });

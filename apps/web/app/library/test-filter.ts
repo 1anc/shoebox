@@ -28,6 +28,7 @@ function passes(
     const inside = new Set(f.categories.flatMap((id) => [...subtree(id)]));
     if (!b.categories.some((c) => c.id && inside.has(c.id))) return false;
   }
+  if (skip !== "tags" && f.tags.length && !b.tags.some((t) => f.tags.includes(t.id))) return false;
   if (skip !== "favorite" && f.favorite && !b.favorite) return false;
   if (skip !== "notes" && f.notes && !b.note) return false;
   if (skip !== "needs" && f.needs) return false;
@@ -63,10 +64,12 @@ export function sampleCounts(
   const count = (skip: Skip, test: (b: LibraryBookmark) => boolean) =>
     list.filter((b) => passes(b, f, subtree, skip) && test(b)).length;
   const types: Record<string, number> = {};
+  const tags: Record<string, number> = {};
   const sites: Record<string, number> = {};
   for (const b of list) {
     if (passes(b, f, subtree, "types")) types[typeOf(b)] = (types[typeOf(b)] ?? 0) + 1;
     if (passes(b, f, subtree, "sites") && b.site) sites[b.site] = (sites[b.site] ?? 0) + 1;
+    if (passes(b, f, subtree, "tags")) for (const t of b.tags) tags[t.id] = (tags[t.id] ?? 0) + 1;
   }
   return {
     total: count("", () => true),
@@ -78,6 +81,7 @@ export function sampleCounts(
         return [id, count("categories", (b) => b.categories.some((c) => c.id && inside.has(c.id)))];
       }),
     ),
+    tags,
     date: { today: 0, week: 0, month: 0, year: count("date", () => true) },
     favorites: count("favorite", (b) => !!b.favorite),
     notes: count("notes", (b) => !!b.note),

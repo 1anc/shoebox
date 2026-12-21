@@ -49,9 +49,13 @@ async function readBody(request: IncomingMessage): Promise<{ json: unknown; byte
 export function startFakeShoebox(port: number) {
   const calls: Call[] = [];
   /** Links already in the library, in their duplicate-spotting form. */
-  const links = new Set<string>(["127.0.0.1/page/old", "127.0.0.1/page/broken"]);
+  const links = new Set<string>([
+    "127.0.0.1/page/old",
+    "127.0.0.1/page/broken",
+    "127.0.0.1/s/share",
+  ]);
   /** Saved links Shoebox couldn't read ("needs details"). */
-  const needsDetails = new Set<string>(["127.0.0.1/page/broken"]);
+  const needsDetails = new Set<string>(["127.0.0.1/page/broken", "127.0.0.1/s/share"]);
   let offline = false;
   /** How long the save call takes, like a slow cold start on a preview. */
   let saveDelay = 0;
@@ -92,6 +96,11 @@ export function startFakeShoebox(port: number) {
           "set-cookie": "preview_pass=yes; Path=/; SameSite=Lax; HttpOnly",
         });
         return response.end(connectPage);
+      case "/s/share":
+        // Like a Reddit share link: the page lives at another address.
+        response.writeHead(301, { location: "/page/post" });
+        return response.end();
+      case "/page/post":
       case "/page/new":
       case "/page/old":
       case "/page/broken":
@@ -100,8 +109,9 @@ export function startFakeShoebox(port: number) {
       case "/api/extension/links":
         return send(200, { links: [...links], needsDetails: [...needsDetails] });
       case "/api/extension/details": {
-        const key = normalizeLink((body as { url: string }).url);
-        if (!needsDetails.delete(key)) return send(404, { ok: false });
+        const sent = body as { url: string; startUrl?: string };
+        const keys = [sent.startUrl, sent.url].filter(Boolean).map((u) => normalizeLink(u!));
+        if (!keys.some((key) => needsDetails.delete(key))) return send(404, { ok: false });
         return send(200, { ok: true, id: "bm-broken" });
       }
       case "/api/extension/save": {

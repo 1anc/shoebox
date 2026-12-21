@@ -10,6 +10,8 @@ export type FilterCounts = {
   sites: { site: string; n: number }[];
   /** By category id, its subcategories included. */
   categories: Record<string, number>;
+  /** By tag id. */
+  tags: Record<string, number>;
   date: Record<DatePreset, number>;
   favorites: number;
   notes: number;
@@ -31,6 +33,7 @@ export function emptyCounts(): FilterCounts {
     types: {},
     sites: [],
     categories: {},
+    tags: {},
     date: { today: 0, week: 0, month: 0, year: 0 },
     favorites: 0,
     notes: 0,
@@ -49,6 +52,7 @@ export function toFilterCounts(
     else if (r.facet === "types") out.types[r.value] = r.bookmarks;
     else if (r.facet === "sites") out.sites.push({ site: r.value, n: r.bookmarks });
     else if (r.facet === "categories") out.categories[r.value] = r.bookmarks;
+    else if (r.facet === "tags") out.tags[r.value] = r.bookmarks;
     else if (r.facet === "date") out.date[r.value as DatePreset] = r.bookmarks;
     else if (r.facet === "favorites") out.favorites = r.bookmarks;
     else if (r.facet === "notes") out.notes = r.bookmarks;
