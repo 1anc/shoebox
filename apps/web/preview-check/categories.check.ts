@@ -38,10 +38,27 @@ test("managing categories works on the preview", async ({ page }) => {
     await page.getByRole("menuitem", { name: "Rename…" }).click();
     const dialog = page.getByRole("dialog", { name: "Rename category" });
     await dialog.getByRole("textbox", { name: "Name" }).fill("Check Gadgets");
+    const started = Date.now();
     await dialog.getByRole("button", { name: "Rename" }).click();
+    // Time what the owner sees: the new name in the sidebar. A CSS locator, because
+    // the closing dialog keeps the rest of the page aria-hidden until its fade-out
+    // ends, which a role locator would count as waiting time.
+    await expect(
+      page.locator('nav[aria-label="Main"] a', { hasText: "Check Gadgets" }).first(),
+    ).toBeVisible();
+    // Every action shows at once; the server confirms behind it (architecture pattern 14).
+    const onScreen = Date.now() - started;
     await expect(dialog).toBeHidden();
-    await expect(link("Check Gadgets").first()).toBeVisible();
+    console.log(`Rename: on screen after ${onScreen} ms`);
+    test
+      .info()
+      .annotations.push({ type: "timing", description: `Rename: on screen after ${onScreen} ms` });
+    expect(onScreen, "the screen must change before the server answers").toBeLessThan(500);
     await expect(page.getByRole("status")).toContainText("Renamed to “Check Gadgets”");
+    // The server kept it.
+    await page.waitForTimeout(3000);
+    await page.reload();
+    await expect(link("Check Gadgets").first()).toBeVisible();
   });
 
   await test.step("change an icon (spec 4.2), and Undo", async () => {
