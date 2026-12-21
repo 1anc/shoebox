@@ -130,7 +130,8 @@ const RATE_LIMITED = /request has been rate.?limited/i;
  */
 export function redditSaysRateLimited(root: Document | ShadowRoot): boolean {
   const doc = root.ownerDocument ?? (root as Document);
-  const walker = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  // 4 is NodeFilter.SHOW_TEXT, written out so this also runs outside a browser (tests).
+  const walker = doc.createTreeWalker(root, 4);
   for (let text = walker.nextNode(); text; text = walker.nextNode()) {
     if (!RATE_LIMITED.test(text.textContent ?? "")) continue;
     // Page scripts and templates carry the wording without showing it.
