@@ -10,14 +10,15 @@ export const ADDRESS = `http://127.0.0.1:${PORT}`;
 /**
  * The built extension, loaded into a fresh Chromium. The test copy may talk
  * to the stand-in Shoebox on 127.0.0.1 without asking, because a test can't
- * press "Allow" on Chromium's permission prompt.
+ * press "Allow" on Chromium's permission prompt. For the same reason it has
+ * access to all sites, which is what turns auto-fill on (spec 2.2).
  */
 function testCopy(): string {
   const dir = mkdtempSync(join(tmpdir(), "shoebox-extension-"));
   cpSync(join(import.meta.dirname, "..", "dist"), dir, { recursive: true });
   const manifestPath = join(dir, "manifest.json");
   const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
-  manifest.host_permissions.push("http://127.0.0.1/*");
+  manifest.host_permissions.push("http://127.0.0.1/*", "https://*/*", "http://*/*");
   writeFileSync(manifestPath, JSON.stringify(manifest));
   return dir;
 }

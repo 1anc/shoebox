@@ -631,4 +631,37 @@ test("Open library and Move to Trash are in the ⋯ menu; Done is the one button
   await expect(popup.getByRole("button", { name: "Open library" })).toHaveCount(0);
   await popup.getByRole("button", { name: "More" }).click();
   await expect(popup.getByRole("menuitem")).toHaveText(["Open library", "Move to Trash"]);
+  // Auto-fill's switch sits between them; the test copy has access to all sites, so it's on.
+  const autofill = popup.getByRole("menuitemcheckbox", { name: "Fill in missing details" });
+  await expect(autofill).toHaveAttribute("aria-checked", "true");
+  await expect(autofill).toHaveAccessibleDescription(/needs details/);
+});
+
+test("a page that needs details is read from the tab and sent; other pages never are", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  await connect(context, extensionId, background);
+  const saved = await context.newPage();
+  await saved.goto(`${ADDRESS}/page/old`);
+  const broken = await context.newPage();
+  await broken.goto(`${ADDRESS}/page/broken`);
+  await expect
+    .poll(() => shoebox.calls.filter((c) => c.path === "/api/extension/details").length)
+    .toBe(1);
+  const sent = shoebox.calls.find((c) => c.path === "/api/extension/details")?.body as {
+    url: string;
+    html: string;
+    contentType: string;
+  };
+  expect(sent.url).toBe(`${ADDRESS}/page/broken`);
+  expect(sent.html).toContain("<title>Page broken</title>");
+  expect(sent.contentType).toBe("text/html");
+  // Filled in: opening it again sends nothing more.
+  await broken.reload();
+  await saved.reload();
+  await broken.waitForTimeout(500);
+  expect(shoebox.calls.filter((c) => c.path === "/api/extension/details")).toHaveLength(1);
 });
