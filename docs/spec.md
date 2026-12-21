@@ -180,6 +180,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 - The extension is installed unpacked, in Vivaldi's Developer mode.
 - Site access: by default only the current tab (when the owner clicks the button or menu) and reddit.com.
   - Auto-fill for "needs details" bookmarks needs access to every site the owner visits, so it is an opt-in switch in the extension's settings, with an (i) tip. Vivaldi asks once to allow it.
+  - The switch is "Fill in missing details" in the popup's ⋯ menu, with an ⓘ tip. It is on exactly while the extension has access to all sites; turning it off gives that access back. The extension only sends a page that is in its own copy of the "needs details" list (fetched with the saved links), each one at most once while the browser runs, and Shoebox reads the details from it as the background job would.
 
 **Acceptance checks**
 - `EXT-1` Saving the current page confirms in under 1 second.
