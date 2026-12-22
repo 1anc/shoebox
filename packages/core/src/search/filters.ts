@@ -33,6 +33,8 @@ export const datePresets: { value: DatePreset; label: string }[] = [
 export type Filters = {
   /** Category ids: a bookmark in any of them (or inside them) passes. */
   categories: string[];
+  /** Tag ids: a bookmark with any of them passes. */
+  tags: string[];
   types: ContentType[];
   /** Site names and subreddits ("r/homelab"). */
   sites: string[];
@@ -47,6 +49,7 @@ export type Filters = {
 
 export const noFilters: Filters = {
   categories: [],
+  tags: [],
   types: [],
   sites: [],
   date: null,
@@ -105,6 +108,7 @@ export function readFilters(params: Params): Filters {
   const date = all(params, "date")[0] ?? "";
   return {
     categories: unique(all(params, "cat").filter((id) => UUID.test(id) || /^[a-z0-9-]+$/.test(id))),
+    tags: unique(all(params, "tag").filter((id) => UUID.test(id) || /^[a-z0-9-]+$/.test(id))),
     types: unique(
       all(params, "type").filter((t): t is ContentType => contentTypes.some((c) => c.value === t)),
     ),
@@ -138,6 +142,7 @@ export function filterParams(
   const p = new URLSearchParams();
   if (keep.q) p.set("q", keep.q);
   for (const id of filters.categories) p.append("cat", id);
+  for (const id of filters.tags) p.append("tag", id);
   for (const t of filters.types) p.append("type", t);
   for (const s of filters.sites) p.append("site", s);
   if (filters.date) p.set("date", filters.date);
@@ -154,6 +159,7 @@ export function filterParams(
 export function countFilters(f: Filters): number {
   return (
     f.categories.length +
+    f.tags.length +
     f.types.length +
     f.sites.length +
     (f.date ? 1 : 0) +
@@ -172,6 +178,7 @@ export function toDatabaseFilters(f: Filters, place: FilterPlace, timeZone: stri
   return {
     place: typeof place === "string" ? place : place.category,
     categories: f.categories.filter((id) => UUID.test(id)),
+    tags: f.tags.filter((id) => UUID.test(id)),
     types: f.types,
     sites: f.sites,
     date: f.date ?? "",

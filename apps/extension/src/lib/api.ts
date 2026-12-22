@@ -85,7 +85,8 @@ export function createApi(store: SessionStore, fetchFn: typeof fetch = fetch, no
       send(s.address, path, {
         ...init,
         headers: {
-          ...(init.body ? { "content-type": "application/json" } : {}),
+          ...(typeof init.body === "string" ? { "content-type": "application/json" } : {}),
+          ...(init.headers as Record<string, string> | undefined),
           authorization: `Bearer ${s.accessToken}`,
         },
       });
@@ -131,13 +132,35 @@ export function createApi(store: SessionStore, fetchFn: typeof fetch = fetch, no
       post<{ noteAdded: boolean }>("/api/extension/note", { id, note }),
     cancel: (id: string, clientSaveId: string) =>
       post<{ ok: true }>("/api/extension/cancel", { id, clientSaveId }),
-    links: () => call<{ links: string[] }>("/api/extension/links"),
+    links: () => call<{ links: string[]; needsDetails?: string[] }>("/api/extension/links"),
+    /** Auto-fill: a "needs details" page as the open tab shows it (spec 2.2). */
+    details: (page: { url: string; startUrl?: string; html: string; contentType: string }) =>
+      post<{ ok: true; id: string }>("/api/extension/details", page),
     /** A Reddit post and its comments, read from the open tab (spec 3). */
     reddit: (id: string, capture: RedditCapture) =>
       post<{ ok: true; commentsSaved: number; linksAdded: number }>("/api/extension/reddit", {
         id,
         capture,
       }),
+    /** One of a Reddit post's pictures, downloaded by the extension (spec 3). */
+    redditImage: (
+      id: string,
+      url: string,
+      picture: Blob,
+      size: { w?: number; h?: number } = {},
+    ) => {
+      const query = new URLSearchParams({ id, url });
+      if (size.w) query.set("w", String(size.w));
+      if (size.h) query.set("h", String(size.h));
+      return call<{ ok: true; position: number; already: boolean }>(
+        `/api/extension/reddit-image?${query}`,
+        {
+          method: "POST",
+          body: picture,
+          headers: { "content-type": picture.type || "application/octet-stream" },
+        },
+      );
+    },
     /** The tab showed no post the reader understands: told, so it isn't lost without a word. */
     redditProblem: (id: string, problem: string) =>
       post<{ ok: true }>("/api/extension/reddit", { id, problem }),

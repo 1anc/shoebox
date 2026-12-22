@@ -196,6 +196,8 @@ describe("suggest_categories job", () => {
     // The request carried the category tree with an example title.
     const body = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
     expect(body.contents[0].parts[0].text).toContain('c2: Food › Bread (e.g. "Baguette at home")');
+    // AI tags come next, once the suggestions are stored (spec 4.3).
+    expect(t.jobs).toMatchObject([{ type: "suggest_tags", bookmark_id: "b1" }]);
   });
 
   it("asks only once per bookmark, so skipped suggestions don't return", async () => {
@@ -209,6 +211,8 @@ describe("suggest_categories job", () => {
       now,
     });
     expect(fetchMock).not.toHaveBeenCalled();
+    // Re-processing still gets its tags looked at; that job keeps its own rules.
+    expect(t.jobs).toMatchObject([{ type: "suggest_tags" }]);
   });
 
   it("skips imported bookmarks and bookmarks in Trash", async () => {
@@ -239,5 +243,25 @@ describe("suggest_categories job", () => {
       { type: "suggest_categories", bookmark_id: "b1", run_after: "2026-12-16T00:00:00.000Z" },
     ]);
     expect(t.ai_suggestions).toHaveLength(0);
+  });
+});
+
+describe("category stand-in answer (test runs only)", () => {
+  it("suggests the first category it isn't in and a new one named after the site", () => {
+    expect(check(suggestCategoriesTask.standIn?.(input))).toEqual([
+      {
+        kind: "existing",
+        categoryId: "bread",
+        confidence: 0.8,
+        reason: "Stand-in AI for test runs",
+      },
+      {
+        kind: "new",
+        name: "Bread Blog",
+        parentId: null,
+        confidence: 0.8,
+        reason: "Stand-in AI for test runs",
+      },
+    ]);
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Tag } from "@shoebox/ui/shoebox/tag";
@@ -15,11 +16,19 @@ import { useUndo } from "./undo";
 const SUGGESTIONS = 6;
 
 /**
- * A bookmark's tags on the Details tab (spec 4.3): × takes a tag off (with
- * Undo), right-click or long-press manages it everywhere, and "Add tag"
+ * A bookmark's tags on the Details tab (spec 4.3): tapping a tag shows the
+ * Library filtered by it (spec 5.2), × takes a tag off (with Undo),
+ * right-click or long-press manages it everywhere, and "Add tag"
  * offers existing tags as you type, or makes a new one.
  */
-export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
+export function TagEditor({
+  bookmark: b,
+  onShowTag,
+}: {
+  bookmark: LibraryBookmark;
+  onShowTag?: (id: string) => void;
+}) {
+  const router = useRouter();
   const say = useUndo();
   const { tags: all } = useFrame();
   // Changes show at once; the server's list replaces them when it arrives.
@@ -158,6 +167,12 @@ export function TagEditor({ bookmark: b }: { bookmark: LibraryBookmark }) {
             <Tag
               name={t.name}
               ai={t.ai}
+              onOpen={() => {
+                if (saving.has(t.id)) return;
+                if (onShowTag) onShowTag(t.id);
+                else router.push(`/?tag=${encodeURIComponent(t.id)}`);
+              }}
+              openLabel={`Show everything tagged ${t.name}`}
               onRemove={() => {
                 if (!saving.has(t.id)) void remove(t);
               }}

@@ -66,3 +66,18 @@ export function useBackCloses(open: boolean, close: () => void) {
     };
   }, [covering]);
 }
+
+/**
+ * Closes the open bookmark, then runs `then` once its history step is off.
+ * Closing takes that step off with Back, which would undo a navigation
+ * started at the same moment, so `then` waits for it.
+ */
+export function closeThen(close: () => void, then: () => void) {
+  if (!ours()) {
+    close();
+    then();
+    return;
+  }
+  window.addEventListener("popstate", () => setTimeout(then, 0), { once: true });
+  close();
+}

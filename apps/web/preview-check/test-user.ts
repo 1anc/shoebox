@@ -6,7 +6,18 @@ import { createClient } from "@supabase/supabase-js";
  * any other project.
  */
 export const TEST_EMAIL = "preview-check@shoebox.invalid";
+/**
+ * A second account that keeps a library as big as the owner's between runs
+ * (big-library.check.ts). Making and deleting ~19,000 rows on every run kept
+ * the free staging database busy while the next checks ran (Issue #60).
+ */
+export const BIG_EMAIL = "preview-check-big@shoebox.invalid";
 const STAGING_URL = "https://syoxeiavgbusdtgttuqy.supabase.co";
+
+/** Whether this run checks a Vercel preview, not the app on GitHub's own machine. */
+export function onVercel(): boolean {
+  return new URL(process.env.PREVIEW_URL ?? "http://localhost").hostname.endsWith(".vercel.app");
+}
 
 export function admin() {
   const key = process.env.STAGING_SECRET_KEY;
@@ -18,15 +29,32 @@ export function admin() {
 
 /** Makes sure the test user exists and has no bookmarks, categories or AI count left from an earlier run. */
 export async function resetTestUser(): Promise<string> {
+  const id = await testUserId(TEST_EMAIL);
+  await clearTestUser(id);
+  // Test runs get the stand-in AI (apps/web/lib/jobs/stand-in-ai.ts), so they
+  // don't use up the real AI's daily allowance (decided 2026-12-21). Only the
+  // one step that checks real suggestions switches it off with useRealAi().
+  await setAiMark(id, "stand-in");
+  return id;
+}
+
+/** The id of a test account in staging, made the first time it's asked for. */
+export async function testUserId(email: string): Promise<string> {
   const db = admin();
   const { data: list, error } = await db.auth.admin.listUsers({ perPage: 1000 });
   if (error) throw new Error(`Couldn't list users: ${error.message}`);
-  let user = list.users.find((u) => u.email === TEST_EMAIL);
+  let user = list.users.find((u) => u.email === email);
   if (!user) {
-    const created = await db.auth.admin.createUser({ email: TEST_EMAIL, email_confirm: true });
+    const created = await db.auth.admin.createUser({ email, email_confirm: true });
     if (created.error) throw new Error(`Couldn't create the test user: ${created.error.message}`);
     user = created.data.user;
   }
+  return user.id;
+}
+
+/** Removes every bookmark, category and the AI count of a test account. */
+export async function clearTestUser(id: string): Promise<void> {
+  const db = admin();
   // Test data only, in staging: removed for good so runs start the same way.
   for (const table of [
     "jobs",
@@ -41,18 +69,30 @@ export async function resetTestUser(): Promise<string> {
     // day of preview checks and suggestions stop (seen 2026-12-19).
     "ai_usage",
   ] as const) {
-    const removed = await db.from(table).delete().eq("owner_id", user.id);
+    const removed = await db.from(table).delete().eq("owner_id", id);
     if (removed.error) throw new Error(`Couldn't clear ${table}: ${removed.error.message}`);
   }
-  return user.id;
 }
 
-/** A one-time sign-in address for the test user, made without sending an email. */
-export async function signInPath(): Promise<string> {
-  const { data, error } = await admin().auth.admin.generateLink({
-    type: "magiclink",
-    email: TEST_EMAIL,
-  });
+/**
+ * Lets the test user's next AI jobs go to the real AI, for the one step that
+ * checks it. Only Vercel previews have the AI key, so elsewhere the stand-in
+ * keeps answering. Returns whether the real AI is on.
+ */
+export async function useRealAi(ownerId: string): Promise<boolean> {
+  if (!onVercel()) return false;
+  await setAiMark(ownerId, null);
+  return true;
+}
+
+async function setAiMark(ownerId: string, ai: "stand-in" | null): Promise<void> {
+  const { error } = await admin().auth.admin.updateUserById(ownerId, { app_metadata: { ai } });
+  if (error) throw new Error(`Couldn't set the test user's AI mark: ${error.message}`);
+}
+
+/** A one-time sign-in address for a test account (the main one unless named), made without sending an email. */
+export async function signInPath(email = TEST_EMAIL): Promise<string> {
+  const { data, error } = await admin().auth.admin.generateLink({ type: "magiclink", email });
   if (error) throw new Error(`Couldn't make a sign-in link: ${error.message}`);
   return `/auth/confirm?token_hash=${data.properties.hashed_token}&type=email`;
 }
@@ -155,7 +195,8 @@ export async function seedRows(
 /** Reads the test user's rows from staging, to check what a screen did. */
 export async function readRows(
   ownerId: string,
-  table: "ai_suggestions" | "bookmark_categories" | "categories" | "jobs",
+  table:
+    "ai_suggestions" | "bookmark_categories" | "bookmark_tags" | "categories" | "jobs" | "tags",
 ) {
   const { data, error } = await admin().from(table).select("*").eq("owner_id", ownerId);
   if (error) throw new Error(`Couldn't read ${table}: ${error.message}`);

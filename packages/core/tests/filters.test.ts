@@ -13,12 +13,13 @@ import {
 } from "../src/search/filters";
 
 const FOOD = "00000000-0000-4000-8000-00000000f001";
+const RYE = "00000000-0000-4000-8000-00000000a001";
 
 describe("filters in the page address (spec 5.2)", () => {
   it("reads every kind of filter", () => {
     const f = readFilters(
       new URLSearchParams(
-        `cat=${FOOD}&type=video&type=reddit&site=r/homelab&date=week&favorite=1&notes=1&needs=1&archived=1`,
+        `cat=${FOOD}&type=video&type=reddit&site=r/homelab&date=week&favorite=1&notes=1&needs=1&archived=1&tag=${RYE}&tag=x;drop`,
       ),
     );
     expect(f).toEqual({
@@ -30,8 +31,9 @@ describe("filters in the page address (spec 5.2)", () => {
       notes: true,
       needs: true,
       archived: true,
+      tags: [RYE],
     });
-    expect(countFilters(f)).toBe(9);
+    expect(countFilters(f)).toBe(10);
   });
 
   it("leaves out what it doesn't understand", () => {

@@ -116,3 +116,15 @@ describe("suggest_icon job", () => {
     ]);
   });
 });
+
+describe("icon stand-in answer (test runs only)", () => {
+  it("picks an icon matching the category's name, and passes the usual check", () => {
+    const answer = suggestIconTask.standIn?.(input);
+    expect(suggestIconTask.check(answer, input).icon).toBe("croissant");
+  });
+
+  it("falls back to the first icon when nothing matches", () => {
+    const other = { ...input, path: "Misc › Zzz" };
+    expect(suggestIconTask.check(suggestIconTask.standIn?.(other), other).icon).toBe("croissant");
+  });
+});

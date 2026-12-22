@@ -19,6 +19,7 @@
     "./enrich/reddit-page": "./src/enrich/reddit-page.ts",
     "./enrich/reddit-open": "./src/enrich/reddit-open.ts",
     "./enrich/reddit-store": "./src/enrich/reddit-store.ts",
+    "./enrich/reddit-images": "./src/enrich/reddit-images.ts",
     "./import/raindrop": "./src/import/raindrop.ts",
     "./import/import-batch-job": "./src/import/import-batch-job.ts",
     "./ai": "./src/ai/index.ts",
@@ -27,7 +28,9 @@
     "./ai/budget": "./src/ai/budget.ts",
     "./organize/ai-categories": "./src/organize/ai-categories.ts",
     "./organize/suggest-categories-job": "./src/organize/suggest-categories-job.ts",
-    "./organize/suggest-icon-job": "./src/organize/suggest-icon-job.ts"
+    "./organize/suggest-icon-job": "./src/organize/suggest-icon-job.ts",
+    "./organize/ai-tags": "./src/organize/ai-tags.ts",
+    "./organize/suggest-tags-job": "./src/organize/suggest-tags-job.ts"
   },
   "scripts": {
     "lint": "eslint .",

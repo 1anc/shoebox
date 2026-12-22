@@ -6,7 +6,17 @@ import { normalizeLink } from "@shoebox/core/url";
  * the /api/extension calls and two ordinary pages. It records every call, so
  * tests can check what the extension sent.
  */
-export type Call = { method: string; path: string; body: unknown; auth: string; cookie: string };
+export type Call = {
+  method: string;
+  path: string;
+  /** The address's query, as "?a=b". */
+  query: string;
+  /** How many bytes were sent (a picture's size). */
+  bytes: number;
+  body: unknown;
+  auth: string;
+  cookie: string;
+};
 
 export const SESSION = {
   accessToken: "access-1",
@@ -25,20 +35,27 @@ const connectPage = `<!doctype html><title>Connect</title>
     window.postMessage({ type: "shoebox:connect", session: ${JSON.stringify(SESSION)} }, location.origin);
 </script>`;
 
-async function readJson(request: IncomingMessage): Promise<unknown> {
-  let text = "";
-  for await (const chunk of request) text += chunk;
+async function readBody(request: IncomingMessage): Promise<{ json: unknown; bytes: number }> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of request) chunks.push(chunk as Buffer);
+  const raw = Buffer.concat(chunks);
   try {
-    return JSON.parse(text);
+    return { json: JSON.parse(raw.toString("utf8")), bytes: raw.length };
   } catch {
-    return null;
+    return { json: null, bytes: raw.length };
   }
 }
 
 export function startFakeShoebox(port: number) {
   const calls: Call[] = [];
   /** Links already in the library, in their duplicate-spotting form. */
-  const links = new Set<string>(["127.0.0.1/page/old"]);
+  const links = new Set<string>([
+    "127.0.0.1/page/old",
+    "127.0.0.1/page/broken",
+    "127.0.0.1/s/share",
+  ]);
+  /** Saved links Shoebox couldn't read ("needs details"). */
+  const needsDetails = new Set<string>(["127.0.0.1/page/broken", "127.0.0.1/s/share"]);
   let offline = false;
   /** How long the save call takes, like a slow cold start on a preview. */
   let saveDelay = 0;
@@ -47,7 +64,8 @@ export function startFakeShoebox(port: number) {
 
   const server: Server = createServer(async (request, response) => {
     const url = new URL(request.url ?? "/", `http://127.0.0.1:${port}`);
-    const body = request.method === "POST" ? await readJson(request) : null;
+    const read = request.method === "POST" ? await readBody(request) : { json: null, bytes: 0 };
+    const body = read.json;
     const send = (status: number, value: unknown) => {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(value));
@@ -56,6 +74,8 @@ export function startFakeShoebox(port: number) {
       calls.push({
         method: request.method ?? "",
         path: url.pathname,
+        query: url.search,
+        bytes: read.bytes,
         body,
         auth: request.headers.authorization ?? "",
         cookie: request.headers.cookie ?? "",
@@ -76,12 +96,24 @@ export function startFakeShoebox(port: number) {
           "set-cookie": "preview_pass=yes; Path=/; SameSite=Lax; HttpOnly",
         });
         return response.end(connectPage);
+      case "/s/share":
+        // Like a Reddit share link: the page lives at another address.
+        response.writeHead(301, { location: "/page/post" });
+        return response.end();
+      case "/page/post":
       case "/page/new":
       case "/page/old":
+      case "/page/broken":
         response.writeHead(200, { "content-type": "text/html" });
         return response.end(`<title>Page ${url.pathname.slice(6)}</title><p>Hello</p>`);
       case "/api/extension/links":
-        return send(200, { links: [...links] });
+        return send(200, { links: [...links], needsDetails: [...needsDetails] });
+      case "/api/extension/details": {
+        const sent = body as { url: string; startUrl?: string };
+        const keys = [sent.startUrl, sent.url].filter(Boolean).map((u) => normalizeLink(u!));
+        if (!keys.some((key) => needsDetails.delete(key))) return send(404, { ok: false });
+        return send(200, { ok: true, id: "bm-broken" });
+      }
       case "/api/extension/save": {
         await new Promise((resolve) => setTimeout(resolve, saveDelay));
         const page = body as { url: string };
@@ -117,6 +149,8 @@ export function startFakeShoebox(port: number) {
       case "/api/extension/note":
       case "/api/extension/cancel":
         return send(200, { ok: true, noteAdded: true });
+      case "/api/extension/reddit-image":
+        return send(200, { ok: true, position: 1, already: false });
       case "/api/extension/reddit": {
         const sent = (body as { capture?: { comments?: unknown[] } } | null)?.capture?.comments;
         return send(200, { ok: true, commentsSaved: sent?.length ?? 0, linksAdded: 0 });

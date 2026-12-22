@@ -8,6 +8,10 @@
  * - AI_PROVIDER: "gemini" (the only one so far; Claude Haiku is the planned paid fallback)
  * - AI_MODEL: the model name; defaults to DEFAULT_MODEL below
  * - GEMINI_API_KEY: the key from Google AI Studio (secret)
+ *
+ * STAND_IN_AI replaces the real AI with each task's fixed stand-in answer. The
+ * worker uses it only for the preview check's test account, never on live, so
+ * test runs don't use up the daily allowance that live and previews depend on.
  */
 import { callGemini } from "./gemini";
 import { AiError, type AiBudget, type AiProviderName, type AiResult, type AiTask } from "./types";
@@ -25,6 +29,9 @@ export type AiSettings = {
   model: string;
   apiKey: string;
 };
+
+/** Settings for the stand-in AI: no key, no network, instant fixed answers. */
+export const STAND_IN_AI: AiSettings = { provider: "stand-in", model: "stand-in", apiKey: "" };
 
 /** Reads the AI settings from the environment. Returns null when AI isn't set up. */
 export function aiSettings(
@@ -59,6 +66,16 @@ export async function runAi<I, O>(
 
   if (!(await budget.take(task.name))) {
     throw new AiError("budget_spent", "Today's AI budget is used up", startOfNextDay(now()));
+  }
+
+  if (settings.provider === "stand-in") {
+    if (!task.standIn) throw new AiError("not_configured", `${task.name} has no stand-in answer`);
+    console.info(`AI ${task.name} answered by the stand-in`);
+    return {
+      output: task.check(task.standIn(input), input),
+      provider: "stand-in",
+      model: "stand-in",
+    };
   }
 
   for (let attempt = 1; ; attempt++) {

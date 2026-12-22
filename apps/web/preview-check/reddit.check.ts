@@ -1,11 +1,11 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "./diagnostics";
 import { resetTestUser, signInPath } from "./test-user";
 
 /**
  * Reddit capture from the Vivaldi extension, on a real preview with the
  * staging database and staging R2 (spec 3, capture route 1): the extension's
  * sign-in, a saved Reddit post, its comments kept, and a second capture that
- * adds to the first. The extension's own reading of the tab is covered by its
+ * adds to the first, and the post's picture kept in R2. The extension's own reading of the tab is covered by its
  * browser tests (apps/extension/e2e).
  */
 
@@ -96,5 +96,31 @@ test("the extension's Reddit capture is kept, and a second one adds to it", asyn
       capture: capture([comment("c1", "[removed]"), comment("c3", "Late reply")]),
     });
     expect(second).toEqual({ status: 200, body: { ok: true, commentsSaved: 3, linksAdded: 0 } });
+  });
+
+  await test.step("the post's picture is kept once in R2, and a non-picture is refused", async () => {
+    const send = async (bytes: Buffer, url = "https://i.redd.it/loaf.png") => {
+      const query = new URLSearchParams({ id, url, w: "1", h: "1" });
+      const response = await page.request.post(`/api/extension/reddit-image?${query}`, {
+        data: bytes,
+        headers: { authorization: `Bearer ${accessToken}`, "content-type": "image/png" },
+      });
+      return { status: response.status(), body: await response.json() };
+    };
+    // A 1×1 PNG.
+    const png = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    expect(await send(png)).toEqual({
+      status: 200,
+      body: { ok: true, position: 1, already: false },
+    });
+    expect((await send(png, "https://i.redd.it/loaf.png?s=other")).body).toMatchObject({
+      already: true,
+    });
+    expect(
+      (await send(Buffer.from("<svg onload=alert(1)>"), "https://i.redd.it/x.png")).status,
+    ).toBe(415);
   });
 });

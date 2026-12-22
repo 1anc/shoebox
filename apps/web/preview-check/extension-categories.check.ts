@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import { expect, test, type APIRequestContext } from "./diagnostics";
 import { resetTestUser, signInPath } from "./test-user";
 
 /**

@@ -180,6 +180,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 - The extension is installed unpacked, in Vivaldi's Developer mode.
 - Site access: by default only the current tab (when the owner clicks the button or menu) and reddit.com.
   - Auto-fill for "needs details" bookmarks needs access to every site the owner visits, so it is an opt-in switch in the extension's settings, with an (i) tip. Vivaldi asks once to allow it.
+  - The switch is "Fill in missing details" in the popup's ⋯ menu, with an ⓘ tip. It is on exactly while the extension has access to all sites; turning it off gives that access back. The extension only sends a page that is in its own copy of the "needs details" list (fetched with the saved links), each one at most once while the browser runs, and Shoebox reads the details from it as the background job would. A link that redirects (a Reddit share link) is matched by the address the tab started from, and the ✓ and the popup use that address too, so opening such a page never saves it a second time.
 
 **Acceptance checks**
 - `EXT-1` Saving the current page confirms in under 1 second.
@@ -252,7 +253,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 - The post:
   - title, subreddit, author, body text, post type (text, image, gallery, video or link)
   - the linked URL, score, comment count, flair, NSFW flag and posting time
-- Images: downloaded and stored in our own file storage, so a deleted post still shows them.
+- Images: downloaded and stored in our own file storage, so a deleted post still shows them. The device that read the post downloads them (Reddit often refuses servers) and sends them to Shoebox one at a time, after the comments: JPEG, PNG, GIF or WebP from Reddit's own picture addresses, up to 4 MB each. Each picture is kept once per post, however often the post is captured; one that fails is tried again at the next capture.
 - Comments: as many as possible, stored as a tree.
   - Fields per comment: text, author, score, time, parent comment, depth, and whether it was edited.
   - Expanding hidden replies: the job keeps opening Reddit's hidden "load more" branches until the whole thread is saved or a cap is reached. The cap starts at 1,000 comments and can be changed in Settings. A long capture shows a small "Saving comments…" notification, so Android lets it finish. It runs on any connection.
@@ -338,10 +339,12 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - Merging keeps the old name as an alias of the merged tag, so typing the old name later picks the merged tag.
 - For now, tags show on the bookmark's Details tab, not in the library list. Search (`#tag`) and the tag filter still work.
 - AI auto-tag rules:
-  - AI tags are added without asking.
+  - AI tags are added without asking, in the background right after the category suggestions for a saved link (section 4.4). The AI is shown the same bookmark details as for categories, the owner's existing tags (most used first) and the category names, including new categories the AI has just suggested.
+  - A bookmark is tagged once. If it has ever had an AI tag, kept or removed, it isn't tagged again.
+  - Imported bookmarks are not tagged yet: they wait for the 100-bookmark trial below.
   - It reuses existing tags first. A new tag is created only if it would clearly fit other bookmarks too.
   - At most 4 tags per bookmark, lowercase, in a consistent form. A tag never repeats a category name.
-  - Near-duplicates are merged, such as "recipe" and "recipes". The variants are kept as aliases.
+  - Near-duplicates are merged, such as "recipe" and "recipes", or "to-try" and "to try". When the AI writes a variant of an existing tag, the existing tag is used and the variant is kept as its alias.
   - AI tags look slightly different from the owner's tags. One tap removes a tag, and a removed tag is never re-added to that bookmark.
   - Before all 9,000 imported bookmarks are tagged, the rules run on 100 of them and the owner reviews the result.
   - A monthly tidy-up suggests merges and removal of rarely used tags (Should, Phase 6).
@@ -456,6 +459,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - Clear all is one tap.
 - Typing `r/Name`, `#tag` or a year turns into the matching chip. This is an optional shortcut.
 - `FILT-1` Adding or removing a filter updates the list in about 300 ms (the same target as search).
+  - Switching on Favorites, Has notes, Needs details, a content type or a site hides the bookmarks on screen that it leaves out at once, even while an earlier change is still saving; the full list from the server follows. Other changes (a category, a date, Archived, or taking a filter off) need bookmarks the screen doesn't have yet, so they show the list once the server answers.
 - `FILT-2` Every filter option shows its result count, so the owner never filters into an empty list without seeing 0 first.
 - A count shows what choosing that option would give, with every other filter that is on. Options in one group (for example two content types) mean "any of"; different groups must all match.
 - Filters are kept in the page address, so a filtered list survives a reload and Back.
@@ -582,7 +586,7 @@ Insights show what the bookmark history says about the owner's interests, habits
 2. **Staging first.** The full import runs on the staging copy. The owner spot-checks it there, and only then does it run on live.
 3. **Backup first.** A fresh backup is taken just before the live import.
 4. **Nothing silently dropped.** Every row in the file ends up as exactly one of: imported, merged into an existing bookmark, or skipped with a reason. The numbers must add up to the row count, or the import stops. Skipped rows can be downloaded as a list.
-5. **Count checks.** Bookmarks per category after the import are compared with the counts in the source (for Raindrop, per collection), and any mismatch is shown.
+5. **Count checks.** Bookmarks per category after the import are compared with the counts in the source (for Raindrop, per collection), and any mismatch is shown. If the check can't run (for example the database doesn't answer), the screen says so and offers Check again, instead of showing counts it didn't make.
 6. **Spot-check screen.** 20 random imported items are shown side by side with their original row.
 7. **Originals kept.** The uploaded file is stored, and each imported item keeps its original row, so details can be re-read later without re-importing.
 8. **Undo a whole import.** Every item is tagged with its import run. "Undo this import" removes what that run added and reverses its merges.

@@ -25,6 +25,12 @@ export type AiTask<Input, Output> = {
   check: (answer: unknown, input: Input) => Output;
   /** Upper limit on the answer's length. Defaults to 1,024 tokens. */
   maxOutputTokens?: number;
+  /**
+   * A fixed, plausible raw answer for the stand-in AI, which answers the
+   * preview check's test account so test runs don't use up the real AI's
+   * daily allowance. It goes through check() like a real answer.
+   */
+  standIn?: (input: Input) => unknown;
 };
 
 export type AiResult<Output> = {
@@ -34,7 +40,8 @@ export type AiResult<Output> = {
   model: string;
 };
 
-export type AiProviderName = "gemini";
+/** "stand-in" answers without calling any AI: only for the preview check's test account. */
+export type AiProviderName = "gemini" | "stand-in";
 
 export type AiErrorKind =
   /** No key or model set. The job should wait rather than fail. */

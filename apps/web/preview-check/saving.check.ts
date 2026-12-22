@@ -1,6 +1,6 @@
 import { join } from "node:path";
-import { devices, expect, test, type Page } from "@playwright/test";
-import { bookmarkActivity, readRows, resetTestUser, signInPath } from "./test-user";
+import { devices, expect, test, type Page } from "./diagnostics";
+import { bookmarkActivity, readRows, resetTestUser, signInPath, useRealAi } from "./test-user";
 
 /**
  * The saving slice on a real preview (Issue #5): sign in, "+ New" for a link,
@@ -150,14 +150,20 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     console.log(`Reddit post title: ${title}`);
   });
 
+  // The real AI answers only on a Vercel preview; elsewhere the stand-in does.
+  let realAi = false;
+  let savedForAi = 0;
+
   await test.step("AI category suggestions arrive in the save sheet (spec 2.1, 4.4)", async () => {
+    // The one step that may use the real AI; every other step gets the stand-in.
+    realAi = await useRealAi(ownerId);
     await page
       .getByRole("navigation", { name: "Main" })
       .getByRole("button", { name: "New" })
       .click();
     const dialog = page.getByRole("dialog", { name: "New" });
     await dialog.getByRole("textbox", { name: "Link or note" }).fill(SUGGEST_ARTICLE);
-    const saved = Date.now();
+    const saved = (savedForAi = Date.now());
     await dialog.getByRole("button", { name: "Save" }).click();
     const row = dialog.getByRole("list", { name: "Categories" });
     const suggested = row.getByRole("button", { name: /\(suggested\)$/ });
@@ -193,6 +199,14 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
       .annotations.push({ type: "suggestions", description: `arrived after ${seconds} s` });
     console.log(`Suggestions arrived after ${seconds} s`);
     await expect(row).not.toContainText("Inbox");
+    // This save's suggestions only: earlier steps' came from the stand-in.
+    const models = (await readRows(ownerId, "ai_suggestions"))
+      .filter((r) => Date.parse(String(r.created_at)) >= saved - 2_000)
+      .map((r) => String(r.model));
+    expect(models.length, "suggestions stored").toBeGreaterThan(0);
+    if (realAi) {
+      expect(models, "answered by the real AI, not the stand-in").not.toContain("stand-in");
+    }
     await shot(page, "save-sheet-suggestions");
     const name = (await suggested.first().getAttribute("aria-label")) ?? "";
     await suggested.first().click();
@@ -204,6 +218,65 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     await shot(page, "save-sheet-added");
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toBeHidden();
+  });
+
+  await test.step("AI tags are added to the same save (spec 4.3)", async () => {
+    // Same save as the step before, the only one the real AI answers: its
+    // suggest_tags job runs right after the category suggestions.
+    let all: Record<string, unknown>[] = [];
+    let links: Record<string, unknown>[] = [];
+    await expect
+      .poll(
+        async () => {
+          all = (await readRows(ownerId, "bookmark_tags")).filter((l) => l.added_by === "ai");
+          links = all.filter((l) =>
+            realAi
+              ? l.model !== "stand-in"
+              : Date.parse(String(l.created_at)) >= savedForAi - 2_000,
+          );
+          return links.length;
+        },
+        { timeout: SUGGEST_WAIT },
+      )
+      .toBeGreaterThan(0)
+      .catch(async (error: unknown) => {
+        const jobs = (await readRows(ownerId, "jobs")).filter((j) => j.type === "suggest_tags");
+        console.log(
+          "No AI tag arrived. Jobs:",
+          JSON.stringify(
+            jobs.map(({ status, attempts, last_error }) => ({ status, attempts, last_error })),
+          ),
+        );
+        throw error;
+      });
+    const byBookmark = new Map<string, Record<string, unknown>[]>();
+    for (const l of all) {
+      const key = String(l.bookmark_id);
+      byBookmark.set(key, [...(byBookmark.get(key) ?? []), l]);
+    }
+    // TAG-2: at most 4 AI tags on one bookmark.
+    for (const list of byBookmark.values()) expect(list.length).toBeLessThanOrEqual(4);
+    const names = new Map((await readRows(ownerId, "tags")).map((t) => [t.id, String(t.name)]));
+    const tagged = links.map((l) => names.get(l.tag_id) ?? "?").join(", ");
+    test.info().annotations.push({ type: "ai tags", description: tagged });
+    console.log(`AI tags: ${tagged}`);
+    // They show on the Details tab with the ✨ mark, each with a ×.
+    await page.goto("/");
+    await page
+      .getByRole("list", { name: "Bookmarks" })
+      .getByRole("button", { name: /Sourdough/ })
+      .first()
+      .click();
+    const panel = page.getByRole("region", { name: "Bookmark" });
+    const details = panel.getByRole("tab", { name: /Details/ });
+    await details.click();
+    await expect(details).toHaveAttribute("aria-selected", "true");
+    const tags = panel.getByRole("list", { name: "Tags", exact: true });
+    await expect(tags.getByRole("img", { name: "Added by AI" }).first()).toBeVisible();
+    // Opening a bookmark also updates the address; let that settle first.
+    await page.waitForTimeout(1_000);
+    await expect(tags.getByRole("img", { name: "Added by AI" }).first()).toBeVisible();
+    await shot(page, "ai-tags-details");
   });
 
   await test.step("screenshots", async () => {

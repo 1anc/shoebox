@@ -1,12 +1,16 @@
 import { createClient } from "@supabase/supabase-js";
-import { expect, test } from "@playwright/test";
-import { admin, resetTestUser, signInPath, TEST_EMAIL } from "./test-user";
+import { expect, test } from "./diagnostics";
+import { admin, BIG_EMAIL, clearTestUser, signInPath, testUserId } from "./test-user";
 
 /**
  * Speed with a library as big as the owner's (about 9,000 bookmarks in about 160
  * categories, spec 5.1 and FILT-1). Small test libraries hid a sort that
  * timed out on the owner's imported library, so every list query is timed here,
  * as the test user (Row Level Security on), against staging.
+ *
+ * The big library belongs to its own account and stays in staging between
+ * runs: it is made again only when it isn't exactly as below (Issue #60).
+ * Nothing here changes it.
  */
 
 const BOOKMARKS = 8_650;
@@ -16,8 +20,30 @@ const LIMIT_MS = 1_500;
 
 const uuid = (prefix: string, n: number) =>
   `${prefix}-4000-8000-${n.toString(16).padStart(12, "0")}`;
-const catId = (n: number) => uuid("00000000-0000", n);
-const bmId = (n: number) => uuid("00000000-b000", n);
+// Ids of their own, so they never clash with the main test account's, which
+// branches made before this change still fill with the old ids.
+const catId = (n: number) => uuid("00000000-c100", n);
+const bmId = (n: number) => uuid("00000000-b100", n);
+
+/** The big library's account, with the library made first if it isn't all there. */
+async function bigLibrary(): Promise<string> {
+  const owner = await testUserId(BIG_EMAIL);
+  const db = admin();
+  const count = async (table: "bookmarks" | "categories") => {
+    const { count, error } = await db
+      .from(table)
+      .select("id", { count: "exact", head: true })
+      .eq("owner_id", owner);
+    if (error) throw new Error(`Couldn't count ${table}: ${error.message}`);
+    return count;
+  };
+  if ((await count("bookmarks")) === BOOKMARKS && (await count("categories")) === CATEGORIES) {
+    return owner;
+  }
+  await clearTestUser(owner);
+  await seedBigLibrary(owner);
+  return owner;
+}
 
 async function seedBigLibrary(owner: string) {
   const db = admin();
@@ -80,11 +106,11 @@ async function seedBigLibrary(owner: string) {
   }
 }
 
-/** A database client signed in as the test user, so Row Level Security applies. */
-async function asTestUser() {
+/** A database client signed in as the big library's account, so Row Level Security applies. */
+async function asBigUser() {
   const { data, error } = await admin().auth.admin.generateLink({
     type: "magiclink",
-    email: TEST_EMAIL,
+    email: BIG_EMAIL,
   });
   if (error) throw new Error(`Couldn't make a sign-in link: ${error.message}`);
   const key = process.env.STAGING_SECRET_KEY!;
@@ -107,9 +133,8 @@ test("lists, sorts and filter counts stay quick with a library as big as the own
   page,
 }) => {
   test.setTimeout(600_000);
-  const owner = await resetTestUser();
-  await seedBigLibrary(owner);
-  const db = await asTestUser();
+  await bigLibrary();
+  const db = await asBigUser();
   const tz = "Europe/Paris";
   const f = (extra: Record<string, unknown> = {}) => ({
     place: "library",
@@ -207,7 +232,7 @@ test("lists, sorts and filter counts stay quick with a library as big as the own
   await test.info().attach("timings", { body: timings.join("\n") });
 
   await test.step("choosing a sort in the app updates the list", async () => {
-    await page.goto(await signInPath());
+    await page.goto(await signInPath(BIG_EMAIL));
     await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
     for (const name of ["Title", "Oldest", "Last opened"]) {
       const started = Date.now();
@@ -220,6 +245,4 @@ test("lists, sorts and filter counts stay quick with a library as big as the own
   });
 
   expect(slow, "queries slower than the limit").toEqual([]);
-  // Leave staging small again for the other checks.
-  await resetTestUser();
 });

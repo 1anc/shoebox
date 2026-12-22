@@ -257,6 +257,7 @@ export type Database = {
           created_at: string;
           id: string;
           merged_from: string | null;
+          model: string | null;
           owner_id: string;
           removed_at: string | null;
           tag_id: string;
@@ -270,6 +271,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           merged_from?: string | null;
+          model?: string | null;
           owner_id?: string;
           removed_at?: string | null;
           tag_id: string;
@@ -282,6 +284,7 @@ export type Database = {
           created_at?: string;
           id?: string;
           merged_from?: string | null;
+          model?: string | null;
           owner_id?: string;
           removed_at?: string | null;
           tag_id?: string;
@@ -643,6 +646,67 @@ export type Database = {
           },
           {
             foreignKeyName: "jobs_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "inbox_bookmarks";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      media_files: {
+        Row: {
+          bookmark_id: string;
+          created_at: string;
+          height: number | null;
+          id: string;
+          kind: string;
+          mime_type: string;
+          original_url: string;
+          owner_id: string;
+          position: number;
+          size: number;
+          storage_key: string;
+          width: number | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          bookmark_id: string;
+          created_at?: string;
+          height?: number | null;
+          id?: string;
+          kind: string;
+          mime_type: string;
+          original_url: string;
+          owner_id?: string;
+          position: number;
+          size: number;
+          storage_key: string;
+          width?: number | null;
+        };
+        Update: {
+          bookmark_id?: string;
+          created_at?: string;
+          height?: number | null;
+          id?: string;
+          kind?: string;
+          mime_type?: string;
+          original_url?: string;
+          owner_id?: string;
+          position?: number;
+          size?: number;
+          storage_key?: string;
+          width?: number | null;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "media_files_bookmark_id_fkey";
+            columns: ["bookmark_id"];
+            isOneToOne: false;
+            referencedRelation: "bookmarks";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "media_files_bookmark_id_fkey";
             columns: ["bookmark_id"];
             isOneToOne: false;
             referencedRelation: "inbox_bookmarks";
@@ -1249,10 +1313,12 @@ export type Database = {
           ok_needs: boolean;
           ok_notes: boolean;
           ok_sites: boolean;
+          ok_tags: boolean;
           ok_types: boolean;
           rank: number;
           saved_at: string;
           site: string;
+          tags: string[];
           type: Database["public"]["Enums"]["bookmark_type"];
         }[];
       };
@@ -1364,7 +1430,12 @@ export type Database = {
       import_status: "uploading" | "queued" | "running" | "done" | "undone";
       job_status: "queued" | "running" | "done" | "failed";
       job_type:
-        "fetch_details" | "import_batch" | "read_page" | "suggest_categories" | "suggest_icon";
+        | "fetch_details"
+        | "import_batch"
+        | "read_page"
+        | "suggest_categories"
+        | "suggest_icon"
+        | "suggest_tags";
       processing_state: "pending" | "done" | "needs_details";
       saved_via: "android" | "extension" | "web" | "import";
       snapshot_kind: "page" | "raindrop" | "wayback" | "extension";
@@ -1497,6 +1568,7 @@ export const Constants = {
         "read_page",
         "suggest_categories",
         "suggest_icon",
+        "suggest_tags",
       ],
       processing_state: ["pending", "done", "needs_details"],
       saved_via: ["android", "extension", "web", "import"],

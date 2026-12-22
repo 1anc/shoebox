@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./diagnostics";
 import { resetTestUser, seedBookmarks, signInPath } from "./test-user";
 
 /**
@@ -47,10 +47,14 @@ test("favorites, archive and Trash work on the preview", async ({ page }) => {
     // No Quick filters in the sidebar any more (the owner, 2026-12-19).
     await expect(side("Favorites")).toHaveCount(0);
     await filterRow.getByRole("button", { name: "Favorites", exact: true }).click();
-    await expect(page).toHaveURL(/favorite=1/);
+    // The list narrows at once (Issue #126).
+    await expect(list.getByRole("button", { name: /Check bike/ })).toHaveCount(0);
+    await expect(list.getByRole("button", { name: /Check pasta/ })).toBeVisible();
+    // The address follows once the star has saved: Next.js changes it only
+    // after the server actions started before it (Issue #126).
+    await expect(page).toHaveURL(/favorite=1/, { timeout: 15_000 });
     await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
     await expect(list.getByRole("button", { name: /Check pasta/ })).toBeVisible();
-    await expect(list.getByRole("button", { name: /Check bike/ })).toHaveCount(0);
     await shot(page, "favorites");
     // The old Favorites address lands on the same filtered Library.
     await page.goto("/favorites");
