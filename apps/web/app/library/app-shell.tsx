@@ -26,6 +26,7 @@ import { BookmarkPanel } from "./bookmark-panel";
 import { BookmarkRow } from "./bookmark-row";
 import { LibrarySearch } from "./library-search";
 import { NewDialog } from "./new-dialog";
+import { narrowOnScreen } from "./narrow-on-screen";
 import { quickFilter } from "./quick-filter";
 import { AddToCategoryDialog, SelectionBar } from "./selection";
 import { CategoryMoreButton } from "./category-manager";
@@ -88,7 +89,10 @@ export function AppShell({
   // arrive, the list narrows what is already on screen (quickFilter).
   const [typed, setTyped] = useState(query);
   const instant = typed.trim() !== query;
-  const shown = instant ? quickFilter(bookmarks, typed) : bookmarks;
+  // A filter switched on hides what it leaves out at once, before the server's
+  // list for it arrives, which can wait behind earlier actions (Issue #126).
+  const narrowed = narrowOnScreen(bookmarks, serverFilters, address.filters);
+  const shown = instant ? quickFilter(narrowed, typed) : narrowed;
   const shownFor = instant ? typed.trim() : query;
   // A reload keeps the open bookmark and its tab: they are in the address (Issue #86).
   const fromAddress = useOpenFromAddress();

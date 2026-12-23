@@ -15,6 +15,67 @@ Entries from before 2026-12-18 were moved here from the old single file. Their t
 
 ---
 
+**2026-12-21: The preview check runs the app on GitHub's machine, not on Vercel.**
+
+Vercel's free plan allows 4 hours of Active CPU per 30 days, and warned at 75% a week after the app went up. Going over it pauses every project, the live app included, and Vercel doesn't switch a paused free team back on by itself ([Vercel's docs](https://vercel.com/docs/functions/usage-and-pricing)). The preview check browsed Vercel previews with a real browser, 49 times on 2026-12-21 alone. GitHub's machines are free for a public repository.
+
+So the workflow now builds the branch, starts it on the machine that runs the browser and uses the same staging database. A Vercel preview address can still be given, for changes to the job clock, the real AI or Vercel itself.
+
+Downsides:
+
+- Problems that only happen on Vercel (its time limits, its network, its region) are not caught by the default run.
+- The job clock check is skipped without an address, because Supabase can only call a public one. The default run also points staging's clock at nowhere, so an old preview is no longer woken to do its jobs. Retries on staging therefore don't run by themselves between checks.
+- The AI steps use the stand-in, because only Vercel has the AI key.
+
+---
+
+**2026-12-21: The preview check keeps its big library between runs, and a database function whose speed depends on its argument is planned for that argument.**
+
+Random preview-check failures (Issue #60) came from staging queries that sometimes took several seconds and a few that passed the database's 8-second limit for signed-in requests. Staging's own statistics showed two causes:
+
+- The big-library check made about 8,650 bookmarks and 10,000 category links for the test account on every run and deleted them again, so the free staging database was busy deleting and cleaning up while the next checks ran. The big library now belongs to its own test account (`preview-check-big@shoebox.invalid`), is made only when it isn't all there, and stays. It uses ids of its own, so branches with the old check don't clash with it.
+- `import_category_counts` was a plain SQL function, which Postgres plans once for "any import". With the owner's 8,650-row import in staging it read the whole `import_items` table every time (1,232 ms measured), so the import's count check sometimes failed and showed "0 now" for every category (Issue #117). As a PL/pgSQL function with `plan_cache_mode = force_custom_plan` it is planned for the import asked for: 2.8 ms, same answer. Use the same pattern for any new function whose best plan depends on which row it is asked about.
+
+The count check screen also now says when the check couldn't run and offers Check again, instead of showing counts it didn't make (spec 8.0 rule 5).
+
+Downside: staging keeps about 8,650 test bookmarks at all times, a few MB of its free 500 MB.
+
+---
+
+**2026-12-21: How AI tags are added (spec 4.3, Issue #26 part 5).**
+
+- The `suggest_categories` job queues a `suggest_tags` job when it is done, so a save's tags arrive within seconds (the save runs its own jobs first). Tags come after categories on purpose: the first real test tagged a Sourdough page "baking" at the same moment the AI proposed a new "Baking" category, so a pending new-category suggestion now counts as a category name. While the category job is only waiting for the AI (rate limit, budget), the tags wait too; if it fails for good, that bookmark gets no AI tags. It is a separate AI call from category suggestions: each task stays small and can be tuned on its own. The cost is one more call per save, well inside the free daily allowance at the owner's saving rate. The bulk import will need batching before it is tagged.
+- The AI sees the owner's live tags (most used first, up to 300, counted over the 1,000 newest links), the category names and the bookmark's details. It answers names, not ids; Shoebox matches them to existing tags itself.
+- Every rule is enforced in code after the answer, whatever the model says: lowercase, 1 to 3 words, no category names, at most 4 (TAG-2), never a tag on the bookmark or taken off it (TAG-1). Existing tags need confidence 0.6, new ones 0.75, so a vague new tag is dropped. These numbers are a first guess, to tune once the owner has seen real tags.
+- Near-duplicates ("recipes", "to try") are matched to the existing tag by a simple rule (plural endings, and spaces or hyphens between words). The AI's other spelling is kept as an alias, so typing it later finds the same tag. Merging the owner's own near-duplicates is left to the monthly tidy-up (Phase 6).
+- A bookmark is tagged once: any AI tag, kept or removed, means it is skipped. This is the simplest way to make sure re-processing never brings a removed tag back or adds a fifth.
+- AI tags go straight into `bookmark_tags` (`added_by = ai`, `confidence`, and the new `model` column), not into `ai_suggestions`, because they apply without asking. Imported bookmarks are skipped until the owner reviews a 100-bookmark trial.
+
+---
+
+**2026-12-21: Preview test runs use a stand-in AI, and previews get their own Gemini key.**
+
+Live and every preview shared one Gemini key, and Google counts the free daily allowance per Google project. In one hour the preview checks of three branches made 196 Gemini calls (148 icon suggestions for the sample Raindrop import's categories, the rest category suggestions for saved test links) and none came from live, yet live's suggestions stopped until the allowance reset. The app's own budget (`AI_DAILY_BUDGET`) is per owner, so it never capped the total.
+
+The owner chose both fixes:
+
+- The preview check's test account is marked `app_metadata.ai = "stand-in"`. On previews its AI jobs get each task's fixed stand-in answer instead of calling Gemini. Live ignores the mark. Only the admin key can set it. One step in `saving.check.ts` switches the mark off and checks that real suggestions still arrive.
+- Previews get a second free key from a separate Google project (`GEMINI_API_KEY` for Vercel's Preview environment only), so nothing on previews can use up live's allowance.
+
+Downside: imports and most saves in test runs no longer exercise the real AI. The one real step keeps the AI path itself covered.
+
+---
+
+**2026-12-21: Auto-fill sends the open tab's page to Shoebox, which reads it with the same code as the fetch_details job.**
+
+When a "needs details" bookmark is opened in Vivaldi (spec 2.2, DET-1), the extension sends the page as the browser shows it (its HTML, at most 2 million characters) to `POST /api/extension/details`. The server runs `fetchDetailsJob` with a fetcher that returns that page instead of fetching it. So a bookmark fixed in Vivaldi gets exactly the same title, description, site and type as one fixed by a retry, and Reddit links keep their own rules. There is no second details reader in the extension.
+
+- The extension only sends pages on its own copy of the "needs details" list (from `/api/extension/links`), and each one at most once while the browser runs. The server also refuses any page that isn't a bookmark marked "needs details". Pages the owner merely visits are never sent.
+- The switch is the "all sites" access itself (`chrome.permissions`), not a separate setting, so it can't be on without the access, or the other way round. Turning it off gives the access back.
+- The list is fetched again every 30 minutes, so a bookmark marked "needs details" a moment ago is filled in at the next open after that.
+
+---
+
 **2026-12-21: The preview check posts its result on the pull request as a "Preview check" check run.**
 
 The preview check is started by hand (workflow_dispatch), and GitHub does not show hand-started runs in a pull request's checks list. So nobody watching the pull request, the owner or a Claude thread, saw when it finished; threads had to keep looking at the Actions tab. Now the workflow creates a "Preview check" check run on the branch's latest commit: "waiting" as soon as it is started, "running" when its turn comes, then passed, failed or cancelled (cancelled means another run took its place in the one-run queue, so start it again).
@@ -22,6 +83,12 @@ The preview check is started by hand (workflow_dispatch), and GitHub does not sh
 A check run was chosen over a commit status because tools that watch a pull request's checks (including the Claude threads) are woken by check runs finishing, but not reliably by commit statuses. The workflow's own token can write check runs with one extra permission (`checks: write`), so no app or new service is needed. It is not a required check: main has no required checks. Branches only report once they include this change (merge main into them).
 
 The owner also chose (2026-12-21) to let waiting checks line up instead of cancelling each other: the test job's concurrency uses `queue: max`, so up to 100 runs wait their turn. Before, GitHub kept only one waiting run, and starting a third silently cancelled it. Downside accepted: a long line means longer waits, and a run for an outdated commit still runs unless someone cancels it by hand.
+
+---
+
+**2026-12-21: A saved Reddit post's pictures are downloaded by the device that read the post (the Vivaldi extension now, the phone later) and sent to Shoebox one at a time, which keeps them in R2 with a `media_files` row.**
+
+Reddit often refuses servers (Phase 0: GitHub runners got 403 from Reddit), while the owner's browser already shows the pictures. Each picture is a separate request because Vercel takes at most 4.5 MB per request, so pictures over 4 MB are skipped. The server never trusts the sender: it only takes Reddit's own picture hosts (i.redd.it, preview.redd.it, external-preview.redd.it), checks the file's first bytes for JPEG, PNG, GIF or WebP (no SVG), and only for a bookmark whose Reddit post it already kept. A picture is recognised by its address without the query, because Reddit signs preview links afresh each visit. The phone will reuse `storeRedditImage` (packages/core/src/enrich/reddit-images.ts) through its own route.
 
 ---
 
@@ -34,6 +101,12 @@ The Vivaldi extension stops after 1 minute because it works in the tab the owner
 **2026-12-21: The extension keeps its own copy of the categories for the popup's picker, and the popup's ticks are only ever added to a bookmark.**
 
 The popup must never wait for Shoebox (product rule 1), so the picker shows the copy kept in the extension and fetches a fresh one in the background each time the popup opens (as the phone's save sheet does). Ticks travel like the note: kept with the save, added on Done or when the popup closes, and sent with a save that waited for a connection. The web side reuses the phone sheet's functions (`addCategories`, `phoneCategories`, `createPhoneCategory` in apps/web/lib/phone/sheet.ts), so both apps follow the same rules.
+
+---
+
+**2026-12-21: After signing in, Shoebox opens the page that was asked for, kept in a short-lived cookie.**
+
+The owner opened a preview link with a filter while signed out and landed on the plain Library after signing in (Issue #103). The sign-in redirect in `proxy.ts` now stores the page's path and address in an httpOnly cookie (`shoebox-return`, 30 minutes), and quick sign-in and `/auth/confirm` send the person there, then delete it. A cookie was chosen over a `?next=` address on the sign-in link because Supabase only sends email links back to addresses on its allowed list, and the email link has to be opened in the same browser anyway (spec 10). Only paths inside Shoebox are followed (`lib/return-to.ts`), so the cookie can't send anyone to another site.
 
 ---
 
@@ -220,6 +293,18 @@ Why: the owner chose "ask, then also Undo" for Empty Trash (design decision 110,
 - The notes and code comments call the owner "the owner" (or "1anc", their GitHub name), never by name. They also name no email, phone model, home city or time zone, and give no facts about the owner's real library. Tests use made-up places (Paris, Norway) and the Europe/Paris time zone.
 - The phone app's signing key is no longer kept in the code. It lives only in GitHub's secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), and the test app and the live app both use it. The owner chose to keep today's key (option 1 of 2), so nothing on the phone has to be reinstalled. The other option was a new key, which means uninstalling once. The Phase 0 test key was removed too, so the Phase 0 app can't be built until a key is added.
 - Why a fresh copy instead of rewriting the old history: old pull requests, issues and their discussions would still show the details, and only GitHub Support can remove the hidden copies.
+
+---
+
+**2026-12-18: How tags are stored (Issue #11, spec 4.3).**
+- Two tables in the `organize` module: `tags` (name, aliases, merged_into, deleted_at) and `bookmark_tags` (added_by, confidence, removed_at, merged_from). Kind (format, purpose, place) waits for AI tags in Phase 3.
+- Taking a tag off a bookmark marks the link (`removed_at`) instead of deleting it. That is what lets AI tags follow TAG-1 later: the tagger must skip any bookmark and tag pair that has a link, removed or not.
+- Merging moves the links to the target and marks them (`merged_from`), adds the old name to the target's aliases, and marks the old tag merged. A bookmark that already had the target keeps its own link. Undo (`unmerge_tags`) moves exactly those links back. Removed links move too, so a removed AI tag stays removed.
+- Removing a tag from the whole library marks the tag (`deleted_at`); its links stay, so Undo brings it back on the same bookmarks.
+- Tag names keep the capitals the owner types but are unique ignoring capitals, like categories. AI tags (Phase 3) are lowercase by their own rule.
+- Tags live on the Details tab with "Add tag". Rename, Merge and Remove are in the tag's right-click menu (long-press on the phone). There is no tag page: the owner decided on 2026-12-19 that a filtered view is never its own screen, so tapping a tag will filter the library instead. Until the database's filter function (Issue #13) knows tags, which is the next pull request, tapping a tag does nothing.
+
+Why: spec 4.3 (TAG-1, aliases for near-duplicates); the database does the checks so the AI tagger and the phone can't get them wrong.
 
 ---
 

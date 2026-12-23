@@ -462,6 +462,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - Clear all is one tap.
 - Typing `r/Name`, `#tag` or a year turns into the matching chip. This is an optional shortcut.
 - `FILT-1` Adding or removing a filter updates the list in about 300 ms (the same target as search).
+  - Switching on Favorites, Has notes, Needs details, a content type or a site hides the bookmarks on screen that it leaves out at once, even while an earlier change is still saving; the full list from the server follows. Other changes (a category, a date, Archived, or taking a filter off) need bookmarks the screen doesn't have yet, so they show the list once the server answers.
 - `FILT-2` Every filter option shows its result count, so the owner never filters into an empty list without seeing 0 first.
 - A count shows what choosing that option would give, with every other filter that is on. Options in one group (for example two content types) mean "any of"; different groups must all match.
 - Filters are kept in the page address, so a filtered list survives a reload and Back.
