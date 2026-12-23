@@ -1,3 +1,4 @@
+import { waitForAnimations } from "./support/settled";
 import { expect, test, type Page } from "@playwright/test";
 import { AFTER_SERVER, AT_ONCE, SLOW, slowServer } from "./support/instant";
 
@@ -228,6 +229,25 @@ test.describe("the category picker on the Details tab", () => {
     await page.waitForTimeout(SLOW * 2 + 500);
     await expect(panel.getByText("Pottery", { exact: true })).toBeVisible();
     await expect(panel.getByText("Travel", { exact: true })).toBeVisible();
+  });
+
+  // Found trying it as a user would: each tick moved the chip to the front,
+  // so the next chip jumped from under the finger while picking several.
+  test("ticking several chips in a row keeps every chip in its place", async ({ page }) => {
+    const { picker } = await openPicker(page);
+    await waitForAnimations(page);
+    const chips = picker.locator("[aria-pressed]");
+    const before = await chips.allInnerTexts();
+    const place = async (name: string) => {
+      const box = (await picker.getByRole("button", { name, exact: true }).boundingBox())!;
+      return [Math.round(box.x), Math.round(box.y)];
+    };
+    for (const name of ["Travel", "Homelab", "Food › Bread"]) {
+      const at = await place(name);
+      await picker.getByRole("button", { name, exact: true }).click();
+      expect(await place(name)).toEqual(at);
+      expect(await chips.allInnerTexts()).toEqual(before);
+    }
   });
 
   test("a category change the server refuses goes back, with a notice", async ({ page }) => {
