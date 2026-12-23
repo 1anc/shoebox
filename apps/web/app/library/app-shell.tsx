@@ -331,6 +331,7 @@ export function AppShell({
         onOpenChange={setNewOpen}
         onSaved={saved}
         onShown={(row) => setJustSaved((now) => [row, ...now.filter((j) => j.id !== row.id)])}
+        onGone={(id) => setJustSaved((now) => now.filter((j) => j.id !== id))}
       />
       {showPanel && active ? (
         <BookmarkPanel

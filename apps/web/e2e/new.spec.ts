@@ -1,5 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test } from "@playwright/test";
+import { AFTER_SERVER, AT_ONCE, slowServer } from "./support/instant";
 import { waitForAnimations } from "./support/settled";
 
 // Browser tests run without Supabase, so Save pretends it worked and the save
@@ -106,7 +107,7 @@ test('a long link stays inside the "+ New" box and its save sheet', async ({ pag
   await inside(box);
   await dialog.getByRole("button", { name: "Save" }).click();
   await expect(dialog.getByText("Saved to library")).toBeVisible();
-  await inside(dialog.getByRole("textbox", { name: "Note" }));
+  await inside(dialog.getByRole("textbox", { name: "Note", exact: true }));
   await inside(dialog.getByRole("list", { name: "Categories" }));
 });
 
@@ -131,4 +132,75 @@ test('a link saved with "+ New" is in the list at once, and Open it opens it', a
     "href",
     "https://example.com/just-saved-loaf",
   );
+});
+
+// Spec 2.1: the box shows Categories and Note from the start, and Save
+// changes only the status line, so nothing moves while the save is on its way.
+test('"+ New" shows every field from the start, and Save moves nothing', async ({ page }) => {
+  const dialog = await openNew(page);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"]) sent.push(r.postData() ?? "");
+  });
+  await dialog.getByRole("textbox", { name: "Link or note" }).fill("https://example.com/c-loaf");
+  await dialog.getByRole("button", { name: "Choose" }).click();
+  const picker = page.getByRole("dialog", { name: /categor/i });
+  await picker.getByText("Travel", { exact: true }).first().click();
+  await picker.getByRole("button", { name: "Done" }).click();
+  const note = dialog.getByRole("textbox", { name: "Note", exact: true });
+  await note.fill("Try the overnight method");
+  await waitForAnimations(page);
+  const before = await dialog.boundingBox();
+
+  await slowServer(page);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Saving…")).toBeVisible(AT_ONCE);
+  await expect(dialog.getByRole("button", { name: "Done" })).toBeVisible(AT_ONCE);
+  await expect(note).toHaveValue("Try the overnight method");
+  await expect(dialog.getByRole("button", { name: "Remove Travel" })).toBeVisible();
+  const during = await dialog.boundingBox();
+  expect(Math.round(during!.y)).toBe(Math.round(before!.y));
+  expect(Math.round(during!.height)).toBe(Math.round(before!.height));
+
+  // The new row in the list shows the picked category at once.
+  // (The list is hidden from roles while the box is open, so CSS finds the row.)
+  const row = page.locator("main li").filter({ hasText: "example.com/c-loaf" });
+  await expect(row).toContainText("Travel", AT_ONCE);
+
+  await expect(dialog.getByText("Saved to library")).toBeVisible(AFTER_SERVER);
+  // The real title and suggestions fill in below; the box's top stays put.
+  await waitForAnimations(page);
+  expect(Math.round((await dialog.boundingBox())!.y)).toBe(Math.round(before!.y));
+  // What was picked before Save is sent once the bookmark exists.
+  await expect.poll(() => sent.some((b) => b.includes("travel"))).toBe(true);
+  await expect.poll(() => sent.some((b) => b.includes("Try the overnight method"))).toBe(true);
+});
+
+test("a text note and a Note typed beside it are both kept", async ({ page }) => {
+  const dialog = await openNew(page);
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.headers()["next-action"]) sent.push(r.postData() ?? "");
+  });
+  await dialog.getByRole("textbox", { name: "Link or note" }).fill("Gift ideas: a bread knife");
+  await dialog.getByRole("textbox", { name: "Note", exact: true }).fill("Ask at the market");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByText("Saved to library")).toBeVisible();
+  await expect
+    .poll(() => sent.some((b) => b.includes("Gift ideas: a bread knife\\n\\nAsk at the market")))
+    .toBe(true);
+});
+
+test("a save that fails keeps the link, the categories and the note", async ({ page }) => {
+  const dialog = await openNew(page);
+  await dialog.getByRole("textbox", { name: "Link or note" }).fill("https://example.com/f-loaf");
+  await dialog.getByRole("textbox", { name: "Note", exact: true }).fill("Keep me");
+  await slowServer(page, { fail: true });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("alert")).toBeVisible(AFTER_SERVER);
+  await expect(dialog.getByRole("textbox", { name: "Link or note" })).toHaveValue(
+    "https://example.com/f-loaf",
+  );
+  await expect(dialog.getByRole("textbox", { name: "Note", exact: true })).toHaveValue("Keep me");
+  await expect(dialog.getByRole("button", { name: "Save" })).toBeEnabled();
 });
