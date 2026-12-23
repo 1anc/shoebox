@@ -28,7 +28,7 @@ export function LibraryMoreButton({ onSelectMany }: { onSelectMany?: () => void 
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {onSelectMany ? (
-          <DropdownMenuItem onSelect={onSelectMany}>
+          <DropdownMenuItem className="lg:hidden" onSelect={onSelectMany}>
             <ListChecks />
             Select many
           </DropdownMenuItem>

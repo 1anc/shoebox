@@ -168,6 +168,19 @@ export async function tagMany(
   return { ok: true, tag, added: ids.filter((id) => !hadIt.has(id)) };
 }
 
+/** Stars or unstars the selected bookmarks (spec 4.5: Favorites). */
+export async function favoriteMany(ids: string[], favorite: boolean): Promise<Done> {
+  const supabase = await createSupabase();
+  if (!supabase) return testChangeMany(ids, { favorite });
+  const { error } = await supabase
+    .from("bookmarks")
+    .update({ is_favorite: favorite })
+    .in("id", ids);
+  if (error) return { ok: false, error: "Couldn't change the stars. Try again." };
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
 /** Archives the selected bookmarks, or brings them back (spec 4.5). */
 export async function archiveMany(ids: string[], archived: boolean): Promise<Done> {
   const supabase = await createSupabase();

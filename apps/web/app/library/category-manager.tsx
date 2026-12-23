@@ -457,11 +457,11 @@ export function CategoryMoreButton({
       <DropdownMenuContent align="end">
         {onSelectMany ? (
           <>
-            <DropdownMenuItem onSelect={onSelectMany}>
+            <DropdownMenuItem className="lg:hidden" onSelect={onSelectMany}>
               <ListChecks />
               Select many
             </DropdownMenuItem>
-            <DropdownMenuSeparator />
+            <DropdownMenuSeparator className="lg:hidden" />
           </>
         ) : null}
         <Items

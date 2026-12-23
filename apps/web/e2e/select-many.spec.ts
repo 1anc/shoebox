@@ -78,6 +78,14 @@ test("tag the selection", async ({ page }, info) => {
   await dialog.getByRole("textbox", { name: "Tag" }).fill("weekend");
   await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
   await expect(notice(page)).toContainText("Tagged 2 bookmarks #weekend");
+  // The selection stays for the next action; the notice doesn't cover the bar.
+  await expect(bar).toContainText("2 selected");
+  const noticeBox = await notice(page).boundingBox();
+  const barBox = await bar.boundingBox();
+  const apart =
+    noticeBox!.y + noticeBox!.height <= barBox!.y || noticeBox!.y >= barBox!.y + barBox!.height;
+  expect(apart, "the Undo notice doesn't cover the bar").toBe(true);
+  await bar.getByRole("button", { name: "Stop selecting" }).click();
   await row(page, /hip mobility/).click();
   const panel = page.getByRole("region", { name: "Bookmark" });
   await panel.getByRole("tab", { name: /Details/ }).click();
@@ -95,6 +103,7 @@ test("tapping a new tag right away shows its list once it is saved", async ({ pa
   const dialog = page.getByRole("dialog", { name: "Add a tag" });
   await dialog.getByRole("textbox", { name: "Tag" }).fill("tap-me");
   await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
+  await bar.getByRole("button", { name: "Stop selecting" }).click();
   await row(page, /hip mobility/).click();
   const panel = page.getByRole("region", { name: "Bookmark" });
   await panel.getByRole("tab", { name: /Details/ }).click();
@@ -103,6 +112,33 @@ test("tapping a new tag right away shows its list once it is saved", async ({ pa
   await expect(page.getByRole("list", { name: "Bookmarks" }).getByRole("listitem")).toHaveCount(2, {
     timeout: 3 * AFTER_SERVER.timeout,
   });
+});
+
+test("add the selection to Favorites and take it out again, each with Undo, at once", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await slowServer(page);
+  await startSelecting(page, info.project.name === "phone");
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  const star = (title: RegExp) => row(page, title).getByRole("img", { name: "Favorite" });
+  await row(page, /hip mobility/).click();
+  await row(page, /Quiet cafés/).click();
+  await bar.getByRole("button", { name: "Add to Favorites" }).click();
+  await expect(notice(page)).toContainText("Added 2 bookmarks to Favorites", AT_ONCE);
+  await expect(star(/hip mobility/)).toBeVisible(AT_ONCE);
+  await expect(star(/Quiet cafés/)).toBeVisible(AT_ONCE);
+  // Still selected; now all have a star, so the same button takes them out.
+  await expect(bar).toContainText("2 selected");
+  await notice(page).getByRole("button", { name: "Undo" }).click();
+  await expect(star(/hip mobility/)).toHaveCount(0, AT_ONCE);
+  await expect(page.locator("main[aria-busy]")).toHaveCount(0, AFTER_SERVER);
+  await bar.getByRole("button", { name: "Add to Favorites" }).click();
+  await expect(page.locator("main[aria-busy]")).toHaveCount(0, AFTER_SERVER);
+  await bar.getByRole("button", { name: "Take out of Favorites" }).click();
+  await expect(notice(page)).toContainText("Took 2 bookmarks out of Favorites", AT_ONCE);
+  await expect(star(/hip mobility/)).toHaveCount(0, AT_ONCE);
+  await expect(star(/hip mobility/)).toHaveCount(0, AFTER_SERVER);
 });
 
 test("every Select many action, and its Undo, shows at once on a slow server", async ({
@@ -197,6 +233,13 @@ test.describe("phone", () => {
 
 test.describe("desktop", () => {
   test.skip(({ isMobile }) => isMobile, "Shift-click, Ctrl-click and right-click are for a mouse.");
+
+  test("Select many is one button on a computer, not also in the ⋯ menu", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: "More for the Library" }).click();
+    await expect(page.getByRole("menuitem", { name: "Trash" })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Select many" })).toBeHidden();
+  });
 
   test("starting to select closes the open bookmark, and Escape stops selecting", async ({
     page,

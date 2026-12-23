@@ -1,7 +1,7 @@
 "use client";
 
-import { Archive, FolderPlus, Hash, Plus, Trash2, X } from "lucide-react";
-import { useState } from "react";
+import { Archive, FolderPlus, Hash, Plus, Star, Trash2, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import {
   Dialog,
@@ -12,12 +12,13 @@ import {
   DialogTitle,
 } from "@shoebox/ui/components/dialog";
 import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
-import { Chip } from "@shoebox/ui/shoebox/chip";
+import { cn } from "@shoebox/ui/lib/utils";
 import type { BookmarkChange } from "./bookmark-changes";
 import {
   type AddedLink,
   addToCategories,
   archiveMany,
+  favoriteMany,
   restoreMany,
   tagMany,
   takeOutOfCategories,
@@ -337,7 +338,7 @@ export function SelectionBar({
   list: LibraryBookmark[];
   /** The list shows archived bookmarks: the bar offers Unarchive instead. */
   archived: boolean;
-  /** A change went through: the selection ends. */
+  /** Archive or Trash took them out of the list: the selection ends. */
   onDone: () => void;
   onStop: () => void;
 }) {
@@ -350,6 +351,25 @@ export function SelectionBar({
     .map((id) => categories.find((c) => c.id === id))
     .filter((c): c is LibraryCategory => !!c);
   const none = !ids.length;
+
+  // Favorites: stars all of them, or, when all already have a star, takes the stars off.
+  const picked = list.filter((b) => ids.includes(b.id));
+  const allStarred = picked.length > 0 && picked.every((b) => b.favorite);
+  function favorite() {
+    const want = !allStarred;
+    const these = picked.filter((b) => !!b.favorite !== want).map((b) => b.id);
+    act({
+      change: { many: these.map((id) => ({ id, set: { favorite: want } })) },
+      run: () => favoriteMany(these, want),
+      text: want
+        ? `Added ${count(these.length)} to Favorites`
+        : `Took ${count(these.length)} out of Favorites`,
+      undo: {
+        change: setBack(list, these, (b) => ({ favorite: b.favorite })),
+        run: () => favoriteMany(these, !want),
+      },
+    });
+  }
 
   // Archive and Trash take them out of this list at once; Undo puts them back where they were.
   function archive() {
@@ -374,43 +394,81 @@ export function SelectionBar({
     });
   }
 
+  // The Undo notice sits just above the bar while it is open, not on top of it.
+  const bar = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = bar.current;
+    if (!el) return;
+    const root = document.documentElement;
+    const lift = () => root.style.setProperty("--selection-bar-h", `${el.offsetHeight + 8}px`);
+    lift();
+    const watch = new ResizeObserver(lift);
+    watch.observe(el);
+    return () => {
+      watch.disconnect();
+      root.style.removeProperty("--selection-bar-h");
+    };
+  }, []);
+
+  // Light on dark, like the Undo notice, so it stands out from the list.
+  const onInk = "text-surface hover:bg-surface/15 hover:text-surface disabled:opacity-40";
+
   return (
     <div
+      ref={bar}
       role="toolbar"
       aria-label="Selected bookmarks"
       // On the phone the page itself scrolls, under the tab bar: the bar sits
       // just above the tab bar, so it is always in reach. On desktop it stays
       // along the bottom of the list.
-      className="fixed inset-x-gutter bottom-[calc(var(--tabbar-h)+var(--space-2))] z-(--z-tabbar) flex flex-wrap items-center gap-space-2 rounded-md border bg-surface p-space-2 shadow-sm lg:sticky lg:inset-x-auto lg:bottom-space-4 lg:z-(--z-sticky) lg:mx-gutter lg:mt-space-4"
+      className="fixed inset-x-gutter bottom-[calc(var(--tabbar-h)+var(--space-2))] z-(--z-tabbar) flex flex-wrap items-center gap-space-1 rounded-md bg-ink p-space-1 text-surface shadow-sm lg:sticky lg:inset-x-auto lg:bottom-space-4 lg:z-(--z-sticky) lg:mx-gutter lg:mt-space-4"
     >
-      <Button variant="ghost" size="icon" aria-label="Stop selecting" onClick={onStop}>
+      <Button
+        variant="ghost"
+        size="icon"
+        aria-label="Stop selecting"
+        className={onInk}
+        onClick={onStop}
+      >
         <X />
       </Button>
-      <span className="type-control numbers-tabular mr-auto" aria-live="polite">
+      <span className="type-control numbers-tabular mr-auto pl-space-1" aria-live="polite">
         {ids.length} selected
       </span>
-      {chips.map((c) => (
-        <Chip
-          key={c.id}
-          label={c.name}
-          icon={categoryIcon(c.icon)}
-          disabled={none}
-          aria-label={`Add to ${c.name}`}
-          onClick={() => {
-            add(ids, [c.id]);
-            onDone();
-          }}
-        />
-      ))}
-      <Button variant="outline" size="sm" disabled={none} onClick={() => setPicking(true)}>
+      {chips.map((c) => {
+        const Icon = categoryIcon(c.icon);
+        return (
+          <Button
+            key={c.id}
+            variant="ghost"
+            size="sm"
+            disabled={none}
+            aria-label={`Add to ${c.name}`}
+            // On the phone there is no room: the bar stays one row.
+            className={cn(onInk, "hidden border border-surface/30 lg:inline-flex")}
+            onClick={() => add(ids, [c.id])}
+          >
+            <Icon />
+            {c.name}
+          </Button>
+        );
+      })}
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={none}
+        className={cn(onInk, "border-surface/30 max-lg:size-9 max-lg:px-0 lg:border")}
+        onClick={() => setPicking(true)}
+      >
         <FolderPlus />
-        Add to category
+        <span className="max-lg:sr-only">Add to category</span>
       </Button>
       <Button
         variant="ghost"
         size="icon"
         disabled={none}
         aria-label="Add tag"
+        className={onInk}
         onClick={() => setTagging(true)}
       >
         <Hash />
@@ -419,16 +477,31 @@ export function SelectionBar({
         variant="ghost"
         size="icon"
         disabled={none}
-        aria-label={archived ? "Unarchive" : "Archive"}
-        onClick={archive}
+        aria-label={allStarred ? "Take out of Favorites" : "Add to Favorites"}
+        aria-pressed={allStarred}
+        className={onInk}
+        onClick={favorite}
       >
-        <Archive />
+        <Star className={cn(allStarred && "fill-current")} />
       </Button>
       <Button
         variant="ghost"
         size="icon"
         disabled={none}
+        aria-label={archived ? "Unarchive" : "Archive"}
+        className={onInk}
+        onClick={archive}
+      >
+        <Archive />
+      </Button>
+      {/* Taking things away sits apart, last, after a line (design rule). */}
+      <span aria-hidden className="mx-space-1 h-space-6 w-px bg-surface/30" />
+      <Button
+        variant="ghost"
+        size="icon"
+        disabled={none}
         aria-label="Move to Trash"
+        className={onInk}
         onClick={trash}
       >
         <Trash2 />
@@ -437,19 +510,14 @@ export function SelectionBar({
         ids={picking ? ids : null}
         act={act}
         list={list}
-        onClose={(added) => {
-          setPicking(false);
-          if (added) onDone();
-        }}
+        // The selection stays, for the next action on the same bookmarks.
+        onClose={() => setPicking(false)}
       />
       <TagManyDialog
         ids={tagging ? ids : null}
         act={act}
         list={list}
-        onClose={(added) => {
-          setTagging(false);
-          if (added) onDone();
-        }}
+        onClose={() => setTagging(false)}
       />
     </div>
   );

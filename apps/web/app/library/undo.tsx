@@ -68,8 +68,9 @@ export function UndoProvider({ children }: { children: ReactNode }) {
         text={shown?.text ?? null}
         onClose={close}
         // On the phone, above the tab bar (as in the prototype). "!" because the
-        // notice's own bottom comes later in the CSS.
-        className="bottom-[calc(var(--tabbar-h)+var(--space-4))]! lg:bottom-space-4!"
+        // notice's own bottom comes later in the CSS. While selecting, it sits
+        // above the selection bar (--selection-bar-h, set by SelectionBar).
+        className="bottom-[calc(var(--tabbar-h)+var(--space-4)+var(--selection-bar-h,0px))]! lg:bottom-[calc(var(--space-4)+var(--selection-bar-h,0px))]!"
         onUndo={
           back
             ? () => {

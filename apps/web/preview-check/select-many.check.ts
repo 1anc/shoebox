@@ -4,7 +4,7 @@ import { readRows, resetTestUser, seedBookmarks, seedCategories, signInPath } fr
 
 /**
  * Select many on a real preview (spec 4.5), against the staging database:
- * Add to category (and its one-tap chip), Add tag, Archive and Move to Trash
+ * Add to category (and its one-tap chip), Add tag, Favorites, Archive and Move to Trash
  * for several bookmarks at once, each with Undo.
  */
 
@@ -72,12 +72,14 @@ test("Select many works on the preview", async ({ page }) => {
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(notice).toContainText("Added 2 bookmarks to “Check Cooking”");
     await expect(side("Check Cooking")).toContainText("2");
+    // The selection stays for the next action.
+    await expect(bar).toContainText("2 selected");
     await notice.getByRole("button", { name: "Undo" }).click();
     await expect(side("Check Cooking")).toContainText("0");
     // The category is now one of the last used: a chip on the bar.
-    await selectTwo();
     await bar.getByRole("button", { name: "Add to Check Cooking" }).click();
     await expect(side("Check Cooking")).toContainText("2");
+    await bar.getByRole("button", { name: "Stop selecting" }).click();
     await side("Check Cooking").click();
     await expect(list.getByRole("listitem")).toHaveCount(2);
     await backToLibrary();
@@ -90,12 +92,28 @@ test("Select many works on the preview", async ({ page }) => {
     await dialog.getByRole("textbox", { name: "Tag" }).fill("check-batch");
     await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
     await expect(notice).toContainText("Tagged 2 bookmarks #check-batch");
+    await expect(bar).toContainText("2 selected");
+    await bar.getByRole("button", { name: "Stop selecting" }).click();
     await row("Check soup two").click();
     const panel = page.getByRole("region", { name: "Bookmark" });
     await panel.getByRole("tab", { name: /Details/ }).click();
     await panel.getByRole("button", { name: "Show everything tagged check-batch" }).click();
     await expect(list.getByRole("listitem")).toHaveCount(2);
     await backToLibrary();
+  });
+
+  await test.step("add two to Favorites, with Undo", async () => {
+    await selectTwo();
+    await bar.getByRole("button", { name: "Add to Favorites" }).click();
+    await expect(notice).toContainText("Added 2 bookmarks to Favorites");
+    const starred = async () =>
+      (await readRows(owner, "bookmarks")).filter(
+        (b) => /^Check soup (one|two)/.test(String(b.title)) && b.is_favorite === true,
+      ).length;
+    await expect.poll(starred, { timeout: 15_000 }).toBe(2);
+    await notice.getByRole("button", { name: "Undo" }).click();
+    await expect.poll(starred, { timeout: 15_000 }).toBe(0);
+    await bar.getByRole("button", { name: "Stop selecting" }).click();
   });
 
   await test.step("archive two, with Undo", async () => {
