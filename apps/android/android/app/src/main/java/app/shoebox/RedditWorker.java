@@ -55,6 +55,8 @@ public final class RedditWorker extends Worker {
     /** A page that never shows the post (Reddit's error page, no connection). */
     static final long PAGE_WAIT_MS = 45_000;
     static final int MAX_ATTEMPTS = 4;
+    /** How many times the reader is put back after Reddit reloads its page. */
+    static final int MAX_READERS = 4;
     private static final String CHANNEL = "reddit-capture";
     private static final int NOTIFICATION_ID = 4310;
 
@@ -123,6 +125,9 @@ public final class RedditWorker extends Worker {
             String result = readPost(url);
             JSONObject done = result == null ? null : finished(result);
             if (done == null) {
+                // Reddit never showed the post, or kept reloading it: tried again later,
+                // and reported only when the last try also runs out (seen Dec 21).
+                if (getRunAttemptCount() + 1 < MAX_ATTEMPTS) return Result.retry();
                 body.put("problem", "timed-out");
             } else if (done.has("capture")) {
                 body.put("capture", done.getJSONObject("capture"));
@@ -165,6 +170,14 @@ public final class RedditWorker extends Worker {
         } catch (JSONException e) {
             return null;
         }
+    }
+
+    /**
+     * Whether the page has no reader running: it sets its result at once when
+     * it starts, so an empty one a second later means the page was replaced.
+     */
+    static boolean readerGone(String evaluated) {
+        return evaluated == null || evaluated.equals("null") || evaluated.equals("\"null\"");
     }
 
     /** Whether the hidden browser now shows a Reddit post (a share link redirects to one). */
@@ -215,13 +228,19 @@ public final class RedditWorker extends Worker {
                 view.layout(0, 0, 1080, 2400);
                 view.setWebViewClient(new WebViewClient() {
                     boolean started;
+                    int readers;
 
                     @Override
                     public void onPageFinished(WebView page, String address) {
                         if (started || !isPostPage(address)) return;
                         started = true;
+                        startReader(page);
+                        main.postDelayed(() -> poll(page), 1000);
+                    }
+
+                    void startReader(WebView page) {
+                        readers += 1;
                         page.evaluateJavascript(reader, null);
-                        poll(page);
                     }
 
                     void poll(WebView page) {
@@ -232,9 +251,14 @@ public final class RedditWorker extends Worker {
                                     if (finished(value) != null) {
                                         answer.set(value);
                                         done.countDown();
-                                    } else {
-                                        main.postDelayed(() -> poll(page), 1000);
+                                        return;
                                     }
+                                    // Reddit reloaded the page after the reader started,
+                                    // which threw it away (seen Dec 21): start it again.
+                                    if (readerGone(value) && readers < MAX_READERS && isPostPage(page.getUrl())) {
+                                        startReader(page);
+                                    }
+                                    main.postDelayed(() -> poll(page), 1000);
                                 });
                     }
                 });

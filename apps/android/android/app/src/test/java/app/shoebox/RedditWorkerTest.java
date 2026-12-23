@@ -27,4 +27,13 @@ public class RedditWorkerTest {
         assertFalse(RedditWorker.isPostPage("https://www.reddit.com/login/"));
         assertFalse(RedditWorker.isPostPage(null));
     }
+
+    @Test
+    public void aPageWithNoResultHasLostItsReader() {
+        // What evaluateJavascript gives back for JSON.stringify(null), and for nothing at all.
+        assertTrue(RedditWorker.readerGone("\"null\""));
+        assertTrue(RedditWorker.readerGone("null"));
+        assertTrue(RedditWorker.readerGone(null));
+        assertFalse(RedditWorker.readerGone("\"{\\\"state\\\":\\\"running\\\",\\\"loaded\\\":3}\""));
+    }
 }

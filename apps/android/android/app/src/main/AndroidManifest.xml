@@ -8,6 +8,7 @@
     <!-- "Update available": hands a newer build from GitHub to Android's installer (Updates.java). -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- Saving a Reddit post's comments shows a small "Saving comments…" notification, so Android lets it finish (spec 3, RedditWorker.java). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
 

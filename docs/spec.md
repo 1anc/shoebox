@@ -271,7 +271,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 1. The Vivaldi extension reads the open page.
 2. The Android background job loads the page from the phone.
    - It starts once a newly saved Reddit post has reached Shoebox, opens the post in a hidden browser on the phone, and opens its hidden replies the same gentle way as the extension (a few at a time, stopping when Reddit says it is rate limited).
-   - It runs for up to 3 minutes, or to the 1,000-comment cap, with the "Saving comments…" notification; it is tried again later if Shoebox can't be reached. A post saved again is not read again (re-capture covers it).
+   - It runs for up to 3 minutes, or to the 1,000-comment cap, with the "Saving comments…" notification (the app asks Android once for permission to show notifications); it is tried again later if Shoebox can't be reached or Reddit never finishes showing the post, and the reader is started again if Reddit reloads the page. A post saved again is not read again (re-capture covers it).
 3. The server tries once, with no retries: first Reddit's oEmbed answer, then the page itself. Reddit often shows servers only a general page, so a general title such as "Reddit" is never used.
 4. If all of them fail, the bookmark is marked "needs details". The owner can always edit the title by hand.
    - Until then it still gets a readable title from its link: a post's title words (`/r/Sourdough/comments/…/my_first_loaf/` becomes "My first loaf"), with the subreddit ("r/Sourdough") as its site name.
