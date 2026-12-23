@@ -15,9 +15,7 @@ import { createCategory } from "./category-actions";
 import { useManage } from "./category-manager";
 import { categoryGlyph } from "./category-icon";
 import type { LibraryCategory } from "./types";
-
-/** How many recent and frequent categories the picker offers before anything is typed. */
-const SUGGESTIONS = 6;
+import { useCategoryGuesses } from "./use-category-guesses";
 
 /**
  * The shared category picker in a dialog (Issue #10), for the Details tab and
@@ -26,12 +24,15 @@ const SUGGESTIONS = 6;
  */
 export function CategoryPickerDialog({
   open,
+  link,
   categories,
   picked,
   onPickedChange,
   onClose,
 }: {
   open: boolean;
+  /** The bookmark's link, which the guesses come from (spec 2.1). Empty for a note. */
+  link: string;
   categories: LibraryCategory[];
   picked: string[];
   onPickedChange: (ids: string[]) => void;
@@ -60,11 +61,7 @@ export function CategoryPickerDialog({
     return made;
   }
 
-  // Most-used first. Recently used comes with the Save history (#16).
-  const suggested = [...all]
-    .sort((x, y) => y.count - x.count)
-    .slice(0, SUGGESTIONS)
-    .map((c) => c.id);
+  const suggested = useCategoryGuesses(link, all, open);
 
   return (
     <Dialog

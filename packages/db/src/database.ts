@@ -1168,6 +1168,7 @@ export type Database = {
           category_id: string;
         }[];
       };
+      category_habits: { Args: Record<PropertyKey, never>; Returns: Json };
       category_last_used: {
         Args: Record<PropertyKey, never>;
         Returns: {
@@ -1346,6 +1347,7 @@ export type Database = {
       };
       job_clock_tick: { Args: Record<PropertyKey, never>; Returns: boolean };
       job_worker_secret_matches: { Args: { token: string }; Returns: boolean };
+      link_place: { Args: { link: string }; Returns: string };
       merge_tags: { Args: { source: string; target: string }; Returns: number };
       record_open: {
         Args: { bookmark: string; via: Database["public"]["Enums"]["saved_via"] };

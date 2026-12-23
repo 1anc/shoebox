@@ -69,6 +69,7 @@ export function CategoryEditor({
       ) : null}
       <CategoryPickerDialog
         open={open}
+        link={b.url}
         categories={categories}
         picked={picked}
         onPickedChange={setPicked}

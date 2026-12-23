@@ -36,7 +36,7 @@ type CategoryPickerProps = {
   /** Ids of the ticked categories. */
   picked: string[];
   onPickedChange: (ids: string[]) => void;
-  /** Recent and frequent categories, shown as chips before anything is typed. */
+  /** Guesses for this page (`guessCategories`), shown as chips before anything is typed. */
   suggested: string[];
   /** Creates a category and returns its id, or a plain-English problem. */
   onCreate: (name: string, parentId: string | null) => Promise<{ id: string } | { error: string }>;

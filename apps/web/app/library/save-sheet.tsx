@@ -20,6 +20,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@shoebox/ui/components/
 import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
 import { CategoryAddChip, CategoryChip } from "@shoebox/ui/shoebox/category-chip";
+import { findFirstLink } from "@shoebox/core/url";
 import { approveSuggestions, skipSuggestions, undoApprovals } from "../review/actions";
 import { restoreBookmark, trashBookmark } from "./bookmark-actions";
 import { setBookmarkCategories } from "./category-actions";
@@ -311,6 +312,7 @@ export function SaveSheet({
 
       <CategoryPickerDialog
         open={picking !== null}
+        link={findFirstLink(typed)?.link ?? typed}
         categories={categories}
         picked={picking ?? []}
         onPickedChange={setPicking}

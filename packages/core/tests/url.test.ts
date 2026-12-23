@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cleanLink, findFirstLink, normalizeLink, siteName } from "../src/url";
+import { cleanLink, findFirstLink, linkPlace, normalizeLink, siteName } from "../src/url";
 
 describe("clean links (spec 2.3b)", () => {
   it("LINK-1: removes utm_ and fbclid but keeps the rest", () => {
@@ -93,5 +93,22 @@ describe("finding links in text", () => {
 
   it("names the site without www.", () => {
     expect(siteName("https://www.nature.com/x")).toBe("nature.com");
+  });
+});
+
+// The same examples as supabase/tests/category-habits.sql.
+describe("the place a link is from (Issue #137)", () => {
+  it.each([
+    ["https://www.theperfectloaf.com/levain", "theperfectloaf.com"],
+    ["http://M.Example.com:8080/a?b=1", "example.com"],
+    ["https://blog.example.com/a", "blog.example.com"],
+    ["https://www.reddit.com/r/HomeLab/comments/1abc23/my_rack/", "r/homelab"],
+    ["https://old.reddit.com/r/homelab", "r/homelab"],
+    ["https://np.reddit.com/r/homelab/s/AbCd123", "r/homelab"],
+    ["https://www.reddit.com/user/someone/comments/1abc23/", "reddit.com"],
+    ["https://notreddit.com/r/homelab", "notreddit.com"],
+    ["", ""],
+  ])("%s is from %s", (link, place) => {
+    expect(linkPlace(link)).toBe(place);
   });
 });

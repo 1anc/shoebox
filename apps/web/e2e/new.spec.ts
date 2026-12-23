@@ -64,6 +64,18 @@ test("the save sheet adds and skips suggested categories", async ({ page }) => {
   await expect(dialog).toBeHidden();
 });
 
+// Spec 2.1, Issue #137: pages from this site went in Bread before.
+test("the picker on the save sheet guesses from the page being saved", async ({ page }) => {
+  const dialog = await openNew(page);
+  await dialog
+    .getByRole("textbox", { name: "Link or note" })
+    .fill("https://www.theperfectloaf.com/new-page");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByRole("button", { name: "Choose" }).click();
+  const picker = page.getByRole("dialog", { name: "Categories" });
+  await expect(picker.locator("button[aria-pressed]").first()).toHaveText("Food › Bread");
+});
+
 // Bug #69: the box kept the last text (and its save id, so the next save was
 // treated as the same save) when opened again without reloading the page.
 test('"+ New" starts empty each time it opens', async ({ page }) => {

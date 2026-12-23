@@ -105,6 +105,24 @@ test.describe("bookmark page tabs", () => {
     expect(scan.violations.map((v) => v.id)).toEqual([]);
   });
 
+  // Spec 2.1, Issue #137: this page's subreddit was filed in Homelab before, so
+  // it comes first; the last used category (Travel) is next, then the biggest.
+  test("the category picker's guesses come from the page", async ({ page }) => {
+    await page.goto("/");
+    await page.getByRole("button", { name: /homelab rack/ }).click();
+    const panel = page.getByRole("region", { name: "Bookmark" });
+    await panel.getByRole("tab", { name: /Details/ }).click();
+    await panel.getByRole("button", { name: "Change" }).click();
+    const picker = page.getByRole("dialog", { name: "Categories" });
+    await expect(picker.locator("button[aria-pressed]")).toHaveText([
+      "Homelab",
+      "Travel",
+      "Food",
+      "Food › Bread",
+      "Browse all",
+    ]);
+  });
+
   test('a bookmark that "needs details" says so, with Retry now (spec 2.3)', async ({ page }) => {
     await page.goto("/");
     const row = page.getByRole("button", { name: /Sleep spindles/ });

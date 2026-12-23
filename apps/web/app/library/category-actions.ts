@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { nameProblem } from "@shoebox/core/organize";
+import { nameProblem, readHabits, type CategoryHabits } from "@shoebox/core/organize";
 import { createSupabase } from "@/lib/supabase/server";
 import { ICONS } from "@shoebox/ui/shoebox/icon-catalog";
 import { testServerMood, testTrashed } from "./test-library";
@@ -225,4 +225,19 @@ export async function setCategoryIcon(id: string, icon: string): Promise<Done> {
   if (error) return { ok: false, error: "Couldn't change the icon. Try again." };
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** Made-up habits for the browser tests, which have no database. */
+const testHabits: CategoryHabits = {
+  recent: ["travel"],
+  biggest: ["food", "homelab", "bread"],
+  sites: { "theperfectloaf.com": ["bread"], "r/homelab": ["homelab"] },
+};
+
+/** How the owner has used their categories, for the picker's guesses (spec 2.1). */
+export async function loadCategoryHabits(): Promise<CategoryHabits | null> {
+  const supabase = await createSupabase();
+  if (!supabase) return process.env.SHOEBOX_TEST_LIBRARY === "1" ? testHabits : null;
+  const { data, error } = await supabase.rpc("category_habits");
+  return error ? null : readHabits(data);
 }
