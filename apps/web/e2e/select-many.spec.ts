@@ -144,6 +144,19 @@ test("a Select many change the server refuses goes back, with a plain-English no
 test.describe("phone", () => {
   test.skip(({ isMobile }) => !isMobile, "Long-press is for a finger.");
 
+  test("the selection bar stays in reach on a short screen, where + New was", async ({ page }) => {
+    await page.setViewportSize({ width: 412, height: 560 });
+    await page.goto("/");
+    await startSelecting(page, true);
+    const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+    await expect(bar).toBeInViewport();
+    // Nothing covers it: the tab bar is below it, and + New steps aside.
+    await expect(bar.getByRole("button", { name: "Stop selecting" })).toBeVisible();
+    await bar.getByRole("button", { name: "Stop selecting" }).click();
+    await expect(bar).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^New: save/ })).toBeVisible();
+  });
+
   test("long-press a bookmark selects it", async ({ page }) => {
     await page.goto("/");
     const target = row(page, /Quiet cafés/);
@@ -163,6 +176,21 @@ test.describe("phone", () => {
 
 test.describe("desktop", () => {
   test.skip(({ isMobile }) => isMobile, "Shift-click, Ctrl-click and right-click are for a mouse.");
+
+  test("starting to select closes the open bookmark, and Escape stops selecting", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await row(page, /hip mobility/).click();
+    await expect(page.getByRole("region", { name: "Bookmark" })).toBeVisible();
+    await page.getByRole("button", { name: "Select many" }).click();
+    await expect(page.getByRole("region", { name: "Bookmark" })).toHaveCount(0);
+    const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+    await row(page, /Quiet cafés/).click();
+    await expect(bar).toContainText("1 selected");
+    await page.keyboard.press("Escape");
+    await expect(bar).toHaveCount(0);
+  });
 
   test("Ctrl-click starts selecting, Shift-click selects a range", async ({ page }) => {
     await page.goto("/");

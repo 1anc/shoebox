@@ -378,7 +378,10 @@ export function SelectionBar({
     <div
       role="toolbar"
       aria-label="Selected bookmarks"
-      className="sticky bottom-space-4 z-(--z-sticky) mx-gutter mt-space-4 flex flex-wrap items-center gap-space-2 rounded-md border bg-surface p-space-2 shadow-sm"
+      // On the phone the page itself scrolls, under the tab bar: the bar sits
+      // just above the tab bar, so it is always in reach. On desktop it stays
+      // along the bottom of the list.
+      className="fixed inset-x-gutter bottom-[calc(var(--tabbar-h)+var(--space-2))] z-(--z-tabbar) flex flex-wrap items-center gap-space-2 rounded-md border bg-surface p-space-2 shadow-sm lg:sticky lg:inset-x-auto lg:bottom-space-4 lg:z-(--z-sticky) lg:mx-gutter lg:mt-space-4"
     >
       <Button variant="ghost" size="icon" aria-label="Stop selecting" onClick={onStop}>
         <X />

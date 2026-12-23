@@ -164,6 +164,7 @@ export function AppShell({
 
   // Long-press a bookmark with a finger: it is selected (the owner, 2026-12-19).
   const longPress = useLongPress((id) => {
+    if (selected === null) setActiveId(null);
     const now = selected ?? [];
     setSelected(now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
     setAnchor(id);
@@ -192,7 +193,19 @@ export function AppShell({
   function startSelecting() {
     setSelected([]);
     setAnchor(null);
+    // Selecting is a task on the list: the open bookmark steps aside.
+    setActiveId(null);
   }
+
+  // Escape stops selecting, like × on the bar.
+  useEffect(() => {
+    if (selected === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
 
   function saved(id: string, openedExisting = false) {
     router.refresh();
@@ -210,6 +223,8 @@ export function AppShell({
         aria-busy={pending || undefined}
         className={cn(
           "overflow-y-auto pb-space-12 transition-opacity",
+          // Room for the selection bar above the tab bar, so the last row isn't under it.
+          selected !== null && "pb-[calc(var(--space-12)*2)] lg:pb-space-12",
           pending && "opacity-50 delay-100",
         )}
       >
@@ -399,14 +414,17 @@ export function AppShell({
         onClose={() => setPickFor(null)}
       />
       {/* On a phone the sidebar is hidden, so "+ New" floats above the tab bar (spec 1b). */}
-      <Button
-        size="icon"
-        aria-label="New: save a link or write a note"
-        onClick={openNew}
-        className="fixed right-space-4 bottom-[calc(var(--tabbar-h)+var(--space-4))] z-(--z-tabbar) size-tap rounded-md shadow-sm lg:hidden [&_svg]:size-icon-lg"
-      >
-        <Plus />
-      </Button>
+      {/* While selecting, the bar takes this spot. */}
+      {selected === null ? (
+        <Button
+          size="icon"
+          aria-label="New: save a link or write a note"
+          onClick={openNew}
+          className="fixed right-space-4 bottom-[calc(var(--tabbar-h)+var(--space-4))] z-(--z-tabbar) size-tap rounded-md shadow-sm lg:hidden [&_svg]:size-icon-lg"
+        >
+          <Plus />
+        </Button>
+      ) : null}
       <NewDialog key={newKey} open={newOpen} onOpenChange={setNewOpen} onSaved={saved} />
       {showPanel && active ? (
         <BookmarkPanel
