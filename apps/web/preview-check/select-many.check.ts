@@ -45,6 +45,13 @@ test("Select many works on the preview", async ({ page }) => {
   const row = (title: string) => list.getByRole("button", { name: new RegExp(title) });
   const side = (name: string) => nav.getByRole("link", { name: new RegExp(`^${name}`) });
 
+  // Leaving a place ends a selection, so wait until the Library has arrived
+  // before starting one (else the bar vanishes when the address catches up).
+  async function backToLibrary() {
+    await side("Library").click();
+    await expect(list.getByRole("listitem")).toHaveCount(3);
+  }
+
   async function selectTwo() {
     await page.getByRole("button", { name: "Select many" }).click();
     await row("Check soup one").click();
@@ -73,7 +80,7 @@ test("Select many works on the preview", async ({ page }) => {
     await expect(side("Check Cooking")).toContainText("2");
     await side("Check Cooking").click();
     await expect(list.getByRole("listitem")).toHaveCount(2);
-    await side("Library").click();
+    await backToLibrary();
   });
 
   await test.step("tag two bookmarks", async () => {
@@ -88,7 +95,7 @@ test("Select many works on the preview", async ({ page }) => {
     await panel.getByRole("tab", { name: /Details/ }).click();
     await panel.getByRole("button", { name: "Show everything tagged check-batch" }).click();
     await expect(list.getByRole("listitem")).toHaveCount(2);
-    await side("Library").click();
+    await backToLibrary();
   });
 
   await test.step("archive two, with Undo", async () => {
