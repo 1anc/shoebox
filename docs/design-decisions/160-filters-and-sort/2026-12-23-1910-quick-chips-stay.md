@@ -1,0 +1,1 @@
+- 2026-12-23 (the owner): the quick chips under the search box (Favorites, Reddit, Has notes, Needs details) always stay in the row. One that is on turns green with an × in place, and the others stay tappable, so several filters can be stacked. Before, picking one hid the rest.

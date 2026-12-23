@@ -189,6 +189,24 @@ test("Favorites is a quick filter, with a count in the panel", async ({ page }) 
   await expect(row.getByRole("button", { name: "Remove filter Favorites" })).toBeVisible();
 });
 
+test("the quick chips stay in the row, so several can be stacked", async ({ page }) => {
+  await page.goto("/");
+  const row = page.getByRole("toolbar", { name: "Filters" });
+  await row.getByRole("button", { name: "Has notes", exact: true }).click();
+  await expect(row.getByRole("button", { name: "Remove filter Has notes" })).toBeVisible();
+  // The other quick chips are still there to add.
+  await row.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(row.getByRole("button", { name: "Remove filter Favorites" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Reddit", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/notes=1/);
+  await expect(page).toHaveURL(/favorite=1/);
+  // Taking one off keeps the other.
+  await row.getByRole("button", { name: "Remove filter Has notes" }).click();
+  await expect(page).not.toHaveURL(/notes=1/);
+  await expect(row.getByRole("button", { name: "Remove filter Favorites" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Has notes", exact: true })).toBeVisible();
+});
+
 test("the filter chips sit a little below the search box", async ({ page }) => {
   await page.goto("/");
   const box = await page.getByRole("textbox", { name: "Search the library" }).boundingBox();

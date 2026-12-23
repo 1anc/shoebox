@@ -116,13 +116,23 @@ export function activeChips(
   return out;
 }
 
-/** One-tap filters shown while none is on (the prototype's quick chips). */
-const quick: { label: string; icon: LucideIcon; on: Filters }[] = [
-  { label: "Favorites", icon: Star, on: { ...noFilters, favorite: true } },
-  { label: "Reddit", icon: MessageSquare, on: { ...noFilters, types: ["reddit"] } },
-  { label: "Has notes", icon: StickyNote, on: { ...noFilters, notes: true } },
-  { label: "Needs details", icon: CircleAlert, on: { ...noFilters, needs: true } },
+/**
+ * One-tap filters (the prototype's quick chips). They always stay in the row,
+ * so several can be stacked: one that is on turns green with an ×, in place
+ * (the owner, 2026-12-23). Each adds itself to the filters already on.
+ */
+const quick: { key: string; label: string; icon: LucideIcon; add: (f: Filters) => Filters }[] = [
+  { key: "favorite", label: "Favorites", icon: Star, add: (f) => ({ ...f, favorite: true }) },
+  {
+    key: "type-reddit",
+    label: "Reddit",
+    icon: MessageSquare,
+    add: (f) => ({ ...f, types: [...f.types, "reddit"] }),
+  },
+  { key: "notes", label: "Has notes", icon: StickyNote, add: (f) => ({ ...f, notes: true }) },
+  { key: "needs", label: "Needs details", icon: CircleAlert, add: (f) => ({ ...f, needs: true }) },
 ];
+const quickKeys = new Set(quick.map((q) => q.key));
 
 /**
  * The row under the search box (spec 5.2): the Filters button with how many
@@ -159,29 +169,45 @@ export function FilterRow({
         aria-pressed={undefined}
         onClick={onOpenPanel}
       />
-      {chips.length
-        ? chips.map((c) => (
-            <Chip
-              key={c.key}
-              variant="quiet"
-              selected
-              removable
-              label={c.label}
-              icon={c.icon}
-              aria-pressed={undefined}
-              aria-label={`Remove filter ${c.label}`}
-              onClick={() => onChange(c.without)}
-            />
-          ))
-        : quick.map((q) => (
-            <Chip
-              key={q.label}
-              variant="quiet"
-              label={q.label}
-              icon={q.icon}
-              onClick={() => onChange(q.on)}
-            />
-          ))}
+      {chips
+        .filter((c) => !quickKeys.has(c.key))
+        .map((c) => (
+          <Chip
+            key={c.key}
+            variant="quiet"
+            selected
+            removable
+            label={c.label}
+            icon={c.icon}
+            aria-pressed={undefined}
+            aria-label={`Remove filter ${c.label}`}
+            onClick={() => onChange(c.without)}
+          />
+        ))}
+      {quick.map((q) => {
+        const active = chips.find((c) => c.key === q.key);
+        return active ? (
+          <Chip
+            key={q.key}
+            variant="quiet"
+            selected
+            removable
+            label={q.label}
+            icon={q.icon}
+            aria-pressed={undefined}
+            aria-label={`Remove filter ${q.label}`}
+            onClick={() => onChange(active.without)}
+          />
+        ) : (
+          <Chip
+            key={q.key}
+            variant="quiet"
+            label={q.label}
+            icon={q.icon}
+            onClick={() => onChange(q.add(filters))}
+          />
+        );
+      })}
       {chips.length ? (
         <Chip
           variant="quiet"
