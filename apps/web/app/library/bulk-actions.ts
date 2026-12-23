@@ -153,6 +153,8 @@ export async function tagMany(
       .map((l) => l.bookmark_id),
   );
   if (!supabase) {
+    // The browser tests' slow or refusing server, like the other changes.
+    if ((await testServerMood()).fail) return refused;
     for (const b of await changedTestLibrary())
       if (ids.includes(b.id) && b.tags.some((t) => t.name.toLowerCase() === key)) hadIt.add(b.id);
   }

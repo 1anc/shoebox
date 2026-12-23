@@ -84,6 +84,27 @@ test("tag the selection", async ({ page }, info) => {
   await expect(panel.getByRole("button", { name: "Show everything tagged weekend" })).toBeVisible();
 });
 
+test("tapping a new tag right away shows its list once it is saved", async ({ page }, info) => {
+  await page.goto("/");
+  await slowServer(page);
+  await startSelecting(page, info.project.name === "phone");
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  await row(page, /hip mobility/).click();
+  await row(page, /Sleep spindles/).click();
+  await bar.getByRole("button", { name: "Add tag" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a tag" });
+  await dialog.getByRole("textbox", { name: "Tag" }).fill("tap-me");
+  await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
+  await row(page, /hip mobility/).click();
+  const panel = page.getByRole("region", { name: "Bookmark" });
+  await panel.getByRole("tab", { name: /Details/ }).click();
+  // Still saving: the tap waits for the tag's real id, then filters.
+  await panel.getByRole("button", { name: "Show everything tagged tap-me" }).click();
+  await expect(page.getByRole("list", { name: "Bookmarks" }).getByRole("listitem")).toHaveCount(2, {
+    timeout: 3 * AFTER_SERVER.timeout,
+  });
+});
+
 test("every Select many action, and its Undo, shows at once on a slow server", async ({
   page,
 }, info) => {
