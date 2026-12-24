@@ -1,0 +1,1 @@
+- 2026-12-24 (the owner): Select many starts from the ⋯ menu on both the phone and a computer (the Library's and an open category's); there is no separate Select button. Ctrl-click (computer) and long-press (phone) still start it. Its icon is a ticked box, so it doesn't look like Review's list icon.

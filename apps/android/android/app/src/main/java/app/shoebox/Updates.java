@@ -30,7 +30,7 @@ import org.json.JSONObject;
 final class Updates {
     private Updates() {}
 
-    private static final String RELEASES = "https://api.github.com/repos/1anc/shoebox/releases/tags/android-";
+    private static final String RELEASES = BuildConfig.UPDATE_API;
     /**
      * The same release through GitHub's plain download address. GitHub's API lets a phone
      * that isn't signed in ask only 60 times an hour per internet address, and phone and
@@ -38,7 +38,7 @@ final class Updates {
      * file `latest.txt` here first (not subject to that limit) and asks the API only when
      * that file is missing or not in the shape android.yml writes.
      */
-    private static final String DOWNLOADS = "https://github.com/1anc/shoebox/releases/download/android-";
+    private static final String DOWNLOADS = BuildConfig.UPDATE_DOWNLOADS;
     private static final long CHECK_EVERY_MS = 60L * 60 * 1000;
     /** After a check that heard nothing (no signal, a wifi login page, GitHub busy): try again sooner. */
     private static final long RETRY_AFTER_MS = 5L * 60 * 1000;
