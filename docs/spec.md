@@ -199,9 +199,9 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - Quick retries after about 1 minute, 10 minutes and 1 hour.
   - Then it is marked "needs details" and shows a small badge.
   - Slow retries once a day for 7 more days.
-  - It also gets fixed when the link is opened in Vivaldi (the extension fills in the details), with a Retry now button on the bookmark, or by editing the title by hand.
+  - It also gets fixed when the link is opened in Vivaldi (the extension fills in the details), for a Reddit post once the phone or Vivaldi has read it (section 3), with a Retry now button on the bookmark, or by editing the title by hand.
   - A "Needs details" filter lists all of them, with a count.
-- `DET-1` A bookmark whose details can't be fetched stays saved and usable, is marked "needs details" after the quick retries, and is fixed automatically by a later successful retry or by opening it in Vivaldi.
+- `DET-1` A bookmark whose details can't be fetched stays saved and usable, is marked "needs details" after the quick retries, and is fixed automatically by a later successful retry, by opening it in Vivaldi, or (for a Reddit post) once the phone or Vivaldi has read the post's comments.
 
 ### 2.3b Clean links (Must, Phase 1)
 
@@ -275,6 +275,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
    - It runs for up to 3 minutes, or to the 1,000-comment cap, with the "Saving comments…" notification (the app asks Android once for permission to show notifications); it is tried again later if Shoebox can't be reached or Reddit never finishes showing the post, and the reader is started again if Reddit reloads the page. A post saved again is not read again (re-capture covers it).
 3. The server tries once, with no retries: first Reddit's oEmbed answer, then the page itself. Reddit often shows servers only a general page, so a general title such as "Reddit" is never used.
 4. If all of them fail, the bookmark is marked "needs details". The owner can always edit the title by hand.
+   - Once route 1 or 2 has read the post, the bookmark takes the post's title, its subreddit as site name and its post key (so a share link is then found as that post, unless that post is already saved under another link), and is no longer "needs details". This works whether the read finishes before or after the server's own try. A title the owner typed is kept; one made from the address is replaced. AI category suggestions for a share link with no title wait for this title.
    - Until then it still gets a readable title from its link: a post's title words (`/r/Sourdough/comments/…/my_first_loaf/` becomes "My first loaf"), with the subreddit ("r/Sourdough") as its site name.
    - A link to a subreddit or a user is complete from its link alone: its title is "r/Sourdough" or "u/name", and it is not marked "needs details".
 
@@ -387,8 +388,12 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - A "Has notes" filter toggle (section 5.2) shows only bookmarks with a note. Text notes (section 2.5) also have their own type filter.
 - **Editing:** The owner can edit a bookmark's title, link (with a warning that it changes what is saved), cover (pick another picture from the page, or none), note, categories and tags.
 - **Share:** "Share" in the ⋯ menu opens the phone's normal share menu. It sends the title and the cleaned link. A text note sends its text. A photo or file bookmark sends the file. The note is never included.
-- **Select many:** select several bookmarks, then add a category or tag, archive, or delete them.
-  - The selection bar sits along the bottom (on desktop, under the list). Besides Add to category, it shows the owner's last 3 categories as one-tap chips.
+- **Select many:** select several bookmarks, then add a category or tag, add them to Favorites (or take them out, when all have a star), archive, or delete them.
+  - The selection bar sits along the bottom (on desktop, under the list), light on dark like the Undo notice, which shows just above it. It has no separate shortcut buttons for recent categories: the Add to category picker lists them first (the owner, 2026-12-24).
+  - The selection stays after Add to category, Add tag and Favorites, so several actions can follow on the same bookmarks. Archive and Move to Trash end it, as those bookmarks leave the list.
+  - Add to category and Add tag only add: what the bookmarks already have stays. Each action shows an Undo notice that undoes exactly what it changed.
+  - Start: the Library's ⋯ menu and an open category's ⋯ menu have Select many, on the phone and on a computer (no separate button). On a computer, Ctrl-click on a bookmark also starts it; on the phone, long-pressing a bookmark selects it (it doesn't open the right-click menu). × on the bar stops selecting.
+  - Every action, and its Undo, shows at once while the server saves in the background (spec 1); a refused change goes back with a notice.
   - Desktop: Shift-click selects a range, Ctrl-click adds or removes one bookmark.
   - Right-clicking a bookmark offers "Add to category…" with the same picker.
 - **Trash:**
