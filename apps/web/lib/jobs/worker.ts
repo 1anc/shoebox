@@ -133,7 +133,11 @@ async function runOne(admin: AdminClient, job: Job): Promise<void> {
       .eq("id", job.id);
     const needsDetailsAfter = jobTypes[job.type].needsDetailsAfter;
     if (job.bookmark_id && needsDetailsAfter && job.attempts >= needsDetailsAfter) {
-      await db.update("bookmarks", { processing_state: "needs_details" }).eq("id", job.bookmark_id);
+      // Never undoes details another path filled meanwhile (Issue #142).
+      await db
+        .update("bookmarks", { processing_state: "needs_details" })
+        .eq("id", job.bookmark_id)
+        .neq("processing_state", "done");
     }
     // Logs keep links and error messages, never note text (architecture pattern 12).
     console.error(`Job ${job.type} ${job.id} failed (try ${job.attempts}): ${message}`);
