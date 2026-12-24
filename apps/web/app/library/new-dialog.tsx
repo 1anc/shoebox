@@ -2,16 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent } from "@shoebox/ui/components/dialog";
-import { saveNew } from "./actions";
-import { addToBookmark } from "./save-sheet-actions";
-import { whileSaving } from "./saving";
 import { SaveSheet } from "./save-sheet";
 import { justSavedRow } from "./just-saved";
 import { useFrame } from "./frame";
+import type { Rest } from "./outbox";
+import { outbox, send, useOutbox } from "./outbox-browser";
 import type { LibraryBookmark } from "./types";
-
-/** What was in a box when it closed on a save that then failed (pattern 14). */
-export type NewDraft = { text: string; note: string | null; categoryIds: string[] };
 
 type NewDialogProps = {
   open: boolean;
@@ -27,10 +23,6 @@ type NewDialogProps = {
   onShown?: (row: LibraryBookmark) => void;
   /** Takes a row shown by `onShown` back out: it went to Trash. */
   onGone?: (id: string) => void;
-  /** What was typed when the box last closed on a save that then failed, to start with. */
-  draft?: NewDraft | null;
-  /** The box was closed and then its save failed: keep the text and say so (pattern 14). */
-  onLost?: (draft: NewDraft, error: string) => void;
 };
 
 /**
@@ -38,16 +30,8 @@ type NewDialogProps = {
  * app works out which. Categories and a Note can be filled in before Save,
  * and Save changes only the status line (the owner: nothing jumps).
  */
-export function NewDialog({
-  open,
-  onOpenChange,
-  onSaved,
-  onShown,
-  onGone,
-  draft = null,
-  onLost,
-}: NewDialogProps) {
-  const [text, setText] = useState(draft?.text ?? "");
+export function NewDialog({ open, onOpenChange, onSaved, onShown, onGone }: NewDialogProps) {
+  const [text, setText] = useState("");
   const [error, setError] = useState<string | null>(null);
   // `saving` until the server answers, then the saved id (pattern 14).
   const [saved, setSaved] = useState<string | null>(null);
@@ -59,14 +43,16 @@ export function NewDialog({
   const [clientSaveId] = useState(() => crypto.randomUUID());
   const { categories } = useFrame();
   // Ticked on the sheet: the list row shows them as soon as it is there.
-  const pickedRef = useRef<string[]>(draft?.categoryIds ?? []);
-  const openRef = useRef(open);
+  const pickedRef = useRef<string[]>([]);
+  // Everything on the box is kept with its save until it is settled (Issue #168).
+  const restRef = useRef<Rest>({ note: "", categoryIds: [] });
+  const { box } = useOutbox();
   useEffect(() => {
-    openRef.current = open;
-  });
-  // The box closed before the bookmark was known: what to add once it is.
-  const leftRef = useRef<{ note: string | null; categoryIds: string[] } | null>(null);
-  const savedRef = useRef<string | null>(null);
+    if (!open) return;
+    outbox.setBox(clientSaveId);
+    return () => outbox.setBox(null);
+  }, [open, clientSaveId]);
+  useEffect(() => outbox.attach(clientSaveId, text, restRef.current), [clientSaveId, text]);
 
   function rowFor(id: string) {
     const row = justSavedRow(text, id);
@@ -78,34 +64,21 @@ export function NewDialog({
     return { ...row, categories: picked };
   }
 
-  function addLeft(id: string) {
-    const left = leftRef.current;
-    leftRef.current = null;
-    if (!left || (!left.categoryIds.length && !left.note?.trim())) return;
-    void whileSaving(() => addToBookmark(id, left.categoryIds, left.note ?? ""));
-  }
-
   async function save() {
     if (!text.trim() || saving) return;
     setError(null);
     setSaving(true);
-    const result = await whileSaving(() => saveNew(text, clientSaveId)).catch(() => ({
-      ok: false as const,
-      error: "Couldn't save. Check your connection and try again.",
-    }));
+    // Saving again after no answer: the copy that was kept is this one.
+    outbox.forget(clientSaveId);
+    const label = /https?:\/\//i.test(text) ? "New link" : "New note";
+    const sent = send(label, "saveNew", text, clientSaveId);
+    outbox.attach(clientSaveId, text, restRef.current);
+    const result = await sent;
     setSaving(false);
     if (!result.ok) {
-      // Back to the box with everything as it was, so nothing is lost; or,
-      // if the box was closed meanwhile, say so and keep the text for next time.
-      if (!openRef.current) {
-        const left = leftRef.current;
-        leftRef.current = null;
-        onLost?.(
-          { text, note: left?.note ?? null, categoryIds: left?.categoryIds ?? [] },
-          result.error,
-        );
-      }
-      setError(result.error);
+      // Back to the box with everything as it was, so nothing is lost. If the
+      // box was closed meanwhile, the outbox keeps the text and asks about it.
+      setError(result.error || null);
       return;
     }
     if (result.already) setWasThere(true);
@@ -113,9 +86,7 @@ export function NewDialog({
       const row = rowFor(result.id);
       if (row) onShown?.(row);
     }
-    savedRef.current = result.id;
     setSaved(result.id);
-    addLeft(result.id);
   }
 
   return (
@@ -127,7 +98,7 @@ export function NewDialog({
           bookmarkId={saved}
           typed={text}
           already={wasThere}
-          startWith={draft}
+          waiting={box}
           editing={
             saved || saving
               ? undefined
@@ -149,10 +120,11 @@ export function NewDialog({
             const row = saved && !wasThere ? rowFor(saved) : null;
             if (row) onShown?.(row);
           }}
-          onLeftWhileSaving={(picks) => {
-            leftRef.current = picks;
-            if (savedRef.current) addLeft(savedRef.current);
+          onFilled={(rest) => {
+            restRef.current = rest;
+            outbox.attach(clientSaveId, text, rest);
           }}
+          onSentRest={() => outbox.forget(clientSaveId)}
         />
       </DialogContent>
     </Dialog>

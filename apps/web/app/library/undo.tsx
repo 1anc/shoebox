@@ -1,8 +1,20 @@
 "use client";
 
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { useRouter } from "next/navigation";
+import {
+  createContext,
+  startTransition,
+  useCallback,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { UndoNotice } from "@shoebox/ui/shoebox/undo-notice";
+import { outbox, useOutbox } from "./outbox-browser";
 import { whileSaving } from "./saving";
+import { UnsavedChanges } from "./unsaved-changes";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -16,6 +28,8 @@ export type Change = {
   text: string;
   back?: () => Promise<Result>;
   commit?: () => Promise<Result>;
+  /** How long the notice stays, when not the usual 15 seconds. */
+  seconds?: number;
 };
 
 const UndoContext = createContext<(change: Change) => void>(() => {});
@@ -29,36 +43,68 @@ export function useUndo() {
   return useContext(UndoContext);
 }
 
-export function UndoProvider({ children }: { children: ReactNode }) {
+// On the phone, above the tab bar (as in the prototype). "!" because the
+// notice's own bottom comes later in the CSS. While selecting, it moves
+// above the selection bar when they'd meet (--notice-above-bar, set by SelectionBar).
+const PLACE =
+  "bottom-[var(--notice-above-bar,calc(var(--tabbar-h)+var(--space-4)))]! lg:bottom-[var(--notice-above-bar,var(--space-4))]!";
+
+export function UndoProvider({ account, children }: { account: string; children: ReactNode }) {
   const [shown, setShown] = useState<Change | null>(null);
   // The change on screen, read by the callbacks below without re-creating them.
   const current = useRef<Change | null>(null);
 
-  const finish = useCallback((change: Change | null) => {
-    const commit = change?.commit;
-    if (!commit) return;
+  // Plain notices that wait for one with a `commit` to go: replacing that one
+  // would run its Delete forever at once, and take its Undo away.
+  const queued = useRef<Change[]>([]);
+
+  const put = useCallback((change: Change | null) => {
+    const before = current.current;
+    current.current = change;
+    setShown(change);
+    if (!before?.commit) return;
     // Until the server answers, closing or reloading the page asks first, so a
     // reload can't show the screen from before the change (Issue 113).
-    void whileSaving(commit).then((done) => {
-      if (!done.ok) {
-        current.current = { text: done.error };
-        setShown(current.current);
+    void whileSaving(before.commit).then((done) => {
+      if (done.ok || !done.error) return;
+      const problem = { text: done.error };
+      if (current.current?.commit) queued.current.push(problem);
+      else {
+        current.current = problem;
+        setShown(problem);
       }
     });
   }, []);
   const show = useCallback(
     (change: Change) => {
-      finish(current.current);
-      current.current = change;
-      setShown(change);
+      // No words: the owner is already being asked about this change (outbox.ts).
+      if (!change.text) return;
+      if (current.current?.commit && !change.back && !change.commit) queued.current.push(change);
+      else put(change);
     },
-    [finish],
+    [put],
   );
-  const close = useCallback(() => {
-    finish(current.current);
-    current.current = null;
-    setShown(null);
-  }, [finish]);
+  const close = useCallback(() => put(queued.current.shift() ?? null), [put]);
+
+  const router = useRouter();
+  const { late, resuming, asking } = useOutbox();
+  useEffect(() => {
+    // Straight after an answer, so what the screen already shows stays until
+    // the server's own data has arrived (architecture pattern 14).
+    outbox.onSaved = () => startTransition(() => router.refresh());
+    outbox.onSay = (text) => show({ text });
+    outbox.onCaughtUp = () => {
+      if (!current.current) show({ text: "Everything is saved", seconds: 4 });
+    };
+    void outbox.adopt(account);
+  }, [router, show, account]);
+  const waiting = resuming
+    ? "Saving…"
+    : late === 1
+      ? "Not saved yet. Trying again…"
+      : late
+        ? `${late} changes not saved yet. Trying again…`
+        : null;
 
   const back = shown?.back;
   return (
@@ -66,11 +112,10 @@ export function UndoProvider({ children }: { children: ReactNode }) {
       {children}
       <UndoNotice
         text={shown?.text ?? null}
+        waiting={waiting}
+        seconds={shown?.seconds}
         onClose={close}
-        // On the phone, above the tab bar (as in the prototype). "!" because the
-        // notice's own bottom comes later in the CSS. While selecting, it moves
-        // above the selection bar when they'd meet (--notice-above-bar, set by SelectionBar).
-        className="bottom-[var(--notice-above-bar,calc(var(--tabbar-h)+var(--space-4)))]! lg:bottom-[var(--notice-above-bar,var(--space-4))]!"
+        className={PLACE}
         onUndo={
           back
             ? () => {
@@ -83,6 +128,7 @@ export function UndoProvider({ children }: { children: ReactNode }) {
             : undefined
         }
       />
+      <UnsavedChanges changes={asking} hidden={Boolean(shown || waiting)} className={PLACE} />
     </UndoContext.Provider>
   );
 }

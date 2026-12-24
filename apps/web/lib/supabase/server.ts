@@ -26,3 +26,10 @@ export async function createSupabase() {
     },
   });
 }
+
+/** The signed-in person's id, or "" when nobody is. */
+export async function signedInAs(): Promise<string> {
+  const supabase = await createSupabase();
+  const claims = await supabase?.auth.getClaims();
+  return claims?.data?.claims.sub ?? "";
+}

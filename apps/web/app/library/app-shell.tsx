@@ -25,14 +25,13 @@ import { applyBookmarkChange } from "./bookmark-changes";
 import { BookmarkPanel } from "./bookmark-panel";
 import { BookmarkRow } from "./bookmark-row";
 import { LibrarySearch } from "./library-search";
-import { NewDialog, type NewDraft } from "./new-dialog";
-import { useUndo } from "./undo";
+import { NewDialog } from "./new-dialog";
 import { narrowOnScreen } from "./narrow-on-screen";
 import { quickFilter } from "./quick-filter";
 import { AddToCategoryDialog, SelectionBar } from "./selection";
 import { CategoryMoreButton } from "./category-manager";
 import { LibraryMoreButton } from "./library-more-menu";
-import { rememberCategorySort } from "./filter-actions";
+import { send } from "./outbox-browser";
 import { sortCookieName } from "./filter-counts";
 import { FilterRow } from "./filter-row";
 import { FiltersPanel } from "./filters-panel";
@@ -127,13 +126,7 @@ export function AppShell({
   const [newOpen, setNewOpen] = useState(false);
   // A new key per opening gives "+ New" a fresh, empty box (Issue #69).
   const [newKey, setNewKey] = useState(0);
-  // What was typed in a box closed before its save failed, to start the next one with.
-  const [lostDraft, setLostDraft] = useState<NewDraft | null>(null);
-  const [boxDraft, setBoxDraft] = useState<NewDraft | null>(null);
-  const say = useUndo();
   function openNew() {
-    setBoxDraft(lostDraft);
-    setLostDraft(null);
     setNewKey((k) => k + 1);
     setNewOpen(true);
   }
@@ -326,7 +319,8 @@ export function AppShell({
               // A category remembers its sort in the database. Other places
               // keep it in a cookie set right here: setting it from the
               // server would make Next.js draw the whole page a second time.
-              if (where.kind === "category") void rememberCategorySort(where.id, next);
+              if (where.kind === "category")
+                void send(`Sort “${place?.name}”`, "rememberCategorySort", where.id, next);
               else
                 document.cookie = `${sortCookieName(where.kind)}=${next}; path=/; max-age=31536000; samesite=lax`;
             }}
@@ -458,11 +452,6 @@ export function AppShell({
           setTimeout(() => setJustSaved((now) => now.filter((j) => j !== row)), JUST_SAVED_MS);
         }}
         onGone={(id) => setJustSaved((now) => now.filter((j) => j.id !== id))}
-        draft={boxDraft}
-        onLost={(lost, error) => {
-          setLostDraft(lost);
-          say({ text: `${error} What you typed is back in "+ New".` });
-        }}
       />
       {showPanel && active ? (
         <BookmarkPanel

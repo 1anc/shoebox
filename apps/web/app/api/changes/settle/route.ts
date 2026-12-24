@@ -1,14 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { openLedger } from "@/lib/changes/ledger";
 import { isChangeId } from "@/lib/changes/once";
+import { fromThisSite } from "@/lib/changes/same-site";
 
 /**
  * What happened to a change that got no answer (Issue #168). A change that
  * never arrived is called off for good. A plain request rather than a server
- * action, because Next.js sends those one at a time, so this would wait behind
- * the very change it asks about. Runs as the signed-in person.
+ * action, like the changes themselves (../route.ts). Runs as the signed-in person.
  */
 export async function POST(request: NextRequest) {
+  if (!fromThisSite(request.headers)) return answer(403, null);
   const body = (await request.json().catch(() => null)) as { id?: unknown } | null;
   if (!isChangeId(body?.id)) return answer(400, null);
   const ledger = await openLedger();

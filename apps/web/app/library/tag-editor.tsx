@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Tag } from "@shoebox/ui/shoebox/tag";
 import { useFrame } from "./frame";
-import { addTag, removeTag, restoreTag } from "./tag-actions";
+import { send } from "./outbox-browser";
 import { TagMenu } from "./tag-manager";
 import type { LibraryBookmark, TagRef } from "./types";
 import type { Done, Edit } from "./tag-manager";
@@ -138,7 +138,7 @@ export function TagEditor({
     setShown((now) => [...now, guess]);
     setTyped("");
     mark(guess.id, true);
-    const done = await addTag(b.id, name);
+    const done = await send(`Tag “${b.title}” #${name}`, "addTag", b.id, name);
     mark(guess.id, false);
     if (!done.ok) {
       setShown((now) => now.filter((t) => t.id !== guess.id));
@@ -160,12 +160,12 @@ export function TagEditor({
       back: () =>
         edit(
           () => before,
-          () => restoreTag(b.id, t),
+          () => send(`Put #${t.name} back on “${b.title}”`, "restoreTag", b.id, t),
         ),
     });
     void edit(
       (list) => list.filter((x) => x.id !== t.id),
-      () => removeTag(b.id, t.id),
+      () => send(`Take #${t.name} off “${b.title}”`, "removeTag", b.id, t.id),
     ).then((done: Done) => {
       if (!done.ok) say({ text: done.error });
     });

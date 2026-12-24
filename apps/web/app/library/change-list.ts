@@ -24,7 +24,7 @@ import {
   trashCategory,
 } from "./category-actions";
 import { rememberCategorySort } from "./filter-actions";
-import { setNote } from "./save-sheet-actions";
+import { addToBookmark, setNote } from "./save-sheet-actions";
 import {
   addTag,
   deleteTag,
@@ -37,19 +37,22 @@ import {
 import { deleteBookmarkForever, deleteCategoryForever, emptyTrash } from "./trash-actions";
 
 /** A change: what it does, and what it is about. */
-function change<A extends unknown[], R>(
-  run: (...args: A) => Promise<R>,
+function change<F extends (...args: never[]) => Promise<unknown>>(
+  run: F,
   field: string,
-  subjects: (...args: A) => string[],
+  subjects: (...args: Parameters<F>) => string[],
 ) {
-  return { run, about: (...args: A): About => ({ field, subjects: subjects(...args) }) };
+  return {
+    run,
+    about: (...args: Parameters<F>): About => ({ field, subjects: subjects(...args) }),
+  };
 }
 const first = (id: string) => [id];
 const all = (ids: string[]) => ids;
 
 /**
- * Every change the web app can send (Issue #168). `sendChange` runs only
- * what is in this list, so each one is made at most once. Two changes are
+ * Every change the web app can send (Issue #168). `/api/changes` runs
+ * only what is in this list, so each one is made at most once. Two changes are
  * about the same thing when their field and one of their subjects match: then
  * the older one is never made after the newer one.
  */
@@ -64,8 +67,10 @@ export const changes = {
   restoreMany: change(restoreMany, "trash", all),
   deleteBookmarkForever: change(deleteBookmarkForever, "trash", first),
   emptyTrash: change(emptyTrash, "trash", () => []),
-  setNote: change(setNote, "note", first),
-  saveNew: change(saveNew, "save", (_text, clientSaveId) => [clientSaveId]),
+  // These only add, or keep both texts, so a newer change never makes them unwanted.
+  setNote: change(setNote, "note", () => []),
+  addToBookmark: change(addToBookmark, "note", () => []),
+  saveNew: change(saveNew, "save", () => []),
 
   setBookmarkCategories: change(setBookmarkCategories, "categories", first),
   addToCategories: change(addToCategories, "categories", all),

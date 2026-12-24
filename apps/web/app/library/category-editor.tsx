@@ -4,7 +4,7 @@ import { Inbox, Plus } from "lucide-react";
 import { useState } from "react";
 import { CategoryLabel } from "@shoebox/ui/shoebox/category-label";
 import { Chip } from "@shoebox/ui/shoebox/chip";
-import { setBookmarkCategories } from "./category-actions";
+import { send } from "./outbox-browser";
 import { CategoryPickerDialog } from "./category-picker-dialog";
 import { categoryIcon } from "./category-icon";
 import type { BookmarkChange } from "./bookmark-changes";
@@ -47,7 +47,7 @@ export function CategoryEditor({
     });
     act({
       change: { id: b.id, set: { categories: chosen } },
-      run: () => setBookmarkCategories(b.id, ids),
+      run: () => send(`Change the categories of “${b.title}”`, "setBookmarkCategories", b.id, ids),
     });
   }
 

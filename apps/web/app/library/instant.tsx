@@ -1,14 +1,10 @@
 "use client";
 
 import { useCallback, useOptimistic, useTransition } from "react";
-import { whileSaving } from "./saving";
 import { useUndo, type Change } from "./undo";
 
 /** What every server action that changes something answers. */
 export type Result = { ok: true } | { ok: false; error: string };
-
-/** Shown when the server can't be reached at all. */
-export const unreachable = "Shoebox couldn't reach the server, so nothing was changed. Try again.";
 
 /**
  * One action the owner took (architecture pattern 14): what the screen shows
@@ -17,7 +13,7 @@ export const unreachable = "Shoebox couldn't reach the server, so nothing was ch
 export type Instant<C> = {
   /** Applied to the screen at once, before the server answers. */
   change: C;
-  /** The server action. Its own `revalidatePath` brings the real data. */
+  /** Sends the change (`send` in outbox-browser.ts), which also brings the real data. */
   run: () => Promise<Result>;
   /** The notice shown at once, such as "Archived". */
   text?: string;
@@ -33,7 +29,8 @@ export type Instant<C> = {
  * take an action: the screen changes at once, the server confirms in the
  * background, and if it fails the screen goes back by itself (React's
  * useOptimistic drops the change) and the Undo notice says what went wrong
- * in plain English.
+ * in plain English. No answer at all isn't a failure: the outbox tries again
+ * and, in the end, asks the owner (outbox.ts).
  */
 export function useInstant<T, C>(serverState: T, apply: (state: T, change: C) => T) {
   const [shown, show] = useOptimistic(serverState, apply);
@@ -47,12 +44,7 @@ export function useInstant<T, C>(serverState: T, apply: (state: T, change: C) =>
       new Promise<Result>((resolve) => {
         start(async () => {
           show(change);
-          // Until the server answers, closing the page asks first.
-          const done = await whileSaving(run).catch((): Result => ({
-            ok: false,
-            error: unreachable,
-          }));
-          resolve(done);
+          resolve(await run());
         });
       }),
     [show],

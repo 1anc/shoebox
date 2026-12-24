@@ -2,7 +2,6 @@
 
 import { buildTree, flatten } from "@shoebox/core/organize";
 import { CheckCheck } from "lucide-react";
-import { useRouter } from "next/navigation";
 import { useMemo, useState, useTransition } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { EmptyState } from "@shoebox/ui/empty-state";
@@ -10,15 +9,16 @@ import { SegmentedControl } from "@shoebox/ui/shoebox/segmented-control";
 import { Icon } from "@shoebox/ui/icon";
 import { SuggestionChip } from "@shoebox/ui/shoebox/suggestion-chip";
 import { typeIcon } from "@shoebox/ui/shoebox/type-icon";
-import { UndoNotice } from "@shoebox/ui/shoebox/undo-notice";
 import { categoryIcon } from "../library/category-icon";
 import { useFrame } from "../library/frame";
-import { approveSuggestions, skipSuggestions, undoApprovals } from "./actions";
+import { send } from "../library/outbox-browser";
+import { useUndo } from "../library/undo";
 import { IconReview } from "./icon-review";
 import type { IconReviewItem, ReviewItem, ReviewSuggestion } from "./load";
 
 type Decision = "approved" | "skipped";
-type Undo = { text: string; ids: string[]; decision: Decision };
+
+const many = (ids: string[]) => (ids.length === 1 ? "a suggestion" : `${ids.length} suggestions`);
 
 /**
  * Review (spec 4.4, design-decisions.md "Review"): one compact row per
@@ -37,9 +37,8 @@ export function ReviewList({
     items.length || !icons.length ? "categories" : "icons",
   );
   const { categories } = useFrame();
-  const router = useRouter();
+  const say = useUndo();
   const [decided, setDecided] = useState<Record<string, Decision>>({});
-  const [undo, setUndo] = useState<Undo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, startBusy] = useTransition();
 
@@ -72,7 +71,9 @@ export function ReviewList({
     setDecided((d) => ({ ...d, ...Object.fromEntries(ids.map((id) => [id, decision])) }));
     startBusy(async () => {
       const result: { ok: boolean; error?: string; done?: string[] } =
-        decision === "approved" ? await approveSuggestions(ids) : await skipSuggestions(ids);
+        decision === "approved"
+          ? await send(`Approve ${many(ids)}`, "approveSuggestions", ids)
+          : await send(`Skip ${many(ids)}`, "skipSuggestions", ids);
       const done = decision === "approved" ? (result.done ?? []) : result.ok ? ids : [];
       if (!result.ok) {
         setError(result.error ?? "Something went wrong. Try again.");
@@ -83,24 +84,27 @@ export function ReviewList({
           return next;
         });
       }
-      if (done.length) setUndo({ text, ids: done, decision });
+      if (done.length) say({ text, back: () => undo(done, decision) });
     });
   }
 
-  function undoLast(u: Undo) {
-    setDecided((d) => {
-      const next = { ...d };
-      for (const id of u.ids) delete next[id];
-      return next;
-    });
-    startBusy(async () => {
-      const result =
-        u.decision === "approved"
-          ? await undoApprovals(u.ids)
-          : await skipSuggestions(u.ids, false);
-      if (!result.ok) setError(result.error);
-      router.refresh();
-    });
+  // The Undo notice reports a failed Undo itself.
+  async function undo(ids: string[], was: Decision) {
+    const mark = (to: Decision | null) =>
+      setDecided((d) => {
+        const next = { ...d };
+        for (const id of ids)
+          if (to) next[id] = to;
+          else delete next[id];
+        return next;
+      });
+    mark(null);
+    const result =
+      was === "approved"
+        ? await send(`Undo approving ${many(ids)}`, "undoApprovals", ids)
+        : await send(`Undo skipping ${many(ids)}`, "skipSuggestions", ids, false);
+    if (!result.ok) mark(was);
+    return result;
   }
 
   return (
@@ -214,11 +218,6 @@ export function ReviewList({
               text="New suggestions show up here as bookmarks get processed."
             />
           )}
-          <UndoNotice
-            text={undo?.text ?? null}
-            onUndo={() => undo && undoLast(undo)}
-            onClose={() => setUndo(null)}
-          />
         </>
       )}
     </main>

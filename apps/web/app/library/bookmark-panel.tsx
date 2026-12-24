@@ -24,7 +24,6 @@ import {
   UnderlineTabsList,
   UnderlineTabsTrigger,
 } from "@shoebox/ui/shoebox/underline-tabs";
-import { restoreBookmark, setArchived, setFavorite, trashBookmark } from "./bookmark-actions";
 import type { BookmarkChange } from "./bookmark-changes";
 import { DetailsTab } from "./details-tab";
 import type { Instant } from "./instant";
@@ -34,6 +33,7 @@ import { SavedCopyTab } from "./saved-copy-tab";
 import type { LibraryBookmark, LibraryCategory } from "./types";
 import { VIEWS, type View } from "./use-open-address";
 import { useSwipePanes } from "./use-swipe-panes";
+import { send } from "./outbox-browser";
 import { closeThen } from "./use-back-closes";
 import { useWide } from "./use-wide";
 
@@ -94,25 +94,38 @@ export function BookmarkPanel({
   function star() {
     act({
       change: { id: b.id, set: { favorite: !favorite } },
-      run: () => setFavorite(b.id, !favorite),
+      run: () =>
+        send(
+          `${favorite ? "Take the star off" : "Star"} “${b.title}”`,
+          "setFavorite",
+          b.id,
+          !favorite,
+        ),
     });
   }
 
   function archive(to: boolean) {
+    const verb = (archived: boolean) => (archived ? "Archive" : "Unarchive");
     act({
       change: { id: b.id, hide: true },
-      run: () => setArchived(b.id, to),
+      run: () => send(`${verb(to)} “${b.title}”`, "setArchived", b.id, to),
       text: to ? "Archived" : "Back in the Library",
-      undo: { change: { put: b, at }, run: () => setArchived(b.id, !to) },
+      undo: {
+        change: { put: b, at },
+        run: () => send(`${verb(!to)} “${b.title}”`, "setArchived", b.id, !to),
+      },
     });
   }
 
   function trash() {
     act({
       change: { id: b.id, hide: true },
-      run: () => trashBookmark(b.id),
+      run: () => send(`Move “${b.title}” to Trash`, "trashBookmark", b.id),
       text: "Moved to Trash",
-      undo: { change: { put: b, at }, run: () => restoreBookmark(b.id) },
+      undo: {
+        change: { put: b, at },
+        run: () => send(`Bring back “${b.title}” from Trash`, "restoreBookmark", b.id),
+      },
     });
   }
 

@@ -20,7 +20,7 @@ import {
 } from "@shoebox/ui/components/context-menu";
 import { Input } from "@shoebox/ui/components/input";
 import { useFrame } from "./frame";
-import { deleteTag, mergeTags, renameTag, unmergeTags } from "./tag-actions";
+import { send } from "./outbox-browser";
 import type { LibraryTag, TagRef } from "./types";
 import { useUndo } from "./undo";
 
@@ -85,10 +85,15 @@ export function TagMenu({
       return setProblem(`There's already a tag called “${to}”. Use Merge into… to make them one.`);
     setAction(null);
     if (to === tag.name) return;
-    void edit(named(tag.id, to), () => renameTag(tag.id, to)).then(tell);
+    void edit(named(tag.id, to), () =>
+      send(`Rename #${tag.name} to #${to}`, "renameTag", tag.id, to),
+    ).then(tell);
     say({
       text: `Renamed to #${to}`,
-      back: () => edit(named(tag.id, tag.name), () => renameTag(tag.id, tag.name)),
+      back: () =>
+        edit(named(tag.id, tag.name), () =>
+          send(`Rename #${to} back to #${tag.name}`, "renameTag", tag.id, tag.name),
+        ),
     });
   }
 
@@ -100,14 +105,15 @@ export function TagMenu({
         before = list;
         return once(list.map((t) => (t.id === tag.id ? { id: into.id, name: into.name } : t)));
       },
-      () => mergeTags(tag.id, into.id),
+      () => send(`Merge #${tag.name} into #${into.name}`, "mergeTags", tag.id, into.id),
     ).then(tell);
     say({
       text: `Merged #${tag.name} into #${into.name}`,
       back: () =>
         edit(
           () => before,
-          () => unmergeTags(tag.id, into.id),
+          () =>
+            send(`Undo merging #${tag.name} into #${into.name}`, "unmergeTags", tag.id, into.id),
         ),
     });
   }
@@ -119,14 +125,14 @@ export function TagMenu({
         before = list;
         return list.filter((t) => t.id !== tag.id);
       },
-      () => deleteTag(tag.id),
+      () => send(`Remove the tag #${tag.name}`, "deleteTag", tag.id),
     ).then(tell);
     say({
       text: `Removed #${tag.name} from ${tag.count === 1 ? "1 bookmark" : `${tag.count} bookmarks`}`,
       back: () =>
         edit(
           () => before,
-          () => deleteTag(tag.id, false),
+          () => send(`Bring back the tag #${tag.name}`, "deleteTag", tag.id, false),
         ),
     });
   }

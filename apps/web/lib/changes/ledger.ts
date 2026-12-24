@@ -1,8 +1,9 @@
 import { cookies } from "next/headers";
 import { createSupabase } from "@/lib/supabase/server";
+import { inMemory } from "./in-memory";
 import { databaseLedger, memoryLedger, type Ledger } from "./once";
 
-const testLedgers = new Map<string, Ledger>();
+const testLedgers = inMemory("ledgers", () => new Map<string, Ledger>());
 
 /** The signed-in person's ledger, or null when Supabase isn't set up. */
 export async function openLedger(): Promise<Ledger | null> {

@@ -98,21 +98,46 @@ export async function loadSaveSheet(bookmarkId: string): Promise<SheetState | nu
   };
 }
 
-/** Sets the note typed on the save sheet (spec 2.1). */
+/**
+ * Sets the note typed on the save sheet (spec 2.1). `before` is the note the
+ * sheet started from: if it was changed elsewhere since, both texts are kept
+ * (spec 1, Issue #168), so typed text is never overwritten.
+ */
 export async function setNote(
   bookmarkId: string,
   note: string,
+  before?: string,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  const failed = { ok: false as const, error: "Couldn't save the note. Try again." };
   const supabase = await createSupabase();
-  if (!supabase)
-    return TEST() ? { ok: true } : { ok: false, error: "Notes aren't set up on this copy yet." };
+  if (!supabase) {
+    if (!TEST()) return { ok: false, error: "Notes aren't set up on this copy yet." };
+    const { testChanges, changedTestLibrary, testServerMood } = await import("./test-library");
+    if ((await testServerMood()).fail) return failed;
+    const changes = await testChanges();
+    const there = (await changedTestLibrary()).find((b) => b.id === bookmarkId);
+    const now = changes.get(bookmarkId)?.note ?? there?.note ?? "";
+    changes.set(bookmarkId, { ...changes.get(bookmarkId), note: keepBoth(now, note, before) });
+    revalidatePath("/", "layout");
+    return { ok: true };
+  }
+  const now = await supabase.from("bookmarks").select("note").eq("id", bookmarkId).maybeSingle();
+  if (now.error || !now.data) return failed;
   const { error } = await supabase
     .from("bookmarks")
-    .update({ note: note.trim() ? note : "" })
+    .update({ note: keepBoth(now.data.note ?? "", note, before) })
     .eq("id", bookmarkId);
-  if (error) return { ok: false, error: "Couldn't save the note. Try again." };
+  if (error) return failed;
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/** The new note, or both texts when the stored one isn't what was edited. */
+function keepBoth(stored: string, note: string, before: string | undefined): string {
+  const text = note.trim() ? note : "";
+  if (before === undefined || stored === before || text.includes(stored)) return text;
+  // Deleted here but changed elsewhere, or an older version of what's there.
+  return stored.includes(text) ? stored : joinNotes(stored, text);
 }
 
 /**

@@ -80,6 +80,8 @@ type FrameProps = {
   counts: PlaceCounts;
   /** Suggestions waiting in Review (spec 4.4). */
   reviewCount?: number;
+  /** Who is signed in, so unsaved changes are only ever shown to the person who made them. */
+  account: string;
   children: ReactNode;
 };
 
@@ -92,7 +94,7 @@ type FrameProps = {
 export function Frame(props: FrameProps) {
   // The Undo notice is shared by the whole frame, so it sits around it.
   return (
-    <UndoProvider>
+    <UndoProvider account={props.account}>
       <FrameBody {...props} />
     </UndoProvider>
   );
