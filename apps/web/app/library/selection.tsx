@@ -26,7 +26,7 @@ import {
   untagMany,
 } from "./bulk-actions";
 import { createCategory } from "./category-actions";
-import { categoryGlyph, categoryIcon } from "./category-icon";
+import { categoryGlyph } from "./category-icon";
 import { useFrame } from "./frame";
 import type { Instant } from "./instant";
 import type { LibraryBookmark, LibraryCategory, TagRef } from "./types";
@@ -149,7 +149,7 @@ export function AddToCategoryDialog({
           <DialogTitle>Add to category</DialogTitle>
           <DialogDescription>
             {ids
-              ? `Tick where ${ids.length === 1 ? "it goes" : `the ${ids.length} bookmarks go`}. Categories they already have stay.`
+              ? `Pick categories to add ${ids.length === 1 ? "it" : `the ${ids.length} bookmarks`} to. Categories they're in now stay.`
               : ""}
           </DialogDescription>
         </DialogHeader>
@@ -342,14 +342,8 @@ export function SelectionBar({
   onDone: () => void;
   onStop: () => void;
 }) {
-  const { categories } = useFrame();
-  const [recent] = useRecentCategories();
-  const add = useAddToCategories(act, list);
   const [picking, setPicking] = useState(false);
   const [tagging, setTagging] = useState(false);
-  const chips = recent
-    .map((id) => categories.find((c) => c.id === id))
-    .filter((c): c is LibraryCategory => !!c);
   const none = !ids.length;
 
   // Favorites: stars all of them, or, when all already have a star, takes the stars off.
@@ -394,131 +388,124 @@ export function SelectionBar({
     });
   }
 
-  // The Undo notice sits just above the bar while it is open, not on top of it.
+  // The Undo notice sits just above the bar when the bar is near the bottom
+  // of the screen, so it never covers it. Measured, because where the bar
+  // ends up depends on the screen, the list's length and scrolling.
   const bar = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = bar.current;
     if (!el) return;
     const root = document.documentElement;
-    const lift = () => root.style.setProperty("--selection-bar-h", `${el.offsetHeight + 8}px`);
-    lift();
-    const watch = new ResizeObserver(lift);
+    const NOTICE_H = 48; // the notice's height, with room to spare
+    const place = () => {
+      const r = el.getBoundingClientRect();
+      const h = window.innerHeight;
+      // On the phone the bar sits right above the tab bar, where the notice
+      // goes, so the notice always moves up. On a computer, only when the bar
+      // has reached the bottom of the screen.
+      const phone = !window.matchMedia("(min-width: 1024px)").matches;
+      const noticeBottom = h - 16;
+      const covers = phone || (r.bottom > noticeBottom - NOTICE_H && r.top < noticeBottom);
+      if (covers) root.style.setProperty("--notice-above-bar", `${h - r.top + 12}px`);
+      else root.style.removeProperty("--notice-above-bar");
+    };
+    place();
+    const watch = new ResizeObserver(place);
     watch.observe(el);
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
     return () => {
       watch.disconnect();
-      root.style.removeProperty("--selection-bar-h");
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      root.style.removeProperty("--notice-above-bar");
     };
   }, []);
 
   // Light on dark, like the Undo notice, so it stands out from the list.
   const onInk = "text-surface hover:bg-surface/15 hover:text-surface disabled:opacity-40";
 
-  return (
-    <div
-      ref={bar}
-      role="toolbar"
-      aria-label="Selected bookmarks"
-      // On the phone the page itself scrolls, under the tab bar: the bar sits
-      // just above the tab bar, so it is always in reach. On desktop it stays
-      // along the bottom of the list.
-      className="fixed inset-x-gutter bottom-[calc(var(--tabbar-h)+var(--space-2))] z-(--z-tabbar) flex flex-wrap items-center gap-space-1 rounded-md bg-ink p-space-1 text-surface shadow-sm lg:sticky lg:inset-x-auto lg:bottom-space-4 lg:z-(--z-sticky) lg:mx-gutter lg:mt-space-4"
+  // Each action has its name next to its icon when there's room (from tablet
+  // width); on a phone just the icon, with the name for screen readers.
+  const action = (
+    label: string,
+    icon: React.ReactNode,
+    onClick: () => void,
+    extra?: { pressed?: boolean; shown?: string; danger?: boolean },
+  ) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={none}
+      aria-pressed={extra?.pressed}
+      aria-label={extra?.shown ? label : undefined}
+      className={cn(
+        onInk,
+        "max-md:size-9 max-md:px-0",
+        // Red, as the design rule asks for anything that removes; the bar is
+        // light on dark, so it uses the red made for that (--danger-on-ink).
+        extra?.danger && "text-danger-on-ink hover:text-danger-on-ink",
+      )}
+      onClick={onClick}
     >
-      <Button
-        variant="ghost"
-        size="icon"
-        aria-label="Stop selecting"
-        className={onInk}
-        onClick={onStop}
-      >
-        <X />
-      </Button>
-      <span className="type-control numbers-tabular mr-auto pl-space-1" aria-live="polite">
-        {ids.length} selected
+      {icon}
+      {/* A label that doesn't change, so the other buttons don't shift. */}
+      <span aria-hidden={extra?.shown ? true : undefined} className="max-md:sr-only">
+        {extra?.shown ?? label}
       </span>
-      {chips.map((c) => {
-        const Icon = categoryIcon(c.icon);
-        return (
-          <Button
-            key={c.id}
-            variant="ghost"
-            size="sm"
-            disabled={none}
-            aria-label={`Add to ${c.name}`}
-            // On the phone there is no room: the bar stays one row.
-            className={cn(onInk, "hidden border border-surface/30 lg:inline-flex")}
-            onClick={() => add(ids, [c.id])}
-          >
-            <Icon />
-            {c.name}
-          </Button>
-        );
-      })}
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={none}
-        className={cn(onInk, "border-surface/30 max-lg:size-9 max-lg:px-0 lg:border")}
-        onClick={() => setPicking(true)}
+    </Button>
+  );
+
+  return (
+    // On a computer: the list column's footer, always at the bottom of the
+    // window, on the page's own colour so no row shows under or below it.
+    <div className="contents lg:sticky lg:bottom-0 lg:mt-auto lg:block lg:bg-background lg:px-gutter lg:pt-space-2 lg:pb-space-4">
+      <div
+        ref={bar}
+        role="toolbar"
+        aria-label="Selected bookmarks"
+        // On the phone the page itself scrolls, under the tab bar: the bar sits
+        // just above the tab bar, so it is always in reach.
+        className="fixed inset-x-gutter bottom-[calc(var(--tabbar-h)+var(--space-2))] z-(--z-tabbar) flex flex-wrap items-center gap-space-1 rounded-md bg-ink p-space-1 text-surface shadow-sm lg:static lg:z-auto"
       >
-        <FolderPlus />
-        <span className="max-lg:sr-only">Add to category</span>
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        disabled={none}
-        aria-label="Add tag"
-        className={onInk}
-        onClick={() => setTagging(true)}
-      >
-        <Hash />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        disabled={none}
-        aria-label={allStarred ? "Take out of Favorites" : "Add to Favorites"}
-        aria-pressed={allStarred}
-        className={onInk}
-        onClick={favorite}
-      >
-        <Star className={cn(allStarred && "fill-current")} />
-      </Button>
-      <Button
-        variant="ghost"
-        size="icon"
-        disabled={none}
-        aria-label={archived ? "Unarchive" : "Archive"}
-        className={onInk}
-        onClick={archive}
-      >
-        <Archive />
-      </Button>
-      {/* Taking things away sits apart, last, after a line (design rule). */}
-      <span aria-hidden className="mx-space-1 h-space-6 w-px bg-surface/30" />
-      <Button
-        variant="ghost"
-        size="icon"
-        disabled={none}
-        aria-label="Move to Trash"
-        className={onInk}
-        onClick={trash}
-      >
-        <Trash2 />
-      </Button>
-      <AddToCategoryDialog
-        ids={picking ? ids : null}
-        act={act}
-        list={list}
-        // The selection stays, for the next action on the same bookmarks.
-        onClose={() => setPicking(false)}
-      />
-      <TagManyDialog
-        ids={tagging ? ids : null}
-        act={act}
-        list={list}
-        onClose={() => setTagging(false)}
-      />
+        <Button
+          variant="ghost"
+          size="icon"
+          aria-label="Stop selecting"
+          className={onInk}
+          onClick={onStop}
+        >
+          <X />
+        </Button>
+        <span className="type-control numbers-tabular mr-auto pl-space-1" aria-live="polite">
+          {ids.length} selected
+        </span>
+        {action("Add to category", <FolderPlus />, () => setPicking(true))}
+        {action("Add tag", <Hash />, () => setTagging(true))}
+        {action(
+          allStarred ? "Take out of Favorites" : "Add to Favorites",
+          <Star className={cn(allStarred && "fill-current")} />,
+          favorite,
+          { pressed: allStarred, shown: "Favorite" },
+        )}
+        {action(archived ? "Unarchive" : "Archive", <Archive />, archive)}
+        {/* Taking things away sits apart, last, after a line (design rule). */}
+        <span aria-hidden className="mx-space-1 h-space-6 w-px bg-surface/30" />
+        {action("Move to Trash", <Trash2 />, trash, { danger: true })}
+        <AddToCategoryDialog
+          ids={picking ? ids : null}
+          act={act}
+          list={list}
+          // The selection stays, for the next action on the same bookmarks.
+          onClose={() => setPicking(false)}
+        />
+        <TagManyDialog
+          ids={tagging ? ids : null}
+          act={act}
+          list={list}
+          onClose={() => setTagging(false)}
+        />
+      </div>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { readRows, resetTestUser, seedBookmarks, seedCategories, signInPath } fr
 
 /**
  * Select many on a real preview (spec 4.5), against the staging database:
- * Add to category (and its one-tap chip), Add tag, Favorites, Archive and Move to Trash
+ * Add to category, Add tag, Favorites, Archive and Move to Trash
  * for several bookmarks at once, each with Undo.
  */
 
@@ -61,7 +61,7 @@ test("Select many works on the preview", async ({ page }) => {
     await expect(bar).toContainText("2 selected");
   }
 
-  await test.step("add two bookmarks to a category with the picker, Undo, then with the chip", async () => {
+  await test.step("add two bookmarks to a category with the picker, Undo, then again", async () => {
     await selectTwo();
     await shot(page, "selection-bar");
     await bar.getByRole("button", { name: "Add to category" }).click();
@@ -77,8 +77,13 @@ test("Select many works on the preview", async ({ page }) => {
     await expect(bar).toContainText("2 selected");
     await notice.getByRole("button", { name: "Undo" }).click();
     await expect(side("Check Cooking")).toContainText("0");
-    // The category is now one of the last used: a chip on the bar.
-    await bar.getByRole("button", { name: "Add to Check Cooking" }).click();
+    // Again: the picker lists the category it just used first.
+    await bar.getByRole("button", { name: "Add to category" }).click();
+    await dialog
+      .getByRole("button", { name: /Check Cooking/ })
+      .first()
+      .click();
+    await dialog.getByRole("button", { name: "Done" }).click();
     await expect(side("Check Cooking")).toContainText("2");
     await bar.getByRole("button", { name: "Stop selecting" }).click();
     await side("Check Cooking").click();

@@ -223,8 +223,9 @@ export function AppShell({
         aria-busy={pending || undefined}
         className={cn(
           "overflow-y-auto pb-space-12 transition-opacity",
-          // Room for the selection bar above the tab bar, so the last row isn't under it.
-          selected !== null && "pb-[calc(var(--space-12)*2)] lg:pb-space-12",
+          // Room for the selection bar above the tab bar, so the last row isn't
+          // under it. On a computer the bar is the column's footer (mt-auto).
+          selected !== null && "pb-[calc(var(--space-12)*2)] lg:flex lg:flex-col lg:pb-0",
           pending && "opacity-50 delay-100",
         )}
       >

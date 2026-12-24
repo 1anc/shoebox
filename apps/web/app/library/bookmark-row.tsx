@@ -55,7 +55,7 @@ export function BookmarkRow({ bookmark: b, active, onOpen, selected }: BookmarkR
           selected
             ? "bg-primary text-primary-foreground"
             : selecting
-              ? "border-2 border-line bg-background text-ink-3"
+              ? "border-2 border-ink-3 bg-background text-ink-3"
               : "bg-cover-1 text-cover-ink",
         )}
       >
