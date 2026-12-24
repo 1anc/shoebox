@@ -23,7 +23,7 @@ export async function loadTrash(): Promise<TrashItem[]> {
         title: b.title,
         type: b.type,
         site: b.site,
-        deletedAt: b.savedAt,
+        deletedAt: b.trashedAt!,
       }));
     const categories: TrashItem[] = testCategories
       .filter((c) => testTrashed.has(c.id) && !(c.parent_id && testTrashed.has(c.parent_id)))

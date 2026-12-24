@@ -406,6 +406,7 @@ The "+ New" box is also a small save sheet, like the share sheet (section 2.1): 
   - A category that went to Trash with its subcategories is one row ("Category and 2 subcategories"); Restore and Delete forever cover them all.
   - Delete forever shows the Undo notice first, and the item is removed only once the notice has gone without Undo.
   - Empty Trash asks once, then works the same way: everything leaves the list at once, with an Undo notice, and Trash is emptied only once the notice has gone without Undo.
+  - Both remove only what was already in Trash when the owner confirmed (Empty Trash includes older items beyond the ones the screen lists). Something moved to Trash afterwards, on any device, stays, and so does something restored, or restored and trashed again. A subcategory trashed on its own keeps its own row when its parent is deleted forever.
 - **Archive:** archived bookmarks leave the main list but stay searchable when the Archived filter is on. Archive is not a screen of its own: it is the Library with the Archived filter on (in the Filters panel), and the old `/archive` address opens that (the owner, 2026-12-19).
 
 ### 4.6 Should
