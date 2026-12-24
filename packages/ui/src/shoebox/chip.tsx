@@ -5,6 +5,8 @@ import { cn } from "../lib/utils";
 
 type ChipProps = Omit<ComponentProps<"button">, "children"> & {
   label: string;
+  /** What the category is inside, "Food". It gives way first when there is no room. */
+  inside?: string;
   icon?: LucideIcon;
   count?: number;
   selected?: boolean;
@@ -21,6 +23,7 @@ type ChipProps = Omit<ComponentProps<"button">, "children"> & {
 /** A small pressable pill: a category, a filter or a choice. Press to turn on or off. */
 export function Chip({
   label,
+  inside,
   icon,
   count,
   selected = false,
@@ -55,7 +58,15 @@ export function Chip({
       {...rest}
     >
       {icon ? <Icon icon={icon} size={quiet ? "sm" : "md"} /> : null}
-      <span className="min-w-0 truncate">{label}</span>
+      {inside ? (
+        <span className="flex min-w-0 whitespace-pre">
+          <span className="min-w-0 truncate">{inside}</span>
+          <span className="shrink-0"> › </span>
+          <span className="max-w-full shrink-0 truncate">{label}</span>
+        </span>
+      ) : (
+        <span className="min-w-0 truncate">{label}</span>
+      )}
       {count !== undefined ? (
         <span className={cn("numbers-tabular font-normal", selected ? "opacity-80" : "text-ink-3")}>
           {count}

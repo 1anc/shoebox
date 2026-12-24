@@ -14,5 +14,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
   if (!/^[0-9a-f-]{36}$/i.test(id)) return json({ ok: false, error: "Which bookmark?" }, 400);
   const answer = await guessesFor(auth.supabase, id);
   if (!answer) return json({ ok: false, error: "Couldn't load suggestions." }, 502);
-  return json({ ok: true, ...answer });
+  const reply = json({ ok: true, ...answer });
+  reply.headers.set("Cache-Control", "private, no-store");
+  return reply;
 }

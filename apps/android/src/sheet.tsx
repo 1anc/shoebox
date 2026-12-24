@@ -31,7 +31,7 @@ export function SaveSheet() {
   const [moreNote, setMoreNote] = useState(false);
 
   const [page] = useState(() => start && sharedPage(start.text ?? "", start.subject ?? ""));
-  const { suggested, hint } = useDeviceGuesses({
+  const guesses = useDeviceGuesses({
     page,
     copy: start,
     ask: start?.connected ? sheet.guesses : null,
@@ -55,7 +55,10 @@ export function SaveSheet() {
   async function create(name: string, parentId: string | null) {
     const made = await sheet.create(name, parentId);
     if ("id" in made) {
-      setExtra((e) => [...e, { id: made.id, name: name.trim(), parent_id: parentId }]);
+      setExtra((e) => [
+        ...e,
+        { id: made.id, name: name.trim(), parent_id: parentId, icon: iconByName("") },
+      ]);
     }
     return made;
   }
@@ -129,15 +132,13 @@ export function SaveSheet() {
           </section>
         )}
 
-        <div className="flex min-h-0 flex-col gap-space-2 overflow-y-auto">
+        <div className="-mb-space-2 flex min-h-0 flex-col gap-space-2 overflow-y-auto pb-space-2">
           <h2 className="type-label text-ink-3">Categories</h2>
           <CategoryPicker
             categories={categories}
             picked={picked}
             onPickedChange={setPicked}
-            suggested={suggested}
-            steady
-            hint={hint}
+            {...guesses}
             onCreate={create}
           />
         </div>

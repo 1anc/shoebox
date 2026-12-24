@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   followGuesses,
   guessOnDevice,
@@ -63,9 +63,33 @@ describe("guesses on the device (spec 2.1, Issue #137)", () => {
     expect(readHabits(habits)).toEqual(habits);
   });
 
-  it("later guesses join after the ones shown, up to 4", () => {
-    expect(joinGuesses(["a", "b"], ["c", "a", "d", "e"])).toEqual(["a", "b", "c", "d"]);
+  it("later guesses join after the ones shown", () => {
+    expect(joinGuesses(["a", "b"], ["c", "a", "d", "e"])).toEqual(["a", "b", "c", "d", "e"]);
     expect(joinGuesses([], [])).toEqual([]);
+  });
+});
+
+describe("hard cases for a device's guess", () => {
+  const names = readHabits({ sites: {}, names: { sugar: [["no", "sugar"]], bread: [["bread"]] } });
+  const guess = (title: string, url = "https://new.example/") =>
+    guessOnDevice({ url, title }, names);
+
+  it("'No sugar' is not about sugar", () => {
+    expect(guess("Where sugar comes from")).toEqual([]);
+    expect(guess("Cakes with no sugar")).toEqual(["sugar"]);
+  });
+
+  it("a link used as the title doesn't name a category by its site", () => {
+    expect(guess("https://bread.example/about")).toEqual([]);
+    expect(guess("www.bread.example")).toEqual([]);
+  });
+
+  it("a broken copy is read as far as it makes sense", () => {
+    const broken = readHabits({
+      sites: { "a.example": null },
+      names: { x: null, y: "bread", z: [null], bread: [["bread"]] },
+    });
+    expect(guessOnDevice({ url: "https://a.example/", title: "Bread" }, broken)).toEqual(["bread"]);
   });
 });
 
@@ -106,10 +130,29 @@ describe("asking Shoebox while the sheet is open", () => {
     const slow = await follow([reading]);
     expect(slow.told.at(-1)).toEqual(["done", ["a"]]);
     expect(slow.asked).toBe(6);
-    expect((await follow(["unsent"])).told).toEqual([["stopped"]]);
+    expect((await follow(["unsent"])).told.at(-1)).toEqual(["stopped"]);
+
     const broken = await follow(["failed"]);
     expect(broken.told).toEqual([["stopped"]]);
     expect(broken.asked).toBe(3);
+  });
+
+  it("stops saying it's looking after 10 seconds, but still takes a late answer", async () => {
+    const told: unknown[] = [];
+    let asked = 0;
+    followGuesses(
+      async () => (asked++ < 30 ? "unsent" : { categories: ["a"], settled: true }),
+      (...news) => told.push(news),
+      async () => {},
+    );
+    await vi.waitFor(() => expect(told).toEqual([["stopped"], ["done", ["a"]]]));
+  });
+
+  it("an answer that isn't Shoebox's, such as a Wi-Fi login page, is a failure", async () => {
+    const odd = { settled: true } as unknown as GuessTry;
+    expect((await follow([odd])).told).toEqual([["stopped"]]);
+    const worse = { categories: {}, settled: true } as unknown as GuessTry;
+    expect((await follow([worse])).told).toEqual([["stopped"]]);
   });
 
   it("stops when the sheet closes", async () => {

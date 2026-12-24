@@ -15,6 +15,7 @@ import androidx.webkit.WebViewAssetLoader;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -42,14 +43,14 @@ final class SaveSheet {
 
     private static final String HOST = "appassets.androidplatform.net";
     private static final ExecutorService NETWORK = Executors.newSingleThreadExecutor();
-    /** Suggestions have their own line, so a slow answer never holds up "+ Create". */
-    private static final ExecutorService GUESSES = Executors.newSingleThreadExecutor();
 
     private final Activity activity;
     private final String clientSaveId;
     private final JSONObject start;
     private final Listener listener;
     private final WebView view;
+    /** Each sheet asks on its own line: a slow answer never holds up "+ Create" or the next sheet. */
+    private final ExecutorService guessing = Executors.newSingleThreadExecutor();
     private JSONObject picks = new JSONObject();
     /** Set when the sheet closes: an answer that comes later has no page to go to. */
     private boolean closed;
@@ -123,6 +124,7 @@ final class SaveSheet {
 
     void destroy() {
         closed = true;
+        guessing.shutdownNow();
         view.removeJavascriptInterface("ShoeboxSheet");
         view.destroy();
     }
@@ -200,7 +202,11 @@ final class SaveSheet {
          */
         @JavascriptInterface
         public void guesses(String requestId) {
-            GUESSES.execute(() -> answer("shoeboxGuessed", requestId, guessOnce()));
+            try {
+                guessing.execute(() -> answer("shoeboxGuessed", requestId, guessOnce()));
+            } catch (RejectedExecutionException ignored) {
+                // The sheet has just closed.
+            }
         }
     }
 
@@ -229,7 +235,7 @@ final class SaveSheet {
     private static boolean online(Activity activity) {
         ConnectivityManager networks = activity.getSystemService(ConnectivityManager.class);
         NetworkCapabilities network = networks.getNetworkCapabilities(networks.getActiveNetwork());
-        return network != null && network.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+        return network != null && network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
     /** The bookmark's line on the sheet: the shared title, or the link, or the start of the text. */

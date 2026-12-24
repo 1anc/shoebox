@@ -23,7 +23,13 @@ export type CategoryHabits = {
 export function readHabits(value: unknown): CategoryHabits | null {
   const v = value as Partial<CategoryHabits> | null | undefined;
   const map = (x: unknown) => !!x && typeof x === "object" && !Array.isArray(x);
-  return v && map(v.sites) && map(v.names) ? { sites: v.sites!, names: v.names! } : null;
+  if (!v || !map(v.sites) || !map(v.names)) return null;
+  // Anything else than expected is dropped: a broken copy must never break the sheet.
+  const parts = (x: unknown) => Array.isArray(x) && x.every(Array.isArray);
+  return {
+    sites: Object.fromEntries(Object.entries(v.sites!).filter(([, fits]) => map(fits))),
+    names: Object.fromEntries(Object.entries(v.names!).filter(([, name]) => parts(name))),
+  };
 }
 
 /** The subreddit ("r/homelab") or site of a link; the database's link_place(). */
@@ -47,7 +53,9 @@ function pageWords(link: string, title: string): Set<string> {
   } catch {
     // Not proper escapes: read as it is.
   }
-  const words = `${title} ${path}`.toLowerCase().split(/[^\p{L}\p{N}]+/u);
+  // A link in the title says nothing: its site and path are read above.
+  const said = title.replace(/\b(https?:\/\/|www\.)\S+/gi, " ");
+  const words = `${said} ${path}`.toLowerCase().split(/[^\p{L}\p{N}]+/u);
   return new Set(words.filter(Boolean).map(wordKey));
 }
 
@@ -80,9 +88,12 @@ export function guessOnDevice(
     .map(([id]) => id);
 }
 
-/** The guesses already on screen keep their places; later ones fill up to 4. */
+/**
+ * The guesses already on screen keep their places; later ones join after them.
+ * The picker shows the first MAX_FITS that there is room for.
+ */
 export function joinGuesses(shown: string[], later: string[]): string[] {
-  return [...new Set([...shown, ...later])].slice(0, Math.max(MAX_FITS, shown.length));
+  return [...new Set([...shown, ...later])];
 }
 
 /** What Shoebox answers for one bookmark (`/api/…/category-guesses/[id]`). */
@@ -95,7 +106,11 @@ export type GuessAnswer = {
 /** One try: the answer, or why there is none (the save hasn't arrived yet, or it failed). */
 export type GuessTry = GuessAnswer | "unsent" | "failed";
 
-/** `looking` until the last answer; `stopped` when Shoebox couldn't be asked. */
+/**
+ * `looking` until the last answer; `stopped` when Shoebox couldn't be asked,
+ * or the save is taking so long that "looking" would be no news. An answer
+ * that comes after all still counts.
+ */
 export type GuessState = "looking" | "done" | "stopped";
 
 /** How long to wait before asking again while Shoebox reads the page: about 15 s in all. */
@@ -103,6 +118,8 @@ const READING_WAITS_MS = [1000, 1500, 2500, 4000, 6000];
 /** The save goes out by itself; only a local look every so often, for a minute. */
 const UNSENT_WAIT_MS = 500;
 const UNSENT_TRIES = 120;
+/** After about 10 s, stop saying that it is looking. */
+const UNSENT_QUIET = 20;
 const FAILED_TRIES = 3;
 
 /**
@@ -121,10 +138,13 @@ export function followGuesses(
     let failed = 0;
     let reading = 0;
     while (!stopped) {
-      const answer = await ask().catch(() => "failed" as const);
+      let answer = await ask().catch(() => "failed" as const);
+      // Such as a hotel's Wi-Fi login page instead of Shoebox.
+      if (typeof answer === "object" && !Array.isArray(answer.categories)) answer = "failed";
       if (stopped) return;
       if (answer === "unsent") {
         if (++unsent >= UNSENT_TRIES) return tell("stopped");
+        if (unsent === UNSENT_QUIET) tell("stopped");
         await sleep(UNSENT_WAIT_MS);
       } else if (answer === "failed") {
         if (++failed >= FAILED_TRIES) return tell("stopped");

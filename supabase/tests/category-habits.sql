@@ -29,6 +29,7 @@ insert into public.categories (id, owner_id, name, deleted_at) values
   ('00000000-0000-0000-0000-00000000ca01', '00000000-0000-0000-0000-0000000000e1', 'Bread & the bakers', null),
   ('00000000-0000-0000-0000-00000000ca02', '00000000-0000-0000-0000-0000000000e1', 'To the', null),
   ('00000000-0000-0000-0000-00000000ca03', '00000000-0000-0000-0000-0000000000e1', 'Gone', now()),
+  ('00000000-0000-0000-0000-00000000ca04', '00000000-0000-0000-0000-0000000000e1', 'No Sugar', null),
   ('00000000-0000-0000-0000-00000000ca09', '00000000-0000-0000-0000-0000000000e2', 'Private', null);
 -- Two in Bread and one in another category from one site. One import in Bread, one bookmark in Trash, one in a category in Trash.
 insert into public.bookmarks (id, owner_id, url, saved_via, saved_at, deleted_at) values
@@ -60,7 +61,9 @@ declare
       'loaf.example', jsonb_build_object(bread, 3.33, other, 1.67),
       'r/bread', jsonb_build_object(bread, 2.5)),
     -- A name with only words like 'to' and 'the' can't be recognised in a title.
-    'names', jsonb_build_object(bread, '[["bread"], ["baker"]]'::jsonb));
+    'names', jsonb_build_object(bread, '[["bread"], ["baker"]]'::jsonb,
+      -- Whole names only: 'No Sugar' is not about sugar.
+      '00000000-0000-0000-0000-00000000ca04', '[["sugar", "no"]]'::jsonb));
 begin
   -- Also MU-1: nothing of the other person's.
   if public.category_habits() <> want then

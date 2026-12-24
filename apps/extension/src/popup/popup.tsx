@@ -70,7 +70,7 @@ export function Popup() {
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const capture = useCaptureStatus();
   const categoryList = useCategories();
-  const { suggested, hint } = useDeviceGuesses({
+  const guesses = useDeviceGuesses({
     page: "url" in state && state.url ? { url: state.url, title: state.title } : null,
     copy: categoryList,
     ask: async () => {
@@ -278,14 +278,12 @@ export function Popup() {
       )}
 
       {categoryList && (
-        <section className="flex max-h-72 min-h-0 flex-col gap-space-1 overflow-y-auto">
+        <section className="-mb-space-2 flex max-h-72 min-h-0 flex-col gap-space-1 overflow-y-auto pb-space-2">
           <h2 className="text-sm leading-none font-medium">Categories</h2>
           <CategoryPicker
             categories={categoryList.categories}
             picked={picked}
-            suggested={suggested}
-            steady
-            hint={hint}
+            {...guesses}
             onPickedChange={(ids) => {
               touched.current = true;
               setPicked(ids);

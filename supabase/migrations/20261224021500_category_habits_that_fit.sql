@@ -36,7 +36,9 @@ as $$
     from per_place group by place
     order by max(last_at) desc, place limit 2000
   ), names as (
-    select c.id, jsonb_agg(to_jsonb(n.words)) as parts
+    -- 'No' is no telling word, but 'No sugar' is not about sugar.
+    select c.id, jsonb_agg(to_jsonb(n.words || array(
+             select lower(m[1]) from regexp_matches(part, '\m(no|not|without)\M', 'gi') m))) as parts
     from public.categories c
     cross join lateral regexp_split_to_table(c.name, '[,&/]') part
     cross join lateral (select public.telling_words(

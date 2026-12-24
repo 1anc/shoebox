@@ -44,6 +44,8 @@ type CategoryPickerProps = {
    * row is left out, so the fields and buttons below never move.
    */
   steady?: boolean;
+  /** Show at most this many suggestions: the first that there is room for. */
+  most?: number;
   /** Shown next to "Browse all" while there are no chips, such as "Looking for suggestions…". */
   hint?: string;
   /** Creates a category and returns its id, or a plain-English problem. */
@@ -62,6 +64,7 @@ export function CategoryPicker({
   onPickedChange,
   suggested,
   steady = false,
+  most = Infinity,
   hint,
   onCreate,
 }: CategoryPickerProps) {
@@ -74,7 +77,10 @@ export function CategoryPicker({
   const [chipOrder, setChipOrder] = useState<string[]>(() => [
     ...new Set([...picked, ...suggested]),
   ]);
+  /** Late suggestions that needed another row. */
   const [leftOut, setLeftOut] = useState<string[]>([]);
+  /** Chips the owner has pressed: those stay, ticked or not. */
+  const [pressed, setPressed] = useState<string[]>([]);
   const area = useRef<HTMLDivElement>(null);
   /** The chips' height so far, and the chips that were part of it. */
   const room = useRef(0);
@@ -87,24 +93,39 @@ export function CategoryPicker({
   // when it opens; anything new (made here, or ticked from search) joins the end.
   const joining = [...picked, ...suggested].filter((id) => !chipOrder.includes(id));
   if (joining.length) setChipOrder([...new Set([...chipOrder, ...joining])]);
+  const hidden = new Set([
+    ...leftOut,
+    ...suggested.filter((id) => byId.has(id) && !leftOut.includes(id)).slice(most),
+  ]);
   const chipIds = [...new Set([...chipOrder, ...joining])].filter(
-    (id) => byId.has(id) && (ticked.has(id) || !leftOut.includes(id)),
+    (id) => byId.has(id) && (ticked.has(id) || pressed.includes(id) || !hidden.has(id)),
   );
 
-  // Before the screen is painted: a late suggestion that made the chips taller goes again.
+  // Before the screen is painted: the first late suggestion that made the
+  // chips taller goes again, and the next one gets its chance.
   useLayoutEffect(() => {
-    if (!steady || !area.current) return;
-    const height = area.current.offsetHeight;
-    const late = chipIds.filter((id) => !placed.current.has(id) && !ticked.has(id));
-    if (room.current && height > room.current && late.length) {
-      setLeftOut((ids) => [...ids, late.at(-1)!]);
-      return;
+    const box = area.current;
+    if (!steady || !box) return;
+    if (room.current && box.offsetHeight > room.current) {
+      const chips = [...box.querySelectorAll<HTMLElement>("[data-category]")];
+      let limit = room.current;
+      for (const chip of chips) {
+        const id = chip.dataset.category!;
+        const bottom = chip.offsetTop - box.offsetTop + chip.offsetHeight;
+        // The owner's own ticks may need the row; suggestions may not.
+        if (placed.current.has(id) || ticked.has(id)) limit = Math.max(limit, bottom);
+        else if (bottom > limit) {
+          setLeftOut((ids) => [...ids, id]);
+          return;
+        }
+      }
     }
-    room.current = height;
+    room.current = box.offsetHeight;
     chipIds.forEach((id) => placed.current.add(id));
   });
 
   function toggle(id: string) {
+    setPressed((ids) => [...new Set([...ids, id])]);
     onPickedChange(ticked.has(id) ? picked.filter((p) => p !== id) : [...picked, id]);
   }
 
@@ -241,7 +262,9 @@ export function CategoryPicker({
             return (
               <Chip
                 key={id}
-                label={n.path}
+                data-category={id}
+                label={n.category.name}
+                inside={n.path.slice(0, -(n.category.name.length + 3))}
                 title={n.path}
                 icon={n.category.icon}
                 selected={ticked.has(id)}

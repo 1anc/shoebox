@@ -126,7 +126,7 @@ window.shoeboxGuessed = (requestId, result) => {
     settled?: boolean;
   };
   guessing.get(requestId)?.(
-    answer.none ?? { categories: answer.categories ?? [], settled: answer.settled ?? true },
+    answer.none ?? { categories: answer.categories!, settled: answer.settled ?? true },
   );
   guessing.delete(requestId);
 };

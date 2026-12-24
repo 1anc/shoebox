@@ -111,6 +111,65 @@ test("offline, only the phone's own guesses show, or the line says so", async ({
   await expect(page.getByText("No suggestions while offline")).toBeVisible();
 });
 
+test("a long name doesn't take the shorter suggestions after it along", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const long = "Everything about baking with wholemeal flour at home";
+  const start = {
+    ...START,
+    habits: undefined,
+    categories: [...START.categories, { id: long, name: long, parent_id: "Music", icon: "" }],
+  };
+  await openSheet(page, start, [
+    { categories: ["Travel", "Homelab", "Garden", long], settled: false },
+    // The one left out doesn't count towards the 4.
+    { categories: ["Travel", "Homelab", "Garden", long, "Films"], settled: true },
+  ]);
+  const before = await places(page);
+  await expect
+    .poll(() => chips(page), { timeout: 15_000 })
+    .toEqual(["Travel", "Homelab", "Garden", "Films"]);
+  expect(await places(page)).toEqual(before);
+
+  // Ticked from the search and unticked again: its chip stays under the finger.
+  await page.getByLabel("Search or create a category").fill("wholemeal");
+  await page.getByRole("button", { name: long }).last().click();
+  await page.getByLabel("Search or create a category").fill("");
+  const chip = page.locator(`[data-category="${long}"]`);
+  await expect(chip).toHaveAttribute("aria-pressed", "true");
+  // Where the whole path has no room, the category's own name is what stays.
+  const name = await chip.getByText(long, { exact: true }).boundingBox();
+  expect(name!.x + name!.width).toBeLessThanOrEqual(360);
+  await chip.click();
+  await expect(chip).toHaveAttribute("aria-pressed", "false");
+});
+
+test("ticking, searching and × work while suggestions are still coming", async ({ page }) => {
+  await openSheet(page, START, [{ categories: ["Garden", "Films"], settled: true }], 1500);
+  await page.getByRole("button", { name: "Bread" }).click();
+  await page.getByLabel("Search or create a category").fill("mon");
+  await page.getByRole("button", { name: "Money" }).click();
+  await page.waitForTimeout(1600);
+  await page.getByLabel("Search or create a category").fill("");
+  await expect.poll(() => chips(page)).toEqual(["Bread", "Money", "Garden", "Films"]);
+  expect(await page.locator('button[aria-pressed="true"]').allTextContents()).toEqual([
+    "Bread",
+    "Money",
+  ]);
+
+  await openSheet(page, START, [{ categories: [], settled: true }], 60_000);
+  await page.getByRole("button", { name: "Cancel: don't save" }).click();
+  expect(await page.evaluate(() => window.calls)).toContain("cancel");
+});
+
+test("a small library shows whole, and a broken copy doesn't break the sheet", async ({ page }) => {
+  const small = { ...START, categories: START.categories.slice(0, 5), habits: { names: null } };
+  await openSheet(page, small, [{ categories: ["Money"], settled: true }]);
+  expect((await chips(page)).sort()).toEqual(["Bread", "Garden", "Homelab", "Money", "Travel"]);
+  const broken = { sites: { "crumbs.example": null }, names: { Bread: "bread" } };
+  await openSheet(page, { ...START, habits: broken }, [{ categories: [], settled: true }]);
+  await expect(page.getByText("No category fits this page")).toBeVisible();
+});
+
 test("a note's line says note, and Done works while suggestions are still coming", async ({
   page,
 }) => {

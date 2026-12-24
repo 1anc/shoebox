@@ -1,10 +1,11 @@
 "use client";
 
-import { offerCategories } from "@shoebox/core/organize";
+import { GUESSES, offerCategories } from "@shoebox/core/organize";
 import {
   followGuesses,
   guessOnDevice,
   joinGuesses,
+  MAX_FITS,
   readHabits,
   type GuessState,
   type GuessTry,
@@ -38,7 +39,7 @@ export function useDeviceGuesses({
   /** One try at Shoebox's answer; null when it can't be asked at all (not connected). */
   ask: (() => Promise<GuessTry>) | null;
   offline?: boolean;
-}): { suggested: string[]; hint: string | undefined } {
+}): { suggested: string[]; hint?: string; steady: boolean; most?: number } {
   // Guessed once, then kept: a fresh copy arriving must not change the chips.
   const [first, setFirst] = useState<string[] | null>(null);
   if (!first && page && copy) setFirst(guessOnDevice(page, readHabits(copy.habits)));
@@ -61,12 +62,17 @@ export function useDeviceGuesses({
     );
   }, [asking]);
 
-  if (!copy) return { suggested: [], hint: undefined };
+  if (!copy) return { suggested: [], steady: false };
   const ids = [...new Set([...copy.suggested, ...copy.categories.map((c) => c.id)])];
   const live = new Set(copy.categories.map((c) => c.id));
-  const hint = !live.size
-    ? undefined
-    : state === "done"
+  const known = ids.filter((id) => live.has(id));
+  const fitting = joinGuesses(first ?? [], fits);
+  // A small library shows whole, so nothing is on its way.
+  if (known.length <= GUESSES) {
+    return { suggested: offerCategories(fitting, known), steady: false };
+  }
+  const hint =
+    state === "done"
       ? `No category fits this ${page && !page.url ? "note" : "page"}`
       : offline
         ? "No suggestions while offline"
@@ -74,10 +80,9 @@ export function useDeviceGuesses({
           ? "Looking for suggestions…"
           : "No suggestions right now";
   return {
-    suggested: offerCategories(
-      joinGuesses(first ?? [], fits),
-      ids.filter((id) => live.has(id)),
-    ),
+    suggested: fitting.filter((id) => live.has(id)),
     hint,
+    steady: true,
+    most: MAX_FITS,
   };
 }
