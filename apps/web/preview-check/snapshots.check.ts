@@ -1,9 +1,8 @@
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
-import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "./diagnostics";
 import { createStore, storageKey } from "@shoebox/core/storage";
-import { resetTestUser, signInPath } from "./test-user";
+import { admin, resetTestUser, signInPath } from "./test-user";
 
 /**
  * The Saved copy tab on a real preview (spec 6.1, 8.3): a copy stored in the
@@ -12,7 +11,6 @@ import { resetTestUser, signInPath } from "./test-user";
  * Snapshots workflow against staging (jobs/snapshots).
  */
 
-const STAGING_URL = "https://syoxeiavgbusdtgttuqy.supabase.co";
 const BOOKMARK = "00000000-0000-4000-8000-00000000c0b1";
 
 // A copy whose script would change the heading if it ever ran.
@@ -31,10 +29,8 @@ test("a saved copy opens on the preview", async ({ page, browser }) => {
   );
   const owner = await resetTestUser();
 
-  await test.step("put a copy in staging", async () => {
-    const db = createClient(STAGING_URL, env.STAGING_SECRET_KEY ?? "", {
-      auth: { persistSession: false, autoRefreshToken: false },
-    });
+  await test.step("store a copy", async () => {
+    const db = admin();
     const bookmark = await db.from("bookmarks").insert({
       id: BOOKMARK,
       owner_id: owner,

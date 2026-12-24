@@ -1,9 +1,8 @@
-import { createClient } from "@supabase/supabase-js";
+import { connect } from "./database";
 
 /**
- * The preview check's own account in the STAGING project. It never touches
- * live: the workflow only has the staging secret key, and this file refuses
- * any other project.
+ * The preview check's own account. It never touches live: database.ts refuses
+ * anything but a temporary database or the STAGING project.
  */
 export const TEST_EMAIL = "preview-check@shoebox.invalid";
 /**
@@ -12,7 +11,6 @@ export const TEST_EMAIL = "preview-check@shoebox.invalid";
  * the free staging database busy while the next checks ran (Issue #60).
  */
 export const BIG_EMAIL = "preview-check-big@shoebox.invalid";
-const STAGING_URL = "https://syoxeiavgbusdtgttuqy.supabase.co";
 
 /** Whether this run checks a Vercel preview, not the app on GitHub's own machine. */
 /**
@@ -28,11 +26,7 @@ export function onVercel(): boolean {
 }
 
 export function admin() {
-  const key = process.env.STAGING_SECRET_KEY;
-  if (!key) throw new Error("STAGING_SECRET_KEY is not set");
-  return createClient(STAGING_URL, key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
+  return connect();
 }
 
 /** Makes sure the test user exists and has no bookmarks, categories or AI count left from an earlier run. */
