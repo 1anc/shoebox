@@ -269,6 +269,10 @@
   /* The whole phone tab bar: a tab, a little room above and below, and the
      phone's gesture area. Lists keep this much space free at the bottom. */
   --tabbar-h: calc(var(--tab-h) + 2 * var(--space-1) + env(safe-area-inset-bottom, 0px));
+  /* A dialog held near the top of the screen (the "+ New" box) is never
+     taller than this; it scrolls inside instead, so its buttons stay reachable. */
+  --dialog-top: var(--space-8);
+  --dialog-max-h: calc(100dvh - 2 * var(--space-8));
   /* Icon sizes: the only five allowed. Never set an icon size by hand. */
   --icon-xs: 12px;        /* inside tags */
   --icon-sm: 14px;        /* grey meta lines, status labels, tiny buttons */

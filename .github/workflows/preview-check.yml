@@ -1,15 +1,18 @@
 name: Preview check
 
-# Real-browser tests against the branch's app, signed in as a test user in the
-# STAGING database (apps/web/preview-check). The app is built and run on
-# GitHub's own machine, so a run uses none of Vercel's free CPU allowance
-# (4 hours per 30 days; going over it stops the live app too). Give a Vercel
-# preview address only when the change is about Vercel itself or the job clock.
-# Started by Claude or the owner from the Actions tab when a pull request is
-# ready to try; not on every push. Screenshots are attached to a pre-release named
+# Real-browser tests against the branch's app, signed in as a test user
+# (apps/web/preview-check). Each run makes its own temporary Supabase database
+# from the branch's migrations and throws it away afterwards, so runs happen
+# side by side. Choose "staging" for the shared STAGING database instead,
+# which takes one run at a time. The app is built and run on GitHub's own
+# machine, so a run uses none of Vercel's free CPU allowance (4 hours per 30
+# days; going over it stops the live app too). Give a Vercel preview address
+# only when the change is about Vercel itself or the job clock. Started by
+# Claude or the owner from the Actions tab when a pull request is ready to
+# try; not on every push. Screenshots are attached to a pre-release named
 # preview-check-<run number> (preview-check-<run number>-attempt-<N> on a
-# re-run). The result also shows in the pull request's
-# checks list as "Preview check" (start it on the pull request's branch).
+# re-run). The result also shows in the pull request's checks list as "Preview
+# check" (start it on the pull request's branch).
 on:
   workflow_dispatch:
     inputs:
@@ -17,12 +20,17 @@ on:
         description: "Leave empty. A Vercel preview address uses up the free Vercel allowance: only for the job clock or Vercel itself"
         required: false
         default: ""
+      database:
+        description: "temporary: this run's own database, no waiting. staging: the shared one, for the last full run of some changes (see CLAUDE.md). A Vercel address always uses staging"
+        type: choice
+        options: [temporary, staging]
+        default: temporary
       only:
         description: "Optional: run only the checks whose names contain this (a Playwright --grep), to chase a random failure"
         required: false
         default: ""
       repeat:
-        description: "Optional: run each check this many times (more than 1 only with 'only', as it holds the queue)"
+        description: "Optional: run each check this many times (more than 1 only with 'only')"
         required: false
         default: "1"
   # GitHub only lets a workflow be started by hand once it has run on some
@@ -43,10 +51,12 @@ env:
   # What is being checked: a Vercel preview when an address was given,
   # otherwise the app on this run's own machine.
   TARGET: ${{ inputs.url || 'http://localhost:3200' }}
+  # A Vercel preview is built to use staging, so an address always means staging.
+  DATABASE: ${{ inputs.url != '' && 'staging' || inputs.database }}
 
 jobs:
-  # Runs at once, outside the queue, so the pull request shows "waiting"
-  # straight away even when another thread's check is running.
+  # Runs at once, outside staging's queue, so the pull request shows the check
+  # straight away even when another staging run is in progress.
   queued:
     if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
@@ -58,11 +68,18 @@ jobs:
         id: create
         env:
           GH_TOKEN: ${{ github.token }}
+          ONLY: ${{ inputs.only }}
         run: |
+          # GitHub shows only the newest check with the same name. So a staging
+          # run or a run of only some checks gets a name of its own: its pass
+          # must never cover a failed full run.
+          name="Preview check"
+          if [ "$DATABASE" = staging ]; then name="$name (staging)"; fi
+          if [ -n "$ONLY" ]; then name="$name (only: $ONLY)"; fi
           id=$(gh api "repos/${{ github.repository }}/check-runs" \
-            -f name="Preview check" -f head_sha="${{ github.sha }}" -f status=queued \
-            -f "output[title]=Waiting for its turn" \
-            -f "output[summary]=One preview check runs at a time against the staging database. [Open the run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})" \
+            -f name="$name" -f head_sha="${{ github.sha }}" -f status=queued \
+            -f "output[title]=Waiting to start" \
+            -f "output[summary]=Uses the $DATABASE database. Staging takes one run at a time. [Open the run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})" \
             --jq .id)
           echo "check_id=$id" >> "$GITHUB_OUTPUT"
 
@@ -70,12 +87,13 @@ jobs:
     needs: queued
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Every run signs in as the same staging test user and starts by clearing
-    # its bookmarks, so two runs at once spoil each other. Runs wait their turn
-    # in a line (queue: max keeps up to 100 waiting, instead of GitHub's old
-    # rule of one, where a new run cancelled the one already waiting).
+    # A run with a temporary database shares nothing, so it gets a group of its
+    # own and never waits. Every staging run signs in as the same test user and
+    # starts by clearing its bookmarks, so two at once spoil each other: those
+    # wait their turn in a line (queue: max keeps up to 100 waiting, instead of
+    # GitHub's old rule of one, where a new run cancelled the one waiting).
     concurrency:
-      group: preview-check
+      group: ${{ (inputs.url != '' || inputs.database == 'staging') && 'preview-check' || format('preview-check-{0}', github.run_id) }}
       cancel-in-progress: false
       queue: max
     steps:
@@ -86,9 +104,10 @@ jobs:
           gh api -X PATCH "repos/${{ github.repository }}/check-runs/${{ needs.queued.outputs.check_id }}" \
             -f status=in_progress \
             -f "output[title]=Running" \
-            -f "output[summary]=Running against the staging database."
+            -f "output[summary]=Running against the $DATABASE database."
       - uses: actions/checkout@v4
       - name: Stop if not set up yet, or if pointed at the live site
+        if: env.DATABASE == 'staging'
         env:
           URL: ${{ inputs.url }}
           STAGING_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
@@ -110,13 +129,51 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter web exec playwright install --with-deps chromium
+      # A real Supabase (database, sign-in, data address) on this machine, with
+      # this branch's migrations. Its keys are Supabase's fixed local ones, the
+      # same on every computer, so they open nothing else.
+      - name: Start a temporary database
+        if: env.DATABASE == 'temporary'
+        env:
+          SUPABASE_TELEMETRY_DISABLED: "1"
+        run: |
+          pnpm exec supabase start \
+            -x studio,imgproxy,edge-runtime,logflare,vector,realtime,storage-api,mailpit,postgres-meta,supavisor \
+            > "$RUNNER_TEMP/supabase.log" 2>&1 || { tail -n 60 "$RUNNER_TEMP/supabase.log"; exit 1; }
+          eval "$(pnpm exec supabase status -o env 2> /dev/null | grep -E '^(API_URL|DB_URL|PUBLISHABLE_KEY|SECRET_KEY)=')"
+          {
+            echo "TEST_DATABASE_URL=${API_URL:?}"
+            echo "TEST_DATABASE_KEY=${SECRET_KEY:?}"
+            echo "TEST_DATABASE_POSTGRES=${DB_URL:?}"
+            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=${PUBLISHABLE_KEY:?}"
+          } >> "$GITHUB_ENV"
+      - name: Use the staging database
+        if: env.DATABASE == 'staging'
+        env:
+          URL: ${{ inputs.url }}
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          STAGING_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
+        run: |
+          {
+            echo "TEST_DATABASE_URL=https://$STAGING_PROJECT_ID.supabase.co"
+            echo "TEST_DATABASE_KEY=$STAGING_SECRET_KEY"
+          } >> "$GITHUB_ENV"
+          # A Vercel preview is already built with its own key.
+          if [ -n "$URL" ]; then exit 0; fi
+          # The publishable key is meant for browsers, so it isn't a secret.
+          key=$(curl -sS --fail-with-body \
+            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
+            "https://api.supabase.com/v1/projects/$STAGING_PROJECT_ID/api-keys" \
+            | jq -r '[.[] | select(.type == "publishable")][0].api_key // empty')
+          if [ -z "$key" ]; then
+            echo "::error::Couldn't read staging's publishable key from Supabase."
+            exit 1
+          fi
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key" >> "$GITHUB_ENV"
       - name: Build the app and start it on this machine
         if: inputs.url == ''
         working-directory: apps/web
         env:
-          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
-          NEXT_PUBLIC_SUPABASE_URL: https://${{ env.STAGING_PROJECT_ID }}.supabase.co
-          SUPABASE_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
           # Behaves like a Vercel preview. Quick sign-in uses the test account.
           VERCEL_ENV: preview
           PREVIEW_SIGN_IN_EMAIL: preview-check@shoebox.invalid
@@ -125,17 +182,7 @@ jobs:
           R2_FILES_ACCESS_KEY_ID: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
           R2_FILES_SECRET_ACCESS_KEY: ${{ secrets.R2_FILES_SECRET_ACCESS_KEY }}
         run: |
-          # The publishable key is meant for browsers, so it isn't a secret.
-          NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(curl -sS --fail-with-body \
-            -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
-            "https://api.supabase.com/v1/projects/$STAGING_PROJECT_ID/api-keys" \
-            | jq -r '[.[] | select(.type == "publishable")][0].api_key // empty')
-          if [ -z "$NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY" ]; then
-            echo "::error::Couldn't read staging's publishable key from Supabase."
-            exit 1
-          fi
-          export NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
-          unset SUPABASE_ACCESS_TOKEN
+          export NEXT_PUBLIC_SUPABASE_URL="$TEST_DATABASE_URL" SUPABASE_SECRET_KEY="$TEST_DATABASE_KEY"
           pnpm build
           nohup pnpm start -p 3200 > "$RUNNER_TEMP/app.log" 2>&1 &
           curl -sS --retry 30 --retry-delay 1 --retry-all-errors -o /dev/null http://localhost:3200/sign-in
@@ -143,8 +190,7 @@ jobs:
         working-directory: apps/web
         env:
           PREVIEW_URL: ${{ env.TARGET }}
-          STAGING_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
-          VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
+          VERCEL_BYPASS_SECRET: ${{ inputs.url != '' && secrets.VERCEL_BYPASS_SECRET || '' }}
           # Saved copies (snapshots.check.ts) put a test copy in the staging bucket.
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_FILES_ACCESS_KEY_ID: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
@@ -156,10 +202,30 @@ jobs:
           if [ -n "$ONLY" ]; then
             args+=(--grep "$ONLY" --repeat-each "${REPEAT:-1}")
           elif [ "${REPEAT:-1}" != 1 ]; then
-            echo "::error::Repeat only works together with 'only', so a run never holds the queue for long."
+            echo "::error::Repeat only works together with 'only', so a run stays short."
             exit 1
           fi
           pnpm exec playwright test "${args[@]}"
+      # Files still go to the staging bucket, under the owner's id. A temporary
+      # database makes new owners on every run, so their files go when it ends.
+      # Only whole ids are accepted: an empty one would mean the whole bucket.
+      - name: Remove this run's test files
+        if: ${{ always() && env.DATABASE == 'temporary' }}
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_FILES_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+        run: |
+          if [ -z "$TEST_DATABASE_POSTGRES" ] || [ -z "$AWS_ACCESS_KEY_ID" ]; then exit 0; fi
+          fuser -k 3200/tcp > /dev/null 2>&1 || true # the app, so it can't store another file now
+          ids=$(psql "$TEST_DATABASE_POSTGRES" -XAtc "select id from auth.users where email like 'preview-check%@shoebox.invalid'") \
+            || { echo "::warning::Couldn't read this run's accounts, so its test files stay in the staging bucket."; exit 0; }
+          for id in $ids; do
+            [[ "$id" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || continue
+            aws s3 rm --recursive --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
+              "s3://shoebox-files-staging/$id/" || echo "::warning::Couldn't remove this run's test files."
+          done
       - name: What the app said (when a check failed)
         if: ${{ failure() && inputs.url == '' }}
         run: tail -n 200 "$RUNNER_TEMP/app.log" || true
@@ -168,6 +234,7 @@ jobs:
         working-directory: apps/web
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           shopt -s nullglob
           files=(preview-check/results/screens/*.png preview-check/results/output/*/*.png preview-check/results/report.json)
@@ -184,7 +251,7 @@ jobs:
           gh release create "$tag" "${files[@]}" \
             --prerelease --target "${{ github.sha }}" \
             --title "$name" \
-            --notes "Screenshots from $TARGET (branch ${{ github.ref_name }})."
+            --notes "Screenshots from $TARGET with the $DATABASE database (branch $BRANCH)."
 
   # Posts the final result on the pull request, whatever happened above:
   # passed, failed, or cancelled while waiting.
@@ -201,9 +268,9 @@ jobs:
           URL: ${{ env.TARGET }}
         run: |
           case "$RESULT" in
-            success) conclusion=success; title="Passed"; text="Passed against $URL" ;;
-            failure) conclusion=failure; title="Failed"; text="Failed against $URL. Open Details for the failing check; screenshots are in the preview-check-${{ github.run_number }} pre-release (with -attempt-N added on a re-run)." ;;
-            cancelled) conclusion=cancelled; title="Cancelled: start it again"; text="Another run took its place in the one-at-a-time queue, or it was stopped. Start it again." ;;
+            success) conclusion=success; title="Passed"; text="Passed against $URL with the $DATABASE database." ;;
+            failure) conclusion=failure; title="Failed"; text="Failed against $URL with the $DATABASE database. Open Details for the failing check; screenshots are in the preview-check-${{ github.run_number }} pre-release (with -attempt-N added on a re-run)." ;;
+            cancelled) conclusion=cancelled; title="Cancelled: start it again"; text="The run was stopped. Start it again." ;;
             *) conclusion=cancelled; title="Did not run: start it again"; text="The check did not run ($RESULT). Start it again." ;;
           esac
           run="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
