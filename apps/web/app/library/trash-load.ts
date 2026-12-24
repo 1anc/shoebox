@@ -23,7 +23,7 @@ export async function loadTrash(): Promise<TrashItem[]> {
         title: b.title,
         type: b.type,
         site: b.site,
-        deletedAt: b.savedAt,
+        deletedAt: b.trashedAt!,
       }));
     const trashed = await testTrashed();
     const categories: TrashItem[] = testCategories

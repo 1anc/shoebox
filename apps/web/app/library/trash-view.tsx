@@ -33,7 +33,7 @@ import { useInstant, type Result } from "./instant";
 import { useTrash, type Leaving } from "./trash-now";
 import { useUndo } from "./undo";
 
-/** One stay in Trash: an item restored and trashed again is a new row. */
+/** One stay in Trash: the item and when it went there. */
 const rowKey = (t: TrashItem) => `${t.id} ${t.deletedAt}`;
 
 /** A row leaves or comes back; null when only `useTrash` changes. */
@@ -57,13 +57,16 @@ function applyRowChange(items: Row[], change: RowChange): Row[] {
  * forever sits in the row's ⋯ menu and shows an Undo notice first: the item
  * is only removed once the notice has gone. Empty Trash asks first, then
  * works the same way, with its own Undo notice. Nothing leaves Trash on its own.
+ * Both delete only what was on this screen: something that reaches Trash while
+ * the notice shows, or comes back to it, stays (Issue 175).
  */
 export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
   const say = useUndo();
   // Restore takes a row out at once; the server confirms behind it.
   const [items, act] = useInstant<Row[], RowChange>(fromServer, applyRowChange);
   const { pending } = useFrame();
-  // Rows hidden while their Delete forever can still be undone, or is being saved.
+  // Rows hidden while their Delete forever can still be undone, or is being saved,
+  // by id and time: an item trashed again since then is a new row, and shows.
   const { count, gone, setLeaving } = useTrash();
   const [asking, setAsking] = useState(false);
   const shown = items.filter((t) => !gone.includes(rowKey(t)));
@@ -107,14 +110,22 @@ export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
 
   function deleteForever(t: TrashItem) {
     deleteAfterNotice("Deleted forever", { gone: [rowKey(t)], items: 1 }, () =>
-      t.kind === "bookmark" ? deleteBookmarkForever(t.id) : deleteCategoryForever(t.id),
+      t.kind === "bookmark"
+        ? deleteBookmarkForever(t.id, t.deletedAt)
+        : deleteCategoryForever(t.id, t.deletedAt),
     );
   }
 
   // Asked once, then the same as Delete forever.
   function empty() {
+    // The newest time on the screen, as the database wrote it (all in UTC, so
+    // they compare as text). Not this device's clock, and not a Date, which
+    // would drop the last digits.
+    const upTo = shown.reduce((max, t) => (t.deletedAt > max ? t.deletedAt : max), "");
     setAsking(false);
-    deleteAfterNotice("Trash emptied", { gone: shown.map(rowKey), items: count }, emptyTrash);
+    deleteAfterNotice("Trash emptied", { gone: shown.map(rowKey), items: count }, () =>
+      emptyTrash(upTo),
+    );
   }
 
   return (

@@ -5,7 +5,8 @@ import { resetTestUser, seedBookmarks, seedCategories, signInPath } from "./test
 /**
  * The Trash screen on a real preview (spec 4.5), against the staging
  * database: a bookmark and a category with a subcategory in Trash, Restore,
- * Delete forever after its Undo notice, and Empty Trash.
+ * Delete forever after its Undo notice, and Empty Trash, which keeps what
+ * another tab moves to Trash meanwhile (Issue 175).
  */
 
 const FOOD = "00000000-0000-4000-8000-00000000f101";
@@ -30,6 +31,11 @@ test("Trash works on the preview", async ({ page }) => {
       id: "00000000-0000-4000-8000-0000000b0102",
       title: "Check other article",
       url: "https://example.com/check-other",
+    },
+    {
+      id: "00000000-0000-4000-8000-0000000b0103",
+      title: "Check late article",
+      url: "https://example.com/check-late",
     },
   ]);
   await page.goto(await signInPath());
@@ -116,23 +122,45 @@ test("Trash works on the preview", async ({ page }) => {
     await dialog.getByRole("button", { name: "Empty Trash" }).click();
     await expect(notice).toContainText("Trash emptied");
     await page.mouse.move(0, 0);
+    // Meanwhile another tab moves something to Trash. It must survive.
+    const other = await page.context().newPage();
+    await other.goto("/");
+    await other
+      .getByRole("list", { name: "Bookmarks" })
+      .getByRole("button", { name: /Check late article/ })
+      .click();
+    await other
+      .getByRole("region", { name: "Bookmark" })
+      .getByRole("button", { name: "More" })
+      .click();
+    await other.getByRole("menuitem", { name: "Move to Trash" }).click();
+    await expect(other.getByRole("status")).toContainText("Moved to Trash");
+    // In Trash for certain, and before Empty Trash has been sent.
+    await expect(async () => {
+      await other.goto("/trash");
+      await expect(other.getByText("2 items, newest first")).toBeVisible({ timeout: 2000 });
+    }).toPass({ timeout: 10_000 });
+    await other.close();
+    await expect(notice).toContainText("Trash emptied");
     await expect(notice).not.toContainText("Trash emptied", { timeout: 25_000 });
     await expect(async () => {
       await page.reload();
-      await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 2000 });
+      await expect(page.getByText("1 item, newest first")).toBeVisible({ timeout: 2000 });
     }).toPass({ timeout: 20_000 });
+    await expect(inTrash).toContainText("Check late article");
+    await expect(inTrash).not.toContainText("Check other article");
     // Issue 113: note what the menu says after moving within the app.
     await side("Library").click();
     await libraryMenu();
     console.log(`Trash count after Empty Trash, in-app: ${await trashItem.textContent()}`);
     await page.keyboard.press("Escape");
     // The reload above can land while the delete is still being saved: the
-    // page may already read "empty" while the frame's count was read just
-    // before (Issue 113). A fresh Library load must show 0.
+    // page may already read "1 item" while the frame's count was read just
+    // before (Issue 113). A fresh Library load must show 1.
     await expect(async () => {
       await page.goto("/");
       await libraryMenu();
-      await expect(trashItem).toContainText("0", { timeout: 2000 });
+      await expect(trashItem).toContainText("1", { timeout: 2000 });
     }).toPass({ timeout: 20_000 });
   });
 });

@@ -339,8 +339,6 @@ test.describe("on the Trash screen", () => {
   });
 
   test("Empty Trash shows 0 at once, then counts what comes after it", async ({ page }) => {
-    // On the phone what comes after it can be deleted with it (Issue 175).
-    test.skip(test.info().project.name === "phone", "Waits for the fix of Issue 175.");
     await page.goto("/");
     await trashOne(page, /hip mobility/);
     await trashOne(page, /Quiet cafés/);

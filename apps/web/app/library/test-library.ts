@@ -106,6 +106,8 @@ type TestChange = {
   favorite?: boolean;
   archived?: boolean;
   trashed?: boolean;
+  /** When it went to Trash, by the server's clock (deleted_at). */
+  trashedAt?: string;
   /** Deleted forever from Trash. */
   gone?: boolean;
   /** The bookmark's tags after adding or removing some. */
