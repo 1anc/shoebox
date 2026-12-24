@@ -46,7 +46,8 @@ function subscribe(tell: () => void) {
  * chips it shows in place and adds later ones after them.
  */
 export function useCategoryGuesses(
-  bookmarkId: string,
+  /** Null before a "+ New" box is saved: nothing to guess from yet. */
+  bookmarkId: string | null,
   /** Null while its details are still coming: then only an open picker asks. */
   title: string | null,
   categories: LibraryCategory[],
@@ -54,12 +55,15 @@ export function useCategoryGuesses(
 ): string[] {
   const known = useSyncExternalStore(
     subscribe,
-    () => fits.get(bookmarkId),
+    () => (bookmarkId ? fits.get(bookmarkId) : undefined),
     () => undefined,
   );
   useEffect(() => {
-    if (title !== null || open) void ask(bookmarkId, title ?? "");
+    if (bookmarkId && (title !== null || open)) void ask(bookmarkId, title ?? "");
   }, [bookmarkId, title, open]);
+  const byUse = () => [...categories].sort((x, y) => y.count - x.count).map((c) => c.id);
+  // Before Save there is no page to guess from: a small library still shows all.
+  if (!bookmarkId) return offerCategories([], byUse());
   if (!known) return [];
   return offerCategories(
     known,
