@@ -119,7 +119,7 @@ describe("pruneTree", () => {
 });
 
 describe("the categories offered for a page (spec 2.1, Issue #137)", () => {
-  const big = ["shopping", "apps", "berlin", "reads", "bread", "rye", "travel"];
+  const big = ["shopping", "apps", "garden", "reads", "bread", "rye", "travel"];
 
   it("offers only the ones that fit, best first", () => {
     expect(offerCategories(["rye", "bread"], big)).toEqual(["rye", "bread"]);
