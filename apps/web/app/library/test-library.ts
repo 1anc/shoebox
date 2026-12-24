@@ -1,4 +1,4 @@
-import type { LibraryBookmark } from "./types";
+import type { LibraryBookmark, LibraryCategory } from "./types";
 
 /**
  * Made-up bookmarks for the browser tests, which run without Supabase. They
@@ -102,7 +102,7 @@ type TestChange = {
   gone?: boolean;
   /** The bookmark's tags after adding or removing some. */
   tags?: LibraryBookmark["tags"];
-  /** The bookmark's categories after Select many added some. */
+  /** The bookmark's categories after the picker or Select many changed them. */
   categories?: LibraryBookmark["categories"];
 };
 
@@ -127,6 +127,23 @@ export async function testServerMood(): Promise<{ fail: boolean }> {
   const slow = Math.min(Number(jar.get("shoebox-slow")?.value) || 0, 10_000);
   if (slow > 0) await new Promise((r) => setTimeout(r, slow));
   return { fail: jar.get("shoebox-fail")?.value === "1" };
+}
+
+/** Categories each test created (by its `shoebox-test` cookie), kept like its changes. */
+const testMadeScopes = new Map<string, LibraryCategory[]>();
+
+/**
+ * The categories the test that sent this request has created. Only tests with
+ * their own `shoebox-test` cookie keep them, so the others never see each
+ * other's new categories.
+ */
+export async function testMadeCategories(): Promise<LibraryCategory[]> {
+  const { cookies } = await import("next/headers");
+  const scope = (await cookies()).get("shoebox-test")?.value ?? "";
+  if (!scope) return [];
+  let made = testMadeScopes.get(scope);
+  if (!made) testMadeScopes.set(scope, (made = []));
+  return made;
 }
 
 /** The changes of the test that sent this request. */

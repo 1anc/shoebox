@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "./diagnostics";
-import { resetTestUser, seedCategories, signInPath } from "./test-user";
+import { resetTestUser, seedBookmarks, seedCategories, signInPath } from "./test-user";
 
 /**
  * Managing categories on a real preview (spec 4.1): the right-click menu and
@@ -140,5 +140,66 @@ test("managing categories works on the preview", async ({ page }) => {
     await page.getByRole("textbox", { name: "Find a category" }).fill("gadg");
     await page.getByRole("list", { name: "Found categories" }).getByRole("link").click();
     await expect(page.getByRole("heading", { level: 1, name: "Check Gadgets" })).toBeVisible();
+  });
+});
+
+test("the category picker shows a change at once and saves it on the preview", async ({ page }) => {
+  const owner = await resetTestUser();
+  await seedCategories(owner, [{ id: FOOD, name: "Check Food", parent_id: null }]);
+  await seedBookmarks(owner, [
+    {
+      id: "00000000-0000-4000-8000-0000000c0101",
+      title: "Check picker article",
+      url: "https://example.com/check-picker",
+    },
+  ]);
+  await page.goto(await signInPath());
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const panel = page.getByRole("region", { name: "Bookmark" });
+  const picker = page.getByRole("dialog", { name: "Categories" });
+
+  await test.step("create a category in the picker and tick an existing one", async () => {
+    await page
+      .getByRole("list", { name: "Bookmarks" })
+      .getByRole("button", { name: /Check picker article/ })
+      .click();
+    await panel.getByRole("tab", { name: /Details/ }).click();
+    await panel.getByRole("button", { name: "Add a category" }).click();
+    const search = picker.getByPlaceholder("Search or create a category");
+    await search.fill("Check Food");
+    await picker.getByRole("button", { name: "Check Food" }).click();
+    await search.fill("Check Pottery");
+    const started = Date.now();
+    await picker.getByRole("button", { name: /Create “Check Pottery”/ }).click();
+    await expect(picker.getByRole("status")).toContainText("Created “Check Pottery”");
+    // Every action shows at once; the server confirms behind it (architecture pattern 14).
+    const onScreen = Date.now() - started;
+    console.log(`Create in picker: on screen after ${onScreen} ms`);
+    test.info().annotations.push({
+      type: "timing",
+      description: `Create in picker: on screen after ${onScreen} ms`,
+    });
+    expect(onScreen, "the screen must change before the server answers").toBeLessThan(500);
+    await picker.getByRole("button", { name: "Done" }).click();
+    await expect(panel.getByText("Check Pottery", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Check Food", { exact: true })).toBeVisible();
+  });
+
+  await test.step("the server kept both", async () => {
+    await page.waitForTimeout(3000);
+    await expect(async () => {
+      await page.goto("/");
+      await nav.getByRole("link", { name: /Check Pottery/ }).click();
+      await expect(page.getByRole("list", { name: "Bookmarks" })).toContainText(
+        "Check picker article",
+        {
+          timeout: 3000,
+        },
+      );
+    }).toPass({ timeout: 20_000 });
+    await nav.getByRole("link", { name: /Check Food/ }).click();
+    await expect(page.getByRole("list", { name: "Bookmarks" })).toContainText(
+      "Check picker article",
+    );
   });
 });

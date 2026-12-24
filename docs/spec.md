@@ -106,7 +106,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
 2. A small save sheet slides up showing:
    - the title, or the link while the title is unknown
    - categories: suggested chips (from recent and frequent categories) plus a category search
-     - Typing in the search box filters all categories instantly, even offline. Nested ones show their path, such as "Food › Recipes". Tap to tick, and any number can be ticked.
+     - Typing in the search box filters all categories instantly, even offline. Nested ones show their path, such as "Food › Recipes". Tap to tick, and any number can be ticked. While the picker is open, the chips stay where they are when ticked or unticked, so ticking several in a row never moves the next one (added 2026-12-23).
      - If no category matches exactly, the top result is "+ Create '(typed name)'". One tap creates it and ticks it. It is created at the top level, with an "inside…" option to pick a parent. Several new categories can be created this way. After creating, a "Created '(name)'" line offers an optional "Choose icon" button; it opens the icon picker with Skip and Use this icon (the owner, 2026-12-15). Without an icon, the category shows a folder.
      - The same picker is used in the Vivaldi popup and when editing any bookmark.
      - "Browse all" opens the full category list (most of the screen, search box at the top) as an indented tree: icon and name per category, a ▸ arrow to expand or collapse those with children, and children indented under their parent. Tapping the name ticks it.

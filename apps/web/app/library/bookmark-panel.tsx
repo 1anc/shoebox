@@ -171,7 +171,7 @@ export function BookmarkPanel({
       </div>
       {isNote ? (
         <div className="min-h-0 flex-1 overflow-y-auto">
-          <DetailsTab bookmark={b} categories={categories} onShowTag={showTag} />
+          <DetailsTab bookmark={b} categories={categories} act={act} onShowTag={showTag} />
         </div>
       ) : (
         <UnderlineTabs
@@ -218,7 +218,7 @@ export function BookmarkPanel({
               className={`${PANE} overflow-y-auto`}
             >
               {near("details") ? (
-                <DetailsTab bookmark={b} categories={categories} onShowTag={showTag} />
+                <DetailsTab bookmark={b} categories={categories} act={act} onShowTag={showTag} />
               ) : null}
             </UnderlineTabsContent>
           </div>
