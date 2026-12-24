@@ -307,16 +307,22 @@ test("after Clear all, keyboard focus stays in the filter row, on Filters", asyn
   await expect(row.getByRole("button", { name: /^Filters/ })).toBeFocused();
 });
 
-test("on a phone every chip and Clear all stay in sight, even with many filters on", async ({
+test("on a phone the chips scroll sideways: a fade shows there's more, and a tapped chip slides into view", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 360, height: 780 });
-  await page.goto("/?notes=1&favorite=1&type=reddit&type=video&cat=homelab&cat=bread&needs=1");
+  await page.goto("/?notes=1&type=reddit&cat=homelab&cat=bread");
   const row = page.getByRole("toolbar", { name: "Filters" });
-  for (const chip of await row.getByRole("button").all()) {
-    const box = (await chip.boundingBox())!;
-    expect(box.x).toBeGreaterThanOrEqual(0);
-    expect(box.x + box.width).toBeLessThanOrEqual(360);
-  }
+  const fade = row.locator("xpath=following-sibling::div[1]");
+  await expect(fade).toHaveAttribute("data-more", "true");
+  // Needs details starts partly or wholly off screen; tapping it brings it all in.
+  const needs = row.getByRole("button", { name: "Needs details" });
+  await needs.scrollIntoViewIfNeeded();
+  await needs.click();
+  const on = row.getByRole("button", { name: "Remove filter Needs details" });
+  await expect(on).toBeInViewport({ ratio: 1 });
+  // At the end of the row the fade goes.
+  await row.evaluate((e) => (e.scrollLeft = e.scrollWidth));
+  await expect(fade).not.toHaveAttribute("data-more", "true");
   await expect(row.getByRole("button", { name: "Clear all" })).toBeInViewport({ ratio: 1 });
 });

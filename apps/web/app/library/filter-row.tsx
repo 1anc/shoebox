@@ -20,7 +20,7 @@ import {
   type ContentType,
   type Filters,
 } from "@shoebox/core/search/filters";
-import { useRef } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type RefObject } from "react";
 import { Chip } from "@shoebox/ui/shoebox/chip";
 import { typeIcon, type BookmarkType } from "@shoebox/ui/shoebox/type-icon";
 import { categoryIcon } from "./category-icon";
@@ -156,75 +156,118 @@ export function FilterRow({
   const on = countFilters(filters);
   // Clear all disappears once pressed: keyboard focus moves to Filters.
   const filtersButton = useRef<HTMLButtonElement>(null);
-  // The row wraps rather than scrolling sideways, so every chip and Clear
-  // all stay in sight on a phone (the owner's pick, 2026-12-24).
+  // One row that scrolls sideways (the owner's pick, 2026-12-24): a fade at
+  // the right edge shows there is more, and a tapped chip slides fully into view.
+  const scroller = useRef<HTMLDivElement>(null);
+  const more = useMoreToTheRight(scroller);
+  const showTapped = (e: MouseEvent) => {
+    const chip = (e.target as Element).closest("button");
+    requestAnimationFrame(() =>
+      chip?.isConnected ? chip.scrollIntoView({ block: "nearest", inline: "nearest" }) : null,
+    );
+  };
   return (
-    <div
-      role="toolbar"
-      aria-label="Filters"
-      className="flex flex-wrap items-center gap-space-2 px-gutter pt-space-3 pb-space-1"
-    >
-      <Chip
-        variant="quiet"
-        ref={filtersButton}
-        label="Filters"
-        icon={SlidersHorizontal}
-        count={on || undefined}
-        aria-label={on ? `Filters, ${on} on` : "Filters"}
-        aria-haspopup="dialog"
-        aria-pressed={undefined}
-        onClick={onOpenPanel}
-      />
-      {chips
-        .filter((c) => !quickKeys.has(c.key))
-        .map((c) => (
-          <Chip
-            key={c.key}
-            variant="quiet"
-            selected
-            removable
-            label={c.label}
-            icon={c.icon}
-            aria-pressed={undefined}
-            aria-label={`Remove filter ${c.label}`}
-            onClick={() => onChange(c.without)}
-          />
-        ))}
-      {quick.map((q) => {
-        const active = chips.find((c) => c.key === q.key);
-        return active ? (
-          <Chip
-            key={q.key}
-            variant="quiet"
-            selected
-            removable
-            label={q.label}
-            icon={q.icon}
-            aria-pressed={undefined}
-            aria-label={`Remove filter ${q.label}`}
-            onClick={() => onChange(active.without)}
-          />
-        ) : (
-          <Chip
-            key={q.key}
-            variant="quiet"
-            label={q.label}
-            icon={q.icon}
-            onClick={() => onChange(q.add(filters))}
-          />
-        );
-      })}
-      {chips.length ? (
+    <div className="relative">
+      <div
+        ref={scroller}
+        role="toolbar"
+        aria-label="Filters"
+        onClickCapture={showTapped}
+        className="-mx-gutter flex items-center gap-space-2 overflow-x-auto scroll-px-gutter px-gutter pt-space-3 pb-space-1 [scrollbar-width:none]"
+      >
         <Chip
           variant="quiet"
-          label="Clear all"
+          ref={filtersButton}
+          label="Filters"
+          icon={SlidersHorizontal}
+          count={on || undefined}
+          aria-label={on ? `Filters, ${on} on` : "Filters"}
+          aria-haspopup="dialog"
           aria-pressed={undefined}
-          onClick={() => {
-            onChange(noFilters);
-            filtersButton.current?.focus();
-          }}
+          onClick={onOpenPanel}
         />
-      ) : null}
+        {chips
+          .filter((c) => !quickKeys.has(c.key))
+          .map((c) => (
+            <Chip
+              key={c.key}
+              variant="quiet"
+              selected
+              removable
+              label={c.label}
+              icon={c.icon}
+              aria-pressed={undefined}
+              aria-label={`Remove filter ${c.label}`}
+              onClick={() => onChange(c.without)}
+            />
+          ))}
+        {quick.map((q) => {
+          const active = chips.find((c) => c.key === q.key);
+          return active ? (
+            <Chip
+              key={q.key}
+              variant="quiet"
+              selected
+              removable
+              label={q.label}
+              icon={q.icon}
+              aria-pressed={undefined}
+              aria-label={`Remove filter ${q.label}`}
+              onClick={() => onChange(active.without)}
+            />
+          ) : (
+            <Chip
+              key={q.key}
+              variant="quiet"
+              label={q.label}
+              icon={q.icon}
+              onClick={() => onChange(q.add(filters))}
+            />
+          );
+        })}
+        {chips.length ? (
+          <Chip
+            variant="quiet"
+            label="Clear all"
+            aria-pressed={undefined}
+            onClick={() => {
+              onChange(noFilters);
+              filtersButton.current?.focus();
+            }}
+          />
+        ) : null}
+      </div>
+      <div
+        aria-hidden
+        data-more={more || undefined}
+        className="pointer-events-none absolute inset-y-0 -right-gutter w-space-8 bg-linear-to-r from-transparent to-(--bg) opacity-0 transition-opacity data-more:opacity-100"
+      />
     </div>
   );
+}
+
+/** Whether a row that scrolls sideways has more out of sight on the right. */
+function useMoreToTheRight(ref: RefObject<HTMLDivElement | null>): boolean {
+  const [more, setMore] = useState(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const check = () => setMore(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+    check();
+    el.addEventListener("scroll", check, { passive: true });
+    const sizes = new ResizeObserver(check);
+    sizes.observe(el);
+    for (const child of el.children) sizes.observe(child);
+    const changes = new MutationObserver(() => {
+      for (const child of el.children) sizes.observe(child);
+      check();
+    });
+    changes.observe(el, { childList: true });
+    return () => {
+      el.removeEventListener("scroll", check);
+      sizes.disconnect();
+      changes.disconnect();
+    };
+  }, [ref]);
+  return more;
 }
