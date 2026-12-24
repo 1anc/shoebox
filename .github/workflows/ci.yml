@@ -1,6 +1,7 @@
 name: CI
 
-# Runs on every pull request and on main. Merging is blocked if any step fails.
+# Runs on every pull request and on main. GitHub doesn't block
+# merging when something fails, so look for red before merging.
 on:
   pull_request:
   push:
@@ -11,13 +12,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  check:
+  # The browser tests take most of the time, so they run side by side with the
+  # rest, on GitHub's standard machines (free for a public repository). "check",
+  # at the end, sums up these four. The jobs below it report for themselves.
+  changes:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 2
+    outputs:
+      text_only: ${{ steps.changes.outputs.text_only }}
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 2 # the pull request's merge commit and main, to compare them
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Text-only script tests
+        run: node --test scripts/text-only.test.mjs
+      # A pull request that changes only text (docs/ and CLAUDE.md) skips the
+      # browser tests. If this step fails or says nothing, they run.
+      - name: Does this change only text?
+        id: changes
+        # Only against main: one built on another branch could bring that
+        # branch's code along later without a new run.
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        continue-on-error: true
+        timeout-minutes: 1
+        run: node scripts/text-only.mjs | tee -a "$GITHUB_OUTPUT"
+      - name: Browser tests skipped, only text changed
+        if: steps.changes.outputs.text_only == 'true'
+        run: echo "::notice::Only text changed (docs/ and CLAUDE.md), so the browser tests were skipped."
+
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -34,27 +64,75 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
-      - name: Text-only script tests
-        run: node --test scripts/text-only.test.mjs
-      # A pull request that changes only text (docs/ and CLAUDE.md) skips the
-      # browser tests. If this step fails or says nothing, they run.
-      - name: Does this change only text?
-        id: changes
-        # Only against main: one built on another branch could bring that
-        # branch's code along later without a new run.
-        if: github.event_name == 'pull_request' && github.base_ref == 'main'
-        continue-on-error: true
-        timeout-minutes: 1
-        run: node scripts/text-only.mjs | tee -a "$GITHUB_OUTPUT"
-      - name: Browser tests skipped, only text changed
-        if: steps.changes.outputs.text_only == 'true'
-        run: echo "::notice::Only text changed (docs/ and CLAUDE.md), so the browser tests were skipped."
+
+  browser-web:
+    # Playwright shares the test files out over the parts, so a new test file
+    # needs nothing here. When a part takes over 5 minutes, add a part.
+    name: browser-web (${{ matrix.part }} of ${{ strategy.job-total }})
+    needs: changes
+    # Skipped only when "changes" says it is text, never because it failed.
+    if: ${{ !cancelled() && needs.changes.outputs.text_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false # one failing part doesn't hide what fails in the others
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter web build
+      - run: pnpm --filter web exec playwright install --with-deps chromium
       - name: Browser tests (with accessibility scan)
-        if: steps.changes.outputs.text_only != 'true'
+        run: pnpm --filter web test:e2e --shard=${{ matrix.part }}/${{ strategy.job-total }}
+
+  browser-extension:
+    needs: changes
+    if: ${{ !cancelled() && needs.changes.outputs.text_only != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter extension build
+      - run: pnpm --filter extension exec playwright install --with-deps chromium
+      - name: Browser tests
+        run: pnpm --filter extension test:e2e
+
+  check:
+    # Green only when every part above passed. A part that failed, was
+    # cancelled or ran out of time makes this fail. The browser tests may be
+    # skipped, but only when the change is text only.
+    needs: [changes, code, browser-web, browser-extension]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Every part passed
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          CODE: ${{ needs.code.result }}
+          WEB: ${{ needs.browser-web.result }}
+          EXTENSION: ${{ needs.browser-extension.result }}
+          TEXT_ONLY: ${{ needs.changes.outputs.text_only }}
         run: |
-          pnpm --filter web exec playwright install --with-deps chromium
-          pnpm --filter web test:e2e
-          pnpm --filter extension test:e2e
+          echo "changes: $CHANGES, code: $CODE, browser-web: $WEB, browser-extension: $EXTENSION, text only: ${TEXT_ONLY:-no answer}"
+          browser=success
+          if [ "$TEXT_ONLY" = "true" ]; then browser=skipped; fi
+          if [ "$CHANGES $CODE $WEB $EXTENSION" != "success success $browser $browser" ]; then
+            echo "::error::A part of the checks failed, was cancelled or didn't run. See the parts in this run."
+            exit 1
+          fi
 
   privacy:
     # No personal details of the owner in the code or in commit authors. The

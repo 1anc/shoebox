@@ -203,9 +203,9 @@ That is 28 tables in all. Every table of user data, link tables included, has `o
 - Database tests for the privacy rules (`MU-1`) and the worker helper.
 - A speed check of the library list and search against a database with about 9,000 made-up bookmarks (the preview check). They belong to their own test account; on staging they stay between runs, so each run doesn't make and delete them again.
 - The preview check, started by hand: real-browser tests of the built app with a temporary Supabase database made for that run, or with staging as the last check of changes to the database, sign-in, file storage, or how lists, search or filters are read.
-- PR checks stay under about 3 minutes, to save GitHub minutes. The Android APK is built only for releases, and each release gets a short manual checklist on the owner's phone.
+- The browser tests run side by side on GitHub's free standard machines, and the `check` job sums them up with the type check, linter, unit tests and build: red if any part failed, was cancelled or ran out of time. The other checks report for themselves. A pull request's checks take about 4 minutes; when a part takes over 5, split it further (`.github/workflows/ci.yml`). The Android APK is built only for releases, and each release gets a short manual checklist on the owner's phone.
 - Dependabot security alerts are on.
 - Awkward cases have tests: the app killed mid-save, the signal dropping mid-upload, the same link shared twice within a second, very long text, emoji and umlauts, redirect chains, paywalls, dead sites, sites refusing the Page tab, oversized files, an expired sign-in email, a device signed out while offline, restoring a bookmark whose category was deleted, and the AI limit running out mid-import.
 - Android release checklist (about 10 minutes on the owner's foldable phone): install over the old version, still signed in, save from Chrome, YouTube and Reddit, save offline, fold and unfold during a save, open a reminder, check Settings › Phone and Background work.
 - Every migration is first run on staging loaded with last night's live backup.
-- Merging is blocked if any check fails.
+- Nothing is merged while a check is red. GitHub doesn't enforce this.
