@@ -21,7 +21,7 @@ import {
 import { EmptyState } from "@shoebox/ui/empty-state";
 import { cn } from "@shoebox/ui/lib/utils";
 import { bookmarkOpened } from "./actions";
-import { applyBookmarkChange } from "./bookmark-changes";
+import { applyBookmarkChange, applyInFavorites } from "./bookmark-changes";
 import { BookmarkPanel } from "./bookmark-panel";
 import { BookmarkRow } from "./bookmark-row";
 import { LibrarySearch } from "./library-search";
@@ -106,7 +106,7 @@ export function AppShell({
     place?.id ?? "library",
     listed,
     loadedAt,
-    applyBookmarkChange,
+    !query && onlySwitch(serverFilters) === "favorite" ? applyInFavorites : applyBookmarkChange,
   );
   const filtering = countFilters(address.filters) > 0;
   // Favorites and Archive are the Library with one switch on (spec 4.5).

@@ -84,7 +84,7 @@ export function UndoNotice({
         "fixed inset-x-space-4 bottom-space-4 z-(--z-toast) mx-auto w-fit",
         !text && !waiting && !choice && "sr-only",
         // A question never sits on top of a dialog that is open.
-        !text && !waiting && "[body:has([role=dialog][data-state=open])_&]:invisible",
+        !text && !waiting && "[body:has([role=dialog][data-state=open])_&]:hidden",
         className,
       )}
     >

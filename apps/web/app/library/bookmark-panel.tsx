@@ -93,7 +93,7 @@ export function BookmarkPanel({
 
   function star() {
     act({
-      change: { id: b.id, set: { favorite: !favorite } },
+      change: { id: b.id, set: { favorite: !favorite }, row: b },
       run: () =>
         send(
           `${favorite ? "Take the star off" : "Star"} “${b.title}”`,

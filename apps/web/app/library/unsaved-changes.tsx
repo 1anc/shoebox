@@ -49,6 +49,8 @@ export function UnsavedChanges({
   say: (change: Change) => void;
 }) {
   const save = useRef<HTMLButtonElement>(null);
+  /** What had the focus before, usually the notice's button. */
+  const from = useRef<HTMLElement | null>(null);
   const one = changes.length === 1 ? changes[0]! : null;
   const ids = changes.map((c) => c.id);
   const refused = changes.some((c) => c.why);
@@ -76,12 +78,14 @@ export function UnsavedChanges({
         // Enter must never throw something away by accident.
         onOpenAutoFocus={(e) => {
           e.preventDefault();
+          from.current = document.activeElement as HTMLElement | null;
           save.current?.focus();
         }}
         onCloseAutoFocus={(e) => {
-          // The notice it was opened from is gone once something was chosen.
-          if (outbox.read().asking.length) return;
           e.preventDefault();
+          // The notice it was opened from is gone once something was chosen.
+          const back = outbox.read().asking.length ? from.current : null;
+          if (back?.isConnected) return back.focus();
           const title = document.querySelector<HTMLElement>("main h1");
           if (title) title.tabIndex = -1;
           title?.focus({ preventScroll: true });

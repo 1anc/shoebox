@@ -337,7 +337,13 @@ export function SelectionBar({
     const star = (on: boolean) =>
       on ? `Star ${count(these.length)}` : `Take the star off ${count(these.length)}`;
     act({
-      change: { many: these.map((id) => ({ id, set: { favorite: want } })) },
+      change: {
+        many: these.map((id) => ({
+          id,
+          set: { favorite: want },
+          row: list.find((b) => b.id === id),
+        })),
+      },
       run: () => send(star(want), "favoriteMany", these, want),
       text: want
         ? `Added ${count(these.length)} to Favorites`

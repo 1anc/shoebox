@@ -109,12 +109,13 @@ test("a hung change doesn't hold up moving around, or other changes", async ({ p
   await page.route(CHANGES, (route) => (++hung === 1 ? new Promise(() => {}) : route.fallback()));
   await fromMenu(page, title, "Archive");
   await expect(status(page, "Archived")).toBeVisible();
-  await page
-    .getByRole("link", { name: /^Inbox/ })
-    .filter({ visible: true })
-    .first()
-    .click();
-  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible({
+  const go = (name: RegExp) =>
+    page.getByRole("link", { name }).filter({ visible: true }).first().click();
+  // The phone has no Inbox link on screen, so there it is a category.
+  if (info.project.name === "phone") await go(/^Categories/);
+  const place = info.project.name === "phone" ? "Food" : "Inbox";
+  await go(new RegExp(`^${place}`));
+  await expect(page.getByRole("heading", { level: 1, name: place })).toBeVisible({
     timeout: 3000,
   });
   const second = page.waitForResponse(CHANGES, { timeout: 3000 });
@@ -330,7 +331,7 @@ test("Restore and Delete forever say what happened when nothing answers (Issue #
   await page.getByRole("menuitem", { name: "Delete forever" }).click();
   await expect(status(page, "Deleted forever")).toBeVisible(AT_ONCE);
   // The notice goes after 15 seconds, and only then is it deleted.
-  await expect(status(page, LATE)).toBeVisible({ timeout: 30_000 });
+  await expect(status(page, "Not deleted yet. Checking…")).toBeVisible({ timeout: 30_000 });
   await back();
   await expect(status(page, /Not done: Delete “.*” forever. Nothing was deleted./)).toBeVisible({
     timeout: 10_000,

@@ -4,7 +4,12 @@ import { revalidatePath } from "next/cache";
 import { createSupabase } from "@/lib/supabase/server";
 import { addTag, removeTag } from "./tag-actions";
 import { testCategories } from "./load";
-import { changedTestLibrary, testChanges, testServerMood } from "./test-library";
+import {
+  changedTestLibrary,
+  testChanges,
+  testMadeCategories,
+  testServerMood,
+} from "./test-library";
 import type { TagRef } from "./types";
 
 /**
@@ -37,12 +42,13 @@ async function testLinks(links: AddedLink[], add: boolean): Promise<Done> {
   if ((await testServerMood()).fail) return refused;
   const changes = await testChanges();
   const now = await changedTestLibrary();
+  const all = [...testCategories, ...(await testMadeCategories())];
   for (const b of now) {
     const mine = links.filter((l) => l.bookmark_id === b.id).map((l) => l.category_id);
     if (!mine.length) continue;
     const kept = b.categories.filter((c) => !c.id || !mine.includes(c.id));
     const added = add
-      ? testCategories
+      ? all
           .filter((c) => mine.includes(c.id) && !b.categories.some((h) => h.id === c.id))
           .map((c) => ({ id: c.id, name: c.name, icon: c.icon }))
       : [];
