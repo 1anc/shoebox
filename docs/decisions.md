@@ -15,6 +15,118 @@ Entries from before 2026-12-18 were moved here from the old single file. Their t
 
 ---
 
+**2026-12-24: Each preview check makes its own temporary database, instead of waiting for the shared staging one.**
+
+The owner chose this from four options (Issue #158). Every run used to sign in as the same test user in staging, so only one could run at a time. A run takes about 6 minutes; on 2026-12-23 between 19:00 and 21:00 UTC the typical run waited 8.5 minutes first, and the longest wait that week was 18.5 minutes. Staging also pauses for several seconds now and then (Issue #60), which failed some runs for no fault of the change.
+
+Now a run starts Supabase's own local version (database, sign-in and data address, `supabase start`) on its GitHub machine, with the branch's migrations, and throws it away afterwards. It costs nothing on a public repository, uses no Vercel time, and gets no key to the staging database. A staging run and a run of only some checks show under their own names on the pull request, so their pass can't cover a failed full run. Files still go to the staging bucket, under new owner ids that are emptied when the run ends.
+
+Not chosen: only running related steps (a good habit, but the line stays), several test users in staging (the job worker takes any user's jobs, so runs would take each other's), and only making the checks faster.
+
+Downsides:
+
+- It doesn't show problems that only happen on Supabase's own servers: their settings, limits, pauses and distance. So a change to the database, sign-in, file storage, or how lists, search or filters are read gets its last full run with `database` set to `staging`, which still goes one at a time. Applying new migrations to staging on every pull request (`database.yml`) is unchanged.
+- The branch is tested with its own migrations only, not with those of other open pull requests. Staging has them all.
+- The database is close and fast, so a mistake that only shows when the server is slow is less likely to turn up by chance. The big-library speed check keeps its 1.5 s limit, but its queries take about half as long there as on staging, so a slowdown can hide. The slowed-down tests in `apps/web/e2e` cover that on purpose.
+
+---
+
+**2026-12-24: A pull request that changes only text skips the browser tests.** The owner agreed, because a text-only pull request (#150) waited about 7 minutes for its checks, and nearly 6 of those were browser tests that text can't affect. Text means `.md` files in `docs/` and the main `CLAUDE.md`. Any other file, or any doubt about what changed, runs everything. Every other check still runs, and so does everything on main.
+
+The step is skipped inside the `check` job instead of with a workflow path filter, so `check` still reports a result and "all checks passed" still arrives. The comparison is our own small script (`scripts/text-only.mjs`), not a ready-made GitHub action, so no outside code is added. Issue #157.
+
+---
+
+**2026-12-24: An emulator test checks that an installed app is offered the next build, against a stand-in for GitHub.**
+
+Why: build 24 was never offered build 29 (Issue #140), and no check noticed, because the checks only looked at the release and never at a phone. Now every pull request that touches the Android app installs it on an emulator and opens it, with a newer build waiting (Issue #149).
+
+- The test never touches the real releases. A separate build type (`updateCheck`) looks for updates on the machine running the emulator. The apps we hand out can't be pointed elsewhere: their address is fixed when they are built, and the workflow checks that both addresses are GitHub's.
+- It runs in its own job, without the signing key and with read-only access to the repository. The app under test is signed with a throwaway key.
+- The phone's clock is moved forward instead of waiting out the app's 5-minute retry.
+- A failure shows on the pull request. It doesn't stop a build started by hand from `main`, because waiting for it would add about 7 minutes to every build.
+- Not covered: the live app while signed in (the test uses the test app, signed out), downloading and installing the update, and an app that is only ever used from the share sheet. Only the app's main screen looks for updates today (Issue #143), so the test checks that sharing first doesn't get in the way of the offer.
+
+---
+
+**2026-12-24: Every thread follows the same steps from request to hand-over, and what our checks miss is kept in a short lessons list.** The owner kept finding basic problems that passing tests hadn't caught: quick filters vanished once one was picked, a bar covered part of the list, and category suggestions didn't fit new sites. Some screens were also built first and corrected afterwards. The owner agreed to these rules, now in CLAUDE.md:
+
+- One change per thread, so nothing gets buried in a long one. Downside: more threads to look through.
+- Agree what "done" means before building, with a clickable mock-up and a short list. Downside: more for the owner to look at first, and building starts later.
+- Use the change the way the owner would, read real results one by one, and have reviewers who didn't build it check it. Downside: each change takes longer.
+- After a miss, find the gap and add a test. What a test cannot fully cover yet becomes a lesson.
+
+Lessons are one file each in `docs/lessons/`, like the decision files, so pull requests don't clash. There is no joined-up page to rebuild, because the list stays short. A lesson is deleted once a test covers it.
+
+---
+
+**2026-12-24: A Reddit bookmark that is still waiting for its details takes them from its captured post (the comments the phone or Vivaldi read), in the enrich module, whichever of the two finishes first.**
+
+Why: Reddit refuses its share links (`/r/<sub>/s/<code>`) to Shoebox's server (live log: 403). A share link from a Reddit app therefore stayed "Needs details" with its share address as the title, even though the phone had read the post a minute later. The capture already holds the post's real title, subreddit and id in `reddit_posts`, so `fillFromCapturedPost` uses them. It runs when a capture is kept, and in the details job when Reddit refuses it, so the order doesn't matter. The details job never turns a "done" bookmark back into "needs details".
+
+A first version sent the page's `<head>` from the phone and reused Vivaldi's auto-fill route. QA, the tech lead and security reviewed it before hand-over, and it was dropped for three reasons:
+- It failed when the phone finished before the server's own try.
+- It sent up to 200 kB per capture over mobile data.
+- It trusted a page address that wasn't checked against the captured post.
+
+A second review tightened it:
+- A share link takes the post's key only if the capture has a well-formed post id and the same subreddit the share link names. The device's word is otherwise trusted on purpose, because it writes only to its owner's own bookmark.
+- The subreddit becomes the site name only in the form `r/<name>` or `u/<name>`. The title is cleaned to one line of at most 300 characters.
+- A stand-in title is replaced: none, the address itself, Reddit's general title, or words made from the address. A title the owner typed is kept.
+- The update applies only if the title and state are unchanged since they were read.
+- A share link with no title waits for the capture before AI suggestions are asked for, since those are asked only once per bookmark.
+- The worker's final "needs details" never undoes a "done".
+
+---
+
+**2026-12-24: The category picker's guesses are scored in the database from the page's own words and its site, not by AI.** (Issue #137, spec 2.1)
+
+`category_guesses()` compares one page with everything filed before. A first version only knew sites: for a site never saved before, it fell back to the last used and biggest categories, and the owner found those suggestions useless.
+
+How often the right category was offered, replaying a year of real saves:
+
+| | Guesses shown | All pages | Sites never saved before |
+| --- | --- | --- | --- |
+| The 6 biggest (before) | 6 | 20% | |
+| Site, then last used, then biggest | 6 | 61% | 40% |
+| Words, name and site (this) | about 2 | 62% | 45% |
+
+- A word counts only as far as a category has it more often than the whole library does. Without that, the biggest categories were offered on almost every page.
+- Weak guesses are left out: the first needs 1.5 points, each next one 2.5 and half of the best one's, and at most 4 show. A looser version offered the right category more often (70%) with 3 chips, but read one by one, about half of those chips had nothing to do with the page. The stricter one cut unrelated chips by about two thirds. The owner's complaint was about the unrelated ones.
+- A category name counts only when all of it is on the page ("new" is not "New apartment"), and for half when only the description or note has it.
+- No AI: it answers at once, costs nothing, and works before the AI's own suggestions arrive. Those keep their amber chips (spec 4.4).
+- Asked per bookmark, when the Details tab or the save sheet opens, so the answer is there before the picker is. It takes about 0.1 to 0.2 s on a library of 9,000 bookmarks, and text is cut to size so a very wordy page can't make it take long.
+- Asked with a plain request instead of a server action. Next.js sends server actions one at a time, so a slow guess held up the save after it.
+- Leaving out German filler words as well as English ones made no difference in the replay, so only the English ones are left out.
+- Downside: a page in words the library has never seen, or with only a brand name for a title, gets few guesses or none, and about a third of the guesses still don't fit, mostly on pages with long descriptions.
+- `category_habits()`, from the first version, is not used by the web app. It stays for the phone's sheet and the Vivaldi popup, which need a small copy to guess offline (next part of Issue #137).
+
+---
+
+**2026-12-24: The phone's "Update available" check reads a small `latest.txt` file through GitHub's plain download address instead of GitHub's API.**
+
+Why: the owner's phone (build 24) was never offered build 29, hours after it was published, while the release itself was correct. GitHub's API lets a caller that isn't signed in make only 60 requests an hour per internet address. Phone carriers and hotel networks put many people behind one address, so the limit can be used up by others, and the app then silently waits another hour. This is a likely cause, but it couldn't be confirmed from the phone. The download address (`github.com/<repo>/releases/download/<tag>/<file>`) has no such hourly limit. The Android workflow now uploads `latest.txt` (the release notes line, then the APK's name) next to the APK on `android-<app>-latest`. The app still asks the API if that file is missing, so a release made before this change still works. A fixed-name APK was considered, but the app needs the build number before downloading 1.5 MB.
+
+Reviewed before hand-over by QA, the tech lead and security. Their points that changed the code:
+- A check that hears nothing (no signal, a wifi login page, GitHub busy) used to cost a whole hour. It now retries after 5 minutes, which may matter as much as the API limit.
+- Each check logs only its outcome (an HTTP status, or the API calls left), so a missed update can be explained next time.
+- `latest.txt` is trusted only in the exact shape the workflow writes. A file in any other shape, or one over 4 kB, makes the app ask the API instead.
+- The workflow reads the file back from the download address and fails if the app couldn't read it.
+
+The build-number check isn't what stops a downgrade or a foreign file. Android's installer refuses an older version code, or an APK not signed with the app's key, whatever `latest.txt` says.
+
+---
+
+**2026-12-23: On GitHub's machine, the preview check waits up to 15 seconds for the server, and each check first lets the previous check's background jobs finish.**
+
+Since the preview check moved off Vercel (2026-12-21), the app under test runs on a GitHub machine in the US, while the staging database is in Frankfurt. Every database call crosses the Atlantic, so server answers take about 2.5 times as long as on Vercel, which sits next to the database. For example, Archive's server answer went from about 1 s to about 2.6 s, and a page load sometimes took more than 5 s. Many checks waited Playwright's default 5 s for the server and failed at random (PRs 119, 125 and 133 on 2026-12-23). The waits for the server are now 15 s there, and still 5 s on Vercel. The checks that something shows at once measure that on their own (under 500 ms), so they are as strict as before.
+
+The app also runs every background job in that one server. A job one check started (details, icons, AI tags) could still be running when the next check cleared the test account. The clearing then waited on its rows and timed out (Issue #136), and the job wrote into the next check's fresh data. Clearing now removes the jobs nobody has started, waits up to 60 s for the started ones, and tries a timed-out delete once more.
+
+The live app is not affected: on Vercel it runs next to the database.
+
+---
+
 **2026-12-21: The preview check runs the app on GitHub's machine, not on Vercel.**
 
 Vercel's free plan allows 4 hours of Active CPU per 30 days, and warned at 75% a week after the app went up. Going over it pauses every project, the live app included, and Vercel doesn't switch a paused free team back on by itself ([Vercel's docs](https://vercel.com/docs/functions/usage-and-pricing)). The preview check browsed Vercel previews with a real browser, 49 times on 2026-12-21 alone. GitHub's machines are free for a public repository.
@@ -26,6 +138,14 @@ Downsides:
 - Problems that only happen on Vercel (its time limits, its network, its region) are not caught by the default run.
 - The job clock check is skipped without an address, because Supabase can only call a public one. The default run also points staging's clock at nowhere, so an old preview is no longer woken to do its jobs. Retries on staging therefore don't run by themselves between checks.
 - The AI steps use the stand-in, because only Vercel has the AI key.
+
+---
+
+**2026-12-21: The phone app asks Android once for permission to show notifications, and the Reddit reader restarts if Reddit reloads its page.**
+
+Android 13 and later hide an app's notifications until the person allows them, so the "Saving comments…" notification (spec 3) never showed on the owner's phone (bug #127). The app now asks once, when it opens. If the owner says no, comments are still saved, just without the notification, and the app doesn't ask again (Android also stops showing the question after two refusals).
+
+The same day, one of two shared posts timed out with no comments. The reader is put into Reddit's page, and a reload of that page throws it away. The app now notices a page with no reader and starts it again, up to 4 times. A timeout is tried again later instead of being reported at once.
 
 ---
 
@@ -293,6 +413,15 @@ Why: the owner chose "ask, then also Undo" for Empty Trash (design decision 110,
 - The notes and code comments call the owner "the owner" (or "1anc", their GitHub name), never by name. They also name no email, phone model, home city or time zone, and give no facts about the owner's real library. Tests use made-up places (Paris, Norway) and the Europe/Paris time zone.
 - The phone app's signing key is no longer kept in the code. It lives only in GitHub's secrets (`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`), and the test app and the live app both use it. The owner chose to keep today's key (option 1 of 2), so nothing on the phone has to be reinstalled. The other option was a new key, which means uninstalling once. The Phase 0 test key was removed too, so the Phase 0 app can't be built until a key is added.
 - Why a fresh copy instead of rewriting the old history: old pull requests, issues and their discussions would still show the details, and only GitHub Support can remove the hidden copies.
+
+---
+
+**2026-12-18: Select many (Issue #11, spec 4.5).**
+- Bulk changes are server actions that take a list of bookmark ids (`apps/web/app/library/bulk-actions.ts`) and return what they changed, so Undo reverses exactly that: the category links that were new, the bookmarks that didn't have the tag yet.
+- The selection bar's "last 3 categories" are remembered on the device (like the icon picker's Recent row), until the Save history (#16) can say which categories were used last.
+- Undoing "Add tag" marks the new links removed, like × on a tag. A later AI tagger then won't add that tag to those bookmarks (TAG-1). That is the cautious side: AI never undoes the owner's choice.
+
+Why: spec 4.5 and design-decisions.md (selection bar, Shift- and Ctrl-click, right-click Add to category).
 
 ---
 
