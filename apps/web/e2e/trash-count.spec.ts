@@ -338,6 +338,56 @@ test.describe("on the Trash screen", () => {
     await expectCount(page, 1);
   });
 
+  // Found in review: the second press replaced the first notice, which deleted at once.
+  for (const how of ["a double-click", "a held Enter key"] as const)
+    test(`${how} on Empty Trash still leaves its Undo`, async ({ page }) => {
+      await page.goto("/");
+      await trashOne(page, /hip mobility/);
+      await page.goto("/trash");
+      let sent = 0;
+      page.on("request", (r) => {
+        if (r.headers()["next-action"]) sent += 1;
+      });
+      await page.getByRole("button", { name: "Empty Trash" }).click();
+      const button = page.getByRole("dialog").getByRole("button", { name: "Empty Trash" });
+      if (how === "a double-click") await button.dblclick();
+      else {
+        await button.focus();
+        for (let i = 0; i < 4; i++) await page.keyboard.down("Enter");
+        await page.keyboard.up("Enter");
+      }
+      await expect(notice(page)).toContainText("Trash emptied");
+      await page.waitForTimeout(500);
+      expect(sent).toBe(0);
+      await undo(page);
+      await expect(page.getByText("1 item, newest first")).toBeVisible(AT_ONCE);
+      await page.reload();
+      await expect(page.getByText("1 item, newest first")).toBeVisible();
+    });
+
+  // Found in review: a refused Restore came back only to be emptied with the rest.
+  test("Empty Trash waits while a Restore is saving, so a refused one isn't emptied too", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await trashOne(page, /hip mobility/);
+    await trashOne(page, /Quiet cafés/);
+    await page.goto("/trash");
+    const empty = page.getByRole("button", { name: "Empty Trash" });
+    await expect(empty).toBeEnabled();
+    await slowServer(page, { fail: true });
+    await inTrash(page)
+      .getByRole("listitem")
+      .filter({ hasText: "hip mobility" })
+      .getByRole("button", { name: "Restore" })
+      .click();
+    await expect(empty).toBeDisabled(AT_ONCE);
+    await expect(inTrash(page)).toContainText("hip mobility", { timeout: SLOW + 3000 });
+    await expect(empty).toBeEnabled();
+    await empty.click();
+    await expect(page.getByRole("dialog", { name: "Delete 2 items forever?" })).toBeVisible();
+  });
+
   test("Empty Trash shows 0 at once, then counts what comes after it", async ({
     page,
     isMobile,

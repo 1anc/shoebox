@@ -23,6 +23,7 @@ type TrashValue = TrashNow & {
 const TrashContext = createContext<TrashValue>({
   count: 0,
   gone: [],
+  saving: false,
   show: () => {},
   setLeaving: () => {},
 });
@@ -33,9 +34,13 @@ const TrashContext = createContext<TrashValue>({
  * screen agree wherever the owner goes while a notice is still up.
  */
 export function TrashProvider({ count, children }: { count: number; children: ReactNode }) {
-  const [saving, show] = useOptimistic({ count, gone: [] as string[] }, applyTrashChange);
+  const [latest, show] = useOptimistic<TrashNow, TrashChange>(
+    { count, gone: [], saving: false },
+    applyTrashChange,
+  );
   const [leaving, setLeaving] = useState<Leaving | null>(null);
-  const now = leaving ? applyTrashChange(saving, leaving) : saving;
+  // Waiting for its notice to go isn't saving yet.
+  const now = leaving ? { ...applyTrashChange(latest, leaving), saving: latest.saving } : latest;
   return (
     <TrashContext.Provider value={{ ...now, show, setLeaving }}>{children}</TrashContext.Provider>
   );

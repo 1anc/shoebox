@@ -14,12 +14,15 @@ export type TrashNow = {
   count: number;
   /** Rows the Trash screen leaves out. */
   gone: string[];
+  /** Something is still on its way into or out of Trash. */
+  saving: boolean;
 };
 
 export function applyTrashChange(now: TrashNow, change: TrashChange): TrashNow {
-  if ("by" in change) return { ...now, count: Math.max(0, now.count + change.by) };
+  if ("by" in change) return { ...now, count: Math.max(0, now.count + change.by), saving: true };
   return {
     count: Math.max(0, now.count - change.items),
     gone: [...now.gone, ...change.gone],
+    saving: true,
   };
 }

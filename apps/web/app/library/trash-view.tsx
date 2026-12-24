@@ -2,7 +2,7 @@
 
 import { ArrowLeft, Ellipsis, Folder, Trash2, Undo2 } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import {
   Dialog,
@@ -67,8 +67,10 @@ export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
   const { pending } = useFrame();
   // Rows hidden while their Delete forever can still be undone, or is being saved,
   // by id and time: an item trashed again since then is a new row, and shows.
-  const { count, gone, setLeaving } = useTrash();
+  const { count, gone, saving, setLeaving } = useTrash();
   const [asking, setAsking] = useState(false);
+  // True from the question until its first answer, so a double-click can't empty twice.
+  const asked = useRef(false);
   const shown = items.filter((t) => !gone.includes(rowKey(t)));
 
   function restore(t: TrashItem) {
@@ -118,13 +120,19 @@ export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
 
   // Asked once, then the same as Delete forever.
   function empty() {
+    // The box can still be pressed while it closes. A second notice would
+    // replace the first, which deletes at once.
+    if (!asked.current) return;
+    asked.current = false;
     // The newest time on the screen, as the database wrote it (all in UTC, so
     // they compare as text). Not this device's clock, and not a Date, which
     // would drop the last digits.
     const upTo = shown.reduce((max, t) => (t.deletedAt > max ? t.deletedAt : max), "");
     setAsking(false);
-    deleteAfterNotice("Trash emptied", { gone: shown.map(rowKey), items: count }, () =>
-      emptyTrash(upTo),
+    deleteAfterNotice(
+      "Trash emptied",
+      { gone: shown.map(rowKey), items: Math.max(count, shown.length) },
+      () => emptyTrash(upTo),
     );
   }
 
@@ -144,7 +152,16 @@ export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
         </Button>
         <h1 className="type-page min-w-0 flex-1 truncate">Trash</h1>
         {shown.length ? (
-          <DangerButton size="sm" onClick={() => setAsking(true)}>
+          <DangerButton
+            size="sm"
+            // A Restore that is still saving may yet be refused: its item would
+            // then be emptied too, though it wasn't on the screen.
+            disabled={saving}
+            onClick={() => {
+              asked.current = true;
+              setAsking(true);
+            }}
+          >
             Empty Trash
           </DangerButton>
         ) : null}
