@@ -33,6 +33,10 @@ function fakeDatabase(bookmarkUrl: string, attempts = 1, type = "fetch_details")
           filters.push(f);
           return chain;
         },
+        neq: (...f: unknown[]) => {
+          filters.push(["not", ...f]);
+          return chain;
+        },
         maybeSingle: async () => ({
           data: { id: "bm-1", url: bookmarkUrl, title: "", description: "", type: "other" },
           error: null,
@@ -62,9 +66,10 @@ describe("the job worker", () => {
   it('marks the bookmark "needs details" after the quick retries (DET-1)', async () => {
     const { admin, changes } = fakeDatabase("http://127.0.0.1/secret", 4);
     await runDueJobs(admin);
-    expect(changes.find((c) => c.table === "bookmarks")?.patch).toEqual({
-      processing_state: "needs_details",
-    });
+    const change = changes.find((c) => c.table === "bookmarks");
+    expect(change?.patch).toEqual({ processing_state: "needs_details" });
+    // Never over details another path filled meanwhile (Issue #142).
+    expect(change?.filters).toContainEqual(["not", "processing_state", "done"]);
   });
 
   it("hands back a job type this version doesn't know, without using up a try", async () => {
