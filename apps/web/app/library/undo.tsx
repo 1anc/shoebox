@@ -44,6 +44,27 @@ export function useUndo() {
   return useContext(UndoContext);
 }
 
+/**
+ * Says what went wrong where the owner is: beside the box or button (`inline`)
+ * while that is on screen, and otherwise in a notice. An answer can come long
+ * after a screen was closed (Issue #168).
+ */
+export function useTell() {
+  const say = useUndo();
+  const here = useRef(false);
+  useEffect(() => {
+    here.current = true;
+    return () => void (here.current = false);
+  }, []);
+  return useCallback(
+    (error: string, inline: (error: string) => void) => {
+      if (here.current) inline(error);
+      else say({ text: error });
+    },
+    [say],
+  );
+}
+
 // On the phone, above the tab bar (as in the prototype). "!" because the
 // notice's own bottom comes later in the CSS. While selecting, it moves
 // above the selection bar when they'd meet (--notice-above-bar, set by SelectionBar).
@@ -102,7 +123,14 @@ export function UndoProvider({ account, children }: { account: string; children:
     // Straight after an answer, so what the screen already shows stays until
     // the server's own data has arrived (architecture pattern 14).
     outbox.onSaved = () => startTransition(() => router.refresh());
-    outbox.onSay = (text) => void show({ text });
+    // Several can come at once: each gets its turn.
+    const said = new Set<Change>();
+    outbox.onSay = (text) => {
+      const change = { text };
+      if (current.current && said.has(current.current)) queued.current.push(change);
+      else show(change);
+      said.add(change);
+    };
     outbox.onCaughtUp = () => {
       if (!current.current) show({ text: "Everything is saved", seconds: 4 });
     };

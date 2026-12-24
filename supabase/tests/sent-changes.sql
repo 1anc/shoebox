@@ -20,6 +20,10 @@ create function pg_temp.ask(change uuid) returns text language sql as
 create function pg_temp.done(change uuid) returns text language sql as
   $$ select state || result::text from public.settle_change(change, null) $$;
 
+-- Made and answered.
+create function pg_temp.made(change uuid) returns void language sql as
+  $$ select public.finish_change(change, '{"ok": true}') $$;
+
 set role authenticated;
 do $$ begin perform set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000c0a1"}', false); end $$;
 do $$
@@ -46,6 +50,7 @@ begin
   -- Another field or another bookmark isn't "the same thing"; neither is a called-off change.
   -- Two bookmarks, one changed again since: made for the other one only.
   select * into r from public.begin_change(pg_temp.i(8), 'favorite', '{b1,b2}', 0, '', 0, null);
+  perform pg_temp.made(pg_temp.i(8));
   select * into r from public.begin_change(pg_temp.i(9), 'favorite', '{b2,b7}', 60000, '', 0, null);
   perform pg_temp.is('partly older', r.state || r.skip::text, 'go{b2}');
   perform pg_temp.is('partly older, kept', (select subjects::text from public.sent_changes
@@ -68,8 +73,14 @@ declare
 begin
   perform pg_temp.is('slow request', (select state from public.begin_change(
     pg_temp.i(30), 'archived', '{b30}', 0, 'phone', t, null)), 'go');
+  -- Still being made: another change to the same thing waits for it.
+  perform pg_temp.is('meanwhile', pg_temp.go(pg_temp.i(36), 'archived', '{b30}', 0), 'running');
+  perform pg_temp.is('left no trace', (select count(*)::text from public.sent_changes
+    where id = pg_temp.i(36)), '0');
+  perform pg_temp.made(pg_temp.i(30));
   perform pg_temp.is('its Undo', (select state from public.begin_change(
     pg_temp.i(31), 'archived', '{b30}', 5000, 'phone', t + 1000, null)), 'go');
+  perform pg_temp.made(pg_temp.i(31));
   perform pg_temp.is('a late copy of an older one', (select state from public.begin_change(
     pg_temp.i(32), 'archived', '{b30}', 0, 'phone', t - 1000, null)), 'newer');
   -- Another browser's clock says nothing here, however far ahead it runs.

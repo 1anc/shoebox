@@ -35,7 +35,8 @@ export type ChangeState =
 
 /**
  * - `answered`: the change's own answer, from now or from the first time.
- * - `running`: an earlier copy is still being made; ask again shortly.
+ * - `running`: an earlier copy, or another change to the same thing, is still
+ *   being made; ask again shortly.
  * - `stuck`: an earlier copy was cut off, so it may or may not be made.
  * - `called_off`: the app gave up on it earlier, so it wasn't made.
  * - `newer`: the same thing was changed again since, so it wasn't made.
@@ -58,6 +59,8 @@ export type Ledger = {
   /** Null: it broke off, so nobody can say whether it was made. */
   finish(id: string, result: unknown): Promise<boolean>;
   settle(id: string, owner: string): Promise<Status | null>;
+  /** What came of a change, without calling it off: `state` null when it never arrived. */
+  look(id: string): Promise<{ state: ChangeState | null; result: unknown } | null>;
 };
 type Status = { state: ChangeState; result: unknown };
 
@@ -134,6 +137,16 @@ export function databaseLedger(supabase: Db): Ledger {
       if (error) console.error("Couldn't settle a change", error.message);
       return stateOf(data);
     },
+    async look(id) {
+      const { data, error } = await supabase
+        .from("sent_changes")
+        .select("status, result")
+        .eq("id", id)
+        .maybeSingle();
+      if (error) return null;
+      const { status = null, result = null } = data ?? {};
+      return { state: (status === "unsure" ? "stuck" : status) as ChangeState | null, result };
+    },
   };
 }
 
@@ -166,6 +179,13 @@ export function memoryLedger(me = "", now: () => number = Date.now): Ledger {
       if (someoneElse(tag.owner)) return { state: "other_person", result: null, skip: [] };
       const had = rows.get(tag.id);
       if (had) return { ...statusOf(had), skip: [] };
+      const busy = [...rows.values()].some(
+        (r) =>
+          statusOf(r).state === "running" &&
+          r.field === about.field &&
+          r.subjects.some((s) => about.subjects.includes(s)),
+      );
+      if (busy) return { state: "running", result: null, skip: [] };
       const madeAt = now() - Math.max(0, tag.age);
       const newer = [...rows.values()].filter(
         (r) =>
@@ -209,6 +229,10 @@ export function memoryLedger(me = "", now: () => number = Date.now): Ledger {
         result: null,
       });
       return { state: "called_off", result: null };
+    },
+    async look(id) {
+      const had = rows.get(id);
+      return had ? statusOf(had) : { state: null, result: null };
     },
   };
 }

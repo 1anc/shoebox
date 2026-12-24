@@ -51,7 +51,8 @@ create policy "Owners clear their old sent changes" on public.sent_changes
 
 -- Asks to make a change. Answers with a state:
 --   'go'            nobody has made it yet: make it, then call finish_change;
---   'running'       an earlier copy is being made right now: ask again shortly;
+--   'running'       an earlier copy, or another change to the same thing, is being
+--                   made right now: ask again shortly;
 --   'stuck'         an earlier copy broke off, or started over 90 seconds ago and
 --                   never finished, so it may be made, or half made;
 --   'done'          it was made: `result` is the answer the first copy gave;
@@ -92,6 +93,21 @@ begin
   delete from public.sent_changes s
   where s.owner_id = me and s.made_at < now() - interval '90 days'
     and s.created_at < now() - interval '90 days';
+
+  -- Another one to the same thing is being made right now, perhaps from another
+  -- tab: which came first can only be kept by waiting for it.
+  if exists (
+    select 1 from public.sent_changes s
+    where s.owner_id = me and s.id <> change and s.status = 'running'
+      and s.created_at > now() - interval '90 seconds'
+      and s.made_at > now() - interval '1 hour'
+      and s.field = change_field and s.subjects && change_subjects
+  ) and not exists (
+    select 1 from public.sent_changes s where s.owner_id = me and s.id = change
+  ) then
+    return query select 'running', null::jsonb, '{}'::text[];
+    return;
+  end if;
 
   -- The hour is only so the index can be used: it is far more than a request
   -- can be under way.

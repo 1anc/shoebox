@@ -45,3 +45,24 @@ export function applyInFavorites(
     change,
   );
 }
+
+/**
+ * What a change made in one list means for another that shows the bookmark
+ * too: a star shows there as well, and what was archived or trashed is gone
+ * there. It comes back with Undo, but `put` itself only knows the place in
+ * the list it was made in.
+ */
+export function inAnotherList(
+  change: BookmarkChange,
+  later: BookmarkChange[],
+): BookmarkChange | null {
+  if ("many" in change) {
+    const many = change.many.flatMap((one) => inAnotherList(one, later) ?? []);
+    return many.length ? { many } : null;
+  }
+  if ("put" in change) return null;
+  if (!("hide" in change)) return change;
+  const back = (c: BookmarkChange): boolean =>
+    "many" in c ? c.many.some(back) : "put" in c && c.put.id === change.id;
+  return later.some(back) ? null : change;
+}

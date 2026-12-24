@@ -28,7 +28,7 @@ import type { Rest } from "./outbox";
 import { send } from "./outbox-browser";
 import { loadSaveSheet, type SheetState, type SheetSuggestion } from "./save-sheet-actions";
 import type { LibraryCategory } from "./types";
-import { useUndo } from "./undo";
+import { useTell, useUndo } from "./undo";
 
 /** How often, and for how long, the sheet looks for details and suggestions. */
 const LOOK_EVERY_MS = 1000;
@@ -84,6 +84,7 @@ export function SaveSheet({
 }) {
   const { categories } = useFrame();
   const say = useUndo();
+  const tell = useTell();
   const [sheet, setSheet] = useState<SheetState | null>(null);
   // Suggestions decided here, hidden at once while the server catches up.
   const [decided, setDecided] = useState<Set<string>>(new Set());
@@ -140,10 +141,13 @@ export function SaveSheet({
 
   function failed(error: string, undo: () => void) {
     undo();
-    setProblem(error);
+    tell(error, setProblem);
   }
 
   const nameOf = (s: SheetSuggestion) => s.newName ?? byId.get(s.categoryId ?? "")?.name ?? "";
+
+  const linkOf = (s: SheetSuggestion) =>
+    bookmarkId ? [{ bookmark_id: bookmarkId, category_id: s.categoryId }] : [];
 
   async function add(s: SheetSuggestion) {
     setProblem(null);
@@ -153,7 +157,7 @@ export function SaveSheet({
       if (own) setOwn([...own, id]);
       else setApproved((a) => [...a, id]);
     } else setMade((m) => [...m, s]);
-    const done = await send(`Add “${nameOf(s)}”`, "approveSuggestions", [s.id]);
+    const done = await send(`Add “${nameOf(s)}”`, "approveSuggestions", [s.id], linkOf(s));
     if (!done.ok)
       failed(done.error, () => {
         setDecided((d) => without(d, s.id));
@@ -190,7 +194,7 @@ export function SaveSheet({
 
   async function unmake(m: SheetSuggestion) {
     setMade((list) => list.filter((x) => x.id !== m.id));
-    const done = await send(`Take “${nameOf(m)}” off`, "undoApprovals", [m.id]);
+    const done = await send(`Take “${nameOf(m)}” off`, "undoApprovals", [m.id], linkOf(m));
     if (!done.ok) failed(done.error, () => setMade((list) => [...list, m]));
   }
 

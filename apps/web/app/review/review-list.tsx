@@ -12,11 +12,13 @@ import { typeIcon } from "@shoebox/ui/shoebox/type-icon";
 import { categoryIcon } from "../library/category-icon";
 import { useFrame } from "../library/frame";
 import { send } from "../library/outbox-browser";
-import { useUndo } from "../library/undo";
+import { useStays } from "../library/stays";
+import { useTell, useUndo } from "../library/undo";
 import { IconReview } from "./icon-review";
 import type { IconReviewItem, ReviewItem, ReviewSuggestion } from "./load";
 
 type Decision = "approved" | "skipped";
+const NOTHING_DECIDED: Record<string, Decision> = {};
 
 const many = (ids: string[]) => (ids.length === 1 ? "a suggestion" : `${ids.length} suggestions`);
 
@@ -38,7 +40,8 @@ export function ReviewList({
   );
   const { categories } = useFrame();
   const say = useUndo();
-  const [decided, setDecided] = useState<Record<string, Decision>>({});
+  const [decided, setDecided] = useStays("review", NOTHING_DECIDED);
+  const tell = useTell();
   const [error, setError] = useState<string | null>(null);
 
   const paths = useMemo(
@@ -65,16 +68,24 @@ export function ReviewList({
     return { text: node?.category.name ?? "", path: node?.path ?? "" };
   }
 
+  /** The bookmark and category of each, so later changes to those wait their turn. */
+  const linksOf = (ids: string[]) =>
+    items.flatMap((item) =>
+      item.suggestions
+        .filter((s) => ids.includes(s.id))
+        .map((s) => ({ bookmark_id: item.bookmarkId, category_id: s.categoryId })),
+    );
+
   async function decide(ids: string[], decision: Decision, text: string) {
     setError(null);
     setDecided((d) => ({ ...d, ...Object.fromEntries(ids.map((id) => [id, decision])) }));
     const result: { ok: boolean; error?: string; done?: string[] } =
       decision === "approved"
-        ? await send(`Approve ${many(ids)}`, "approveSuggestions", ids)
+        ? await send(`Approve ${many(ids)}`, "approveSuggestions", ids, linksOf(ids))
         : await send(`Skip ${many(ids)}`, "skipSuggestions", ids);
     const done = decision === "approved" ? (result.done ?? []) : result.ok ? ids : [];
     if (!result.ok) {
-      setError(result.error ?? "Something went wrong. Try again.");
+      tell(result.error ?? "Something went wrong. Try again.", setError);
       // Put back the ones that didn't go through.
       setDecided((d) => {
         const next = { ...d };
@@ -98,7 +109,7 @@ export function ReviewList({
     mark(null);
     const result =
       was === "approved"
-        ? await send(`Undo approving ${many(ids)}`, "undoApprovals", ids)
+        ? await send(`Undo approving ${many(ids)}`, "undoApprovals", ids, linksOf(ids))
         : await send(`Undo skipping ${many(ids)}`, "skipSuggestions", ids, false);
     if (!result.ok) mark(was);
     return result;

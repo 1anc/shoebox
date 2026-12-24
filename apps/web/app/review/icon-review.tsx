@@ -19,10 +19,12 @@ import { iconByName } from "@shoebox/ui/shoebox/icon-search";
 import { useFrame } from "../library/frame";
 import { useRecentIcons } from "../library/use-recent-icons";
 import { send } from "../library/outbox-browser";
-import { useUndo } from "../library/undo";
+import { useStays } from "../library/stays";
+import { useTell, useUndo } from "../library/undo";
 import type { IconReviewItem } from "./load";
 
 type Done = { outcome: "approved" | "rejected"; icon: string; before: string };
+const NOTHING_DONE: Record<string, Done> = {};
 
 /**
  * Review's Icons tab (spec 4.2): one row per category with the AI's icon,
@@ -31,7 +33,8 @@ type Done = { outcome: "approved" | "rejected"; icon: string; before: string };
 export function IconReview({ items }: { items: IconReviewItem[] }) {
   const { categories } = useFrame();
   const nodes = new Map(flatten(buildTree(categories)).map((n) => [n.category.id, n]));
-  const [done, setDone] = useState<Record<string, Done>>({});
+  const [done, setDone] = useStays("review icons", NOTHING_DONE);
+  const tell = useTell();
   const say = useUndo();
   const [changing, setChanging] = useState<IconReviewItem | null>(null);
   const [picked, setPicked] = useState("");
@@ -58,7 +61,7 @@ export function IconReview({ items }: { items: IconReviewItem[] }) {
       outcome,
     );
     if (!result.ok) {
-      setError(result.error);
+      tell(result.error, setError);
       setDone((all) => without(all, item.id));
       return;
     }

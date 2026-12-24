@@ -31,6 +31,24 @@ describe("a change is made at most once (Issue #168)", () => {
     expect(make).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for another change to the same thing that is still being made", async () => {
+    const ledger = memoryLedger();
+    let finish = () => {};
+    const slow = once(
+      ledger,
+      tagOf(1),
+      about,
+      () => new Promise<object>((done) => (finish = () => done(ok))),
+    );
+    const make = vi.fn(async () => ok);
+    expect(await once(ledger, tagOf(2), about, make)).toEqual({ state: "running" });
+    const other = { field: "archived", subjects: ["b2"] };
+    expect((await once(ledger, tagOf(3), other, make)).state).toBe("answered");
+    finish();
+    await slow;
+    expect((await once(ledger, tagOf(2), about, make)).state).toBe("answered");
+  });
+
   it("not made when it arrives after the app called it off", async () => {
     const ledger = memoryLedger();
     const make = vi.fn(async () => ok);
@@ -102,6 +120,7 @@ describe("a change is made at most once (Issue #168)", () => {
       begin: async () => null,
       finish: async () => false,
       settle: async () => null,
+      look: async () => null,
     };
     const make = vi.fn(async () => ok);
     expect(await once(down, tagOf(1), about, make)).toEqual({ state: "unreachable" });

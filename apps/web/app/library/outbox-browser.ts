@@ -67,14 +67,22 @@ function openStore(): Store {
       return new Promise(() => {});
     });
   });
-  const db = new Promise<IDBDatabase>((open, fail) => {
-    const request = indexedDB.open("shoebox-changes", 1);
-    request.onupgradeneeded = () => request.result.createObjectStore(PAGES);
-    request.onsuccess = () => open(request.result);
-    request.onerror = () => fail(request.error ?? new Error("No storage"));
-  });
-  // Without storage (a private window) changes are still sent and retried.
-  db.catch(() => undefined);
+  let db: Promise<IDBDatabase>;
+  const openDb = () => {
+    db = new Promise<IDBDatabase>((open, fail) => {
+      const request = indexedDB.open("shoebox-changes", 1);
+      request.onupgradeneeded = () => request.result.createObjectStore(PAGES);
+      request.onsuccess = () => {
+        // The browser can close it by itself, such as when space runs out.
+        request.result.onclose = openDb;
+        open(request.result);
+      };
+      request.onerror = () => fail(request.error ?? new Error("No storage"));
+    });
+    // Without storage (a private window) changes are still sent and retried.
+    db.catch(() => undefined);
+  };
+  openDb();
   const write = async (work: (pages: IDBObjectStore) => void) => {
     const tx = (await db).transaction(PAGES, "readwrite", { durability: "strict" });
     work(tx.objectStore(PAGES));

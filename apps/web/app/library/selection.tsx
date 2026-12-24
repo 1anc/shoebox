@@ -15,7 +15,6 @@ import {
 import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
 import { cn } from "@shoebox/ui/lib/utils";
 import type { BookmarkChange } from "./bookmark-changes";
-import type { addToCategories, tagMany } from "./bulk-actions";
 import { categoryGlyph } from "./category-icon";
 import { useManage } from "./category-manager";
 import { useFrame } from "./frame";
@@ -59,11 +58,7 @@ export function useAddToCategories(act: Act, list: LibraryBookmark[]) {
       .map((id) => categories.find((c) => c.id === id))
       .filter((c): c is LibraryCategory => !!c)
       .map((c) => ({ id: c.id, name: c.name, icon: c.icon }));
-    // Only links that are new are added, and Undo takes out exactly the ones
-    // the server says it added (not what this screen thought was new).
-    let saving: ReturnType<typeof addToCategories> | null = null;
     const label = `Add ${count(ids.length)} to ${refs.map((c) => `“${c.name}”`).join(", ")}`;
-    const save = () => (saving = send(label, "addToCategories", ids, categoryIds));
     categoryIds.forEach(remember);
     const names = refs.map((c) => `“${c.name}”`);
     act({
@@ -80,17 +75,14 @@ export function useAddToCategories(act: Act, list: LibraryBookmark[]) {
             },
           })),
       },
-      run: async () => {
-        const done = await save();
-        return done.ok ? { ok: true } : done;
-      },
+      run: () => send(label, "addToCategories", ids, categoryIds),
       text: `Added ${count(ids.length)} to ${names.length === 1 ? names[0] : `${names.length} categories`}`,
       undo: {
         change: setBack(list, ids, (b) => ({ categories: b.categories })),
-        run: async () => {
-          const done = await (saving ?? save());
-          return done.ok ? send(`Undo: ${label}`, "takeOutOfCategories", done.added) : done;
-        },
+        // Takes out exactly the ones the server says it added (not what this
+        // screen thought was new), so it needn't wait for that answer.
+        run: ([added]) =>
+          send(`Undo: ${label}`, "undoAddToCategories", ids, categoryIds, added ?? ""),
       },
     });
   };
@@ -207,9 +199,7 @@ function TagManyDialog({
     // A new tag shows under a stand-in id until the server's answer brings the real one.
     const tag: TagRef = known ? { id: known.id, name: known.name } : { id: `new:${key}`, name };
     const these = ids;
-    let saving: ReturnType<typeof tagMany> | null = null;
     const label = `Tag ${count(these.length)} #${tag.name}`;
-    const save = () => (saving = send(label, "tagMany", these, name));
     setTyped("");
     setProblem(null);
     onClose(true);
@@ -226,18 +216,12 @@ function TagManyDialog({
             },
           })),
       },
-      run: async () => {
-        const done = await save();
-        return done.ok ? { ok: true } : done;
-      },
+      run: () => send(label, "tagMany", these, name),
       text: `Tagged ${count(these.length)} #${tag.name}`,
       undo: {
         change: setBack(list, these, (b) => ({ tags: b.tags })),
         // Takes the tag off only the bookmarks that didn't have it.
-        run: async () => {
-          const done = await (saving ?? save());
-          return done.ok ? send(`Undo: ${label}`, "untagMany", done.added, done.tag) : done;
-        },
+        run: ([added]) => send(`Undo: ${label}`, "undoTagMany", these, name, added ?? ""),
       },
     });
   }

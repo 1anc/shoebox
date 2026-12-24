@@ -97,8 +97,20 @@ function makeStorage() {
 
 let ids = 0;
 function openPage(wire: Wire, storage = makeStorage(), owner = "") {
-  const { store, close } = storage.page();
-  const outbox = new Outbox(wire, store, () => {
+  const page = storage.page();
+  let open = true;
+  // A closed page sends nothing any more, and hears nothing.
+  const ifOpen = (reply: Promise<Reply>) =>
+    reply.then((r) => (open ? r : new Promise<Reply>(() => {})));
+  const line: Wire = {
+    post: (...sent) => (open ? ifOpen(wire.post(...sent)) : new Promise(() => {})),
+    settle: (...asked) => (open ? ifOpen(wire.settle(...asked)) : new Promise(() => {})),
+  };
+  const close = () => {
+    open = false;
+    page.close();
+  };
+  const outbox = new Outbox(line, page.store, () => {
     ids += 1;
     return `40000000-0000-0000-0000-${String(ids).padStart(12, "0")}`;
   });
@@ -210,6 +222,32 @@ describe("no answer from the server", () => {
     void page.outbox.send("Tea", "setBookmarkCategories", "b3", ["tea"], []);
     await pass(SECOND);
     expect(server.made.map((m) => m.args[0])).toEqual(["b2", "b2"]);
+  });
+
+  it("changes that depend on each other go in order, whatever their kind", async () => {
+    const { server, wire } = makeServer();
+    const page = openPage(wire);
+    server.mode = "hangs";
+    void page.outbox.send(
+      "Add",
+      "approveSuggestions",
+      ["s1"],
+      [{ bookmark_id: "b1", category_id: "food" }],
+    );
+    void page.outbox.send("Move", "moveCategory", "bread", null);
+    await pass(1);
+    server.mode = "ok";
+    void page.outbox.send("Change", "setBookmarkCategories", "b1", [], ["food"]);
+    void page.outbox.send("Trash", "trashCategory", "food");
+    await pass(SECOND);
+    expect(server.made).toEqual([]);
+    await pass(15 * SECOND);
+    const order = server.made.map((m) => m.name);
+    expect(order).toHaveLength(4);
+    expect(order.indexOf("approveSuggestions")).toBeLessThan(
+      order.indexOf("setBookmarkCategories"),
+    );
+    expect(order.indexOf("moveCategory")).toBeLessThan(order.indexOf("trashCategory"));
   });
 
   it("a quick Undo is made, however long the first request took to arrive", async () => {
@@ -344,6 +382,47 @@ describe("after 2 minutes the owner is asked", () => {
     expect(server.made.map((m) => m.name)).toEqual(["createCategory", "setBookmarkCategories"]);
   });
 
+  const undone = (page: ReturnType<typeof openPage>) => {
+    const { answer, ids } = page.outbox.track(() => archive(page.outbox));
+    return {
+      first: answer,
+      undo: () => page.outbox.track(() => archive(page.outbox, "b1", false), ids).answer,
+    };
+  };
+
+  it("nobody is asked about a change that was undone meanwhile", async () => {
+    const { server, wire } = makeServer();
+    const page = openPage(wire);
+    server.mode = "hangs";
+    const { undo } = undone(page);
+    await pass(12 * SECOND);
+    const back = undo();
+    await pass(3 * MINUTE);
+    server.mode = "ok";
+    await pass(15 * SECOND);
+    expect(back.answer).toEqual({ ok: true });
+    expect(page.now()).toMatchObject({ asking: [], sending: 0 });
+    expect(page.said).toEqual([]);
+    for (const arrive of server.late) await arrive();
+    expect(server.made).toEqual([]);
+  });
+
+  it("an Undo whose app was closed is asked about when the change itself was made", async () => {
+    const { server, wire } = makeServer();
+    const storage = makeStorage();
+    const page = openPage(wire, storage);
+    server.mode = "answer lost";
+    const { undo } = undone(page);
+    await pass(SECOND);
+    undo();
+    await pass(SECOND);
+    page.close();
+    server.mode = "ok";
+    const next = openPage(wire, storage);
+    await pass(10 * SECOND);
+    expect(next.now().asking).toMatchObject([{ args: ["b1", false] }]);
+  });
+
   it("Don't save has Undo", async () => {
     const { page } = await asked();
     const gone = page.outbox.drop(page.now().asking.map((c) => c.id));
@@ -362,8 +441,6 @@ describe("the page closes, or the Android app is swiped away", () => {
     archive(page.outbox);
     await pass(3 * SECOND);
     page.close();
-    // The closed page does nothing more.
-    page.outbox.send = () => new Promise(() => {});
     server.mode = "ok";
     const next = openPage(wire, storage);
     await pass(6 * SECOND);
@@ -456,6 +533,39 @@ describe("deleting for good", () => {
     expect(server.made).toEqual([]);
   });
 
+  const restore = (o: Outbox) => follow(o.send("Bring back X", "restoreBookmark", "x"));
+
+  it("isn't done when bringing something back failed before it", async () => {
+    const { server, wire } = makeServer();
+    const page = openPage(wire);
+    server.mode = "hangs";
+    restore(page.outbox);
+    await pass(30 * SECOND);
+    const empty = follow(page.outbox.send("Empty Trash", "emptyTrash"));
+    await pass(2 * MINUTE);
+    server.mode = "ok";
+    await pass(15 * SECOND);
+    expect(server.made).toEqual([]);
+    expect(page.now().asking).toMatchObject([{ label: "Bring back X" }]);
+    expect(empty.answer).toMatchObject({ error: expect.stringContaining("Nothing was deleted") });
+    // Nor while the owner hasn't chosen yet.
+    const again = follow(page.outbox.send("Delete X forever", "deleteBookmarkForever", "x"));
+    await pass(SECOND);
+    expect(again.answer).toMatchObject({ ok: false });
+    expect(server.made).toEqual([]);
+  });
+
+  it("isn't done when the server refused to bring something back", async () => {
+    const { server, wire } = makeServer();
+    const page = openPage(wire);
+    server.answer = () => ({ ok: false, error: "No" });
+    restore(page.outbox);
+    const empty = follow(page.outbox.send("Empty Trash", "emptyTrash"));
+    await pass(SECOND);
+    expect(server.made.map((m) => m.name)).toEqual(["restoreBookmark"]);
+    expect(empty.answer).toMatchObject({ ok: false });
+  });
+
   it("that did go through is told as done", async () => {
     const { server, wire } = makeServer();
     const page = openPage(wire);
@@ -480,6 +590,16 @@ describe("typed text", () => {
     expect(page.now().asking).toMatchObject([
       { args: ["b1", "Knead longer", ""], why: "Couldn't save the note. Try again." },
     ]);
+  });
+
+  it("two notes on one bookmark that don't share their text are both kept", async () => {
+    const { server, wire } = makeServer();
+    const page = openPage(wire);
+    server.answer = () => ({ ok: false, error: "Couldn't save the note. Try again." });
+    void page.outbox.send("Note", "setNote", "b1", "Call the plumber", "");
+    void page.outbox.send("Note", "setNote", "b1", "Buy flour", "");
+    await pass(0);
+    expect(page.now().asking.map((c) => c.args[1])).toEqual(["Call the plumber", "Buy flour"]);
   });
 
   it("a refused note that was typed on isn't asked about once that is saved", async () => {

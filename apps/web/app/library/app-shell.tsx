@@ -21,7 +21,7 @@ import {
 import { EmptyState } from "@shoebox/ui/empty-state";
 import { cn } from "@shoebox/ui/lib/utils";
 import { bookmarkOpened } from "./actions";
-import { applyBookmarkChange, applyInFavorites } from "./bookmark-changes";
+import { applyBookmarkChange, applyInFavorites, inAnotherList } from "./bookmark-changes";
 import { BookmarkPanel } from "./bookmark-panel";
 import { BookmarkRow } from "./bookmark-row";
 import { LibrarySearch } from "./library-search";
@@ -103,10 +103,11 @@ export function AppShell({
   if (stillWaiting.length !== justSaved.length) setJustSaved(stillWaiting);
   // The list with the owner's latest actions shown at once (architecture pattern 14).
   const [bookmarks, act] = useInstant(
-    place?.id ?? "library",
+    { name: "bookmarks", from: place?.id ?? "library" },
     listed,
     loadedAt,
     !query && onlySwitch(serverFilters) === "favorite" ? applyInFavorites : applyBookmarkChange,
+    inAnotherList,
   );
   const filtering = countFilters(address.filters) > 0;
   // Favorites and Archive are the Library with one switch on (spec 4.5).

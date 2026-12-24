@@ -9,9 +9,10 @@ import {
   favoriteMany,
   restoreMany,
   tagMany,
-  takeOutOfCategories,
   trashMany,
-  untagMany,
+  undoAddToCategories,
+  undoTagMany,
+  type AddedLink,
 } from "./bulk-actions";
 import {
   createCategory,
@@ -52,6 +53,11 @@ function change<F extends (...args: never[]) => Promise<unknown>>(
     about: (...args: Parameters<F>): About => ({ field, subjects: subjects(...args) }),
   };
 }
+/** What a suggestion is about: its bookmark, and its category unless that is new. */
+type SuggestedLink = { bookmark_id: string; category_id: string | null };
+const withLinks = <Answer>(
+  run: (ids: string[]) => Promise<Answer>,
+): ((ids: string[], links: SuggestedLink[]) => Promise<Answer>) => run;
 const first = (id: string) => [id];
 const all = (ids: string[]) => ids;
 const others = <Rest extends unknown[]>(
@@ -63,6 +69,14 @@ const others = <Rest extends unknown[]>(
 // A bookmark's category, or its tag by name: another category or tag of the
 // same bookmark is another thing.
 const link = (bookmarkId: string, other: string) => `${bookmarkId} ${other.trim().toLowerCase()}`;
+const linksBetween = (ids: string[], categoryIds: string[]) =>
+  ids.flatMap((id) => categoryIds.map((c) => link(id, c)));
+const skippedLinks = (skip: Set<string>, ids: string[], categoryIds: string[]): AddedLink[] =>
+  ids.flatMap((id) =>
+    categoryIds
+      .filter((c) => skip.has(link(id, c)))
+      .map((c) => ({ bookmark_id: id, category_id: c })),
+  );
 const tagged = (ids: string[], name: string) => ids.map((id) => link(id, name));
 const notTagged = (skip: Set<string>, ids: string[], name: string) =>
   ids.filter((id) => !skip.has(link(id, name)));
@@ -101,37 +115,32 @@ export const changes = {
       return [id, now.filter(keep), before.filter(keep)];
     },
   ),
-  addToCategories: change(
-    addToCategories,
+  addToCategories: change(addToCategories, "categories", linksBetween, (skip, ids, categoryIds) => [
+    ids,
+    categoryIds,
+    skippedLinks(skip, ids, categoryIds),
+  ]),
+  undoAddToCategories: change(
+    undoAddToCategories,
     "categories",
-    (ids, categoryIds) => ids.flatMap((id) => categoryIds.map((c) => link(id, c))),
-    (skip, ids, categoryIds) => [
+    linksBetween,
+    (skip, ids, categoryIds, changeId) => [
       ids,
       categoryIds,
-      ids.flatMap((id) =>
-        categoryIds
-          .filter((c) => skip.has(link(id, c)))
-          .map((c) => ({ bookmark_id: id, category_id: c })),
-      ),
+      changeId,
+      skippedLinks(skip, ids, categoryIds),
     ],
-  ),
-  takeOutOfCategories: change(
-    takeOutOfCategories,
-    "categories",
-    (added) => added.map((l) => link(l.bookmark_id, l.category_id)),
-    (skip, added) => [added.filter((l) => !skip.has(link(l.bookmark_id, l.category_id)))],
   ),
 
   addTag: change(addTag, "tags", (id, name) => [link(id, name)]),
   removeTag: change(removeTag, "tags", (id, tag) => [link(id, tag.name)]),
   restoreTag: change(restoreTag, "tags", (id, tag) => [link(id, tag.name)]),
   tagMany: change(tagMany, "tags", tagged, (skip, ids, name) => [notTagged(skip, ids, name), name]),
-  untagMany: change(
-    untagMany,
-    "tags",
-    (ids, tag) => tagged(ids, tag.name),
-    (skip, ids, tag) => [notTagged(skip, ids, tag.name), tag],
-  ),
+  undoTagMany: change(undoTagMany, "tags", tagged, (skip, ids, name, changeId) => [
+    notTagged(skip, ids, name),
+    name,
+    changeId,
+  ]),
   renameTag: change(renameTag, "tag name", first),
   mergeTags: change(mergeTags, "tag", first),
   unmergeTags: change(unmergeTags, "tag", first),
@@ -147,12 +156,13 @@ export const changes = {
   setCategoryIcon: change(setCategoryIcon, "category icon", first),
   rememberCategorySort: change(rememberCategorySort, "category sort", first),
 
-  approveSuggestions: change(approveSuggestions, "suggestion", all, others),
+  // The links are only for the app, which keeps changes to one bookmark in order.
+  approveSuggestions: change(withLinks(approveSuggestions), "suggestion", all, others),
   skipSuggestions: change(skipSuggestions, "suggestion", all, (skip, ids, on) => [
     others(skip, ids)[0],
     on,
   ]),
-  undoApprovals: change(undoApprovals, "suggestion", all, others),
+  undoApprovals: change(withLinks(undoApprovals), "suggestion", all, others),
   decideIcon: change(decideIcon, "category icon", (_id, categoryId) => [categoryId]),
 };
 

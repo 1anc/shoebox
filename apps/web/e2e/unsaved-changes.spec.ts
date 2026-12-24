@@ -254,6 +254,110 @@ test("changes left behind when the app was closed are asked about when it opens"
   await expect(list(again).getByRole("button", { name: title })).toHaveCount(0);
 });
 
+test("a change shows everywhere while it is still being saved", async ({ page }) => {
+  await page.goto("/");
+  const title = /homelab/i;
+  const back = await noAnswer(page);
+  await fromMenu(page, title, "Move to Trash");
+  const go = (name: RegExp) =>
+    page.getByRole("link", { name }).filter({ visible: true }).first().click();
+  // In another list the bookmark is gone too, and Undo brings it back there.
+  await go(/Categories/);
+  await go(/^Homelab/);
+  await expect(page.getByRole("heading", { level: 1, name: "Homelab" })).toBeVisible();
+  await expect(list(page).getByRole("button", { name: title })).toHaveCount(0);
+  await status(page, "Moved to Trash").getByRole("button", { name: "Undo" }).click();
+  await expect(list(page).getByRole("button", { name: title })).toBeVisible(AT_ONCE);
+
+  // A decision in Review is still there after a look elsewhere.
+  await go(/Review/);
+  const approve = page.getByRole("button", { name: /^Approve(?! all)/ });
+  await expect(approve.first()).toBeVisible();
+  const before = await approve.count();
+  await approve.first().click();
+  await expect(approve).toHaveCount(before - 1);
+  await go(/Library/);
+  await expect(page.getByRole("heading", { level: 1, name: "Library" })).toBeVisible();
+  await go(/Review/);
+  await expect(page.getByRole("heading", { level: 1, name: "Review" })).toBeVisible();
+  await expect(approve).toHaveCount(before - 1);
+
+  // So is a tag that was just taken off, when the bookmark is opened again.
+  await go(/Library/);
+  const details = async (name: RegExp) => {
+    await list(page).getByRole("button", { name }).click();
+    const panel = page.getByRole("region", { name: "Bookmark" });
+    await panel.getByRole("tab", { name: /Details/ }).click();
+    return panel;
+  };
+  const panel = await details(/sourdough starter/);
+  await panel.getByRole("button", { name: "Remove tag recipe" }).click();
+  await panel.getByRole("button", { name: "Close" }).click();
+  await details(/sourdough starter/);
+  await expect(panel.getByRole("list", { name: "Tags" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Remove tag recipe" })).toHaveCount(0);
+  await back();
+});
+
+test("an Undo in Select many survives closing the app before the first answer", async ({
+  page,
+  context,
+}, info) => {
+  test.skip(info.project.name === "phone", "The same on both.");
+  test.slow();
+  await page.goto("/");
+  // Both arrive nowhere the page can hear about: the tag is made, the Undo isn't.
+  let sent = 0;
+  await page.route(`${CHANGES}**`, async (route) => {
+    if (++sent === 1) await route.fetch();
+    await new Promise(() => {});
+  });
+  await list(page)
+    .getByRole("button")
+    .first()
+    .click({ modifiers: ["ControlOrMeta"] });
+  await page.getByRole("toolbar").getByRole("button", { name: /tag/i }).click();
+  await page.getByRole("dialog", { name: "Add a tag" }).getByRole("textbox").fill("weekend");
+  await page.keyboard.press("Enter");
+  await status(page, "Tagged").getByRole("button", { name: "Undo" }).click();
+  await expect.poll(() => sent).toBe(1);
+  await page.waitForTimeout(500);
+  const ended = page.waitForEvent("crash");
+  await page.goto("chrome://crash").catch(() => {});
+  await ended;
+  const again = await context.newPage();
+  await again.goto("/");
+  const notice = status(again, "Not saved: Undo: Tag 1 bookmark #weekend");
+  await expect(notice).toBeVisible({ timeout: 15_000 });
+  await notice.getByRole("button", { name: "Save now" }).click();
+  await expect(status(again, "Everything is saved")).toBeVisible();
+  await again.reload();
+  await list(again).getByRole("button").first().click();
+  const panel = again.getByRole("region", { name: "Bookmark" });
+  await panel.getByRole("tab", { name: /Details/ }).click();
+  await expect(panel.getByRole("list", { name: "Tags" })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Remove tag weekend" })).toHaveCount(0);
+});
+
+test("a refusal is told, also when the box it was made in is closed", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^New/ }).filter({ visible: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New" });
+  await dialog.getByRole("textbox", { name: "Link or note" }).fill("https://breadblog.example/x");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  const suggested = dialog.getByRole("button", { name: /^Add Food/ });
+  await expect(suggested).toBeVisible();
+  await page.route(CHANGES, async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.fulfill({
+      json: { state: "answered", result: { ok: false, error: "Couldn't approve that." } },
+    });
+  });
+  await suggested.click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(status(page, "Couldn't approve that.")).toBeVisible();
+});
+
 test('"+ New" keeps what was typed, says so, and saves it once', async ({ page }) => {
   await page.clock.install();
   await page.goto("/");

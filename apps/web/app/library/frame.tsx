@@ -58,6 +58,8 @@ const FrameContext = createContext<FrameValue>({
   trashCount: 0,
 });
 
+const CATEGORIES = { name: "categories" };
+
 /** What the list screens share with the frame around them. */
 export function useFrame() {
   return useContext(FrameContext);
@@ -112,7 +114,7 @@ function FrameBody({
 }: FrameProps) {
   // The categories with the owner's latest changes shown at once (architecture pattern 14).
   const [categories, actOnCategories] = useInstant(
-    "categories",
+    CATEGORIES,
     fromServer,
     loadedAt,
     applyCategoryChange,

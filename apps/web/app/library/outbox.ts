@@ -50,6 +50,8 @@ export type Kept = {
   rest?: Rest;
   /** Ids it was sent with before, for Save now: one of those may still have arrived. */
   earlier?: string[];
+  /** Ids of the changes this one is the Undo of. */
+  undoes?: string[];
 };
 
 export type Snapshot = {
@@ -135,6 +137,15 @@ const IN_TRASH: ChangeName[] = [
   "restoreMany",
   "restoreCategory",
 ];
+const RESTORES: ChangeName[] = ["restoreBookmark", "restoreMany", "restoreCategory"];
+/** What is in which category goes with these, so they always go in order. */
+const TREE: ChangeName[] = [
+  "createCategory",
+  "moveCategory",
+  "trashCategory",
+  "restoreCategory",
+  "deleteCategoryForever",
+];
 /** Change the bookmarks in their first value; the rest only names a tag or category. */
 const ON_BOOKMARKS: ChangeName[] = [
   "setBookmarkCategories",
@@ -145,7 +156,8 @@ const ON_BOOKMARKS: ChangeName[] = [
   "removeTag",
   "restoreTag",
   "tagMany",
-  "untagMany",
+  "undoTagMany",
+  "undoAddToCategories",
 ];
 
 function strings(value: unknown): string[] {
@@ -154,11 +166,11 @@ function strings(value: unknown): string[] {
 }
 /** What a change changes, and what it only mentions. */
 function touches({ name, args }: Kept): { changes: string[]; mentions: string[] } {
-  if (name === "takeOutOfCategories") {
-    const links = args[0] as { bookmark_id: string; category_id: string }[];
+  if (name === "approveSuggestions" || name === "undoApprovals") {
+    const links = args[1] as { bookmark_id: string; category_id: string | null }[];
     return {
-      changes: links.map((l) => l.bookmark_id),
-      mentions: links.map((l) => l.category_id),
+      changes: [...strings(args[0]), ...links.map((l) => l.bookmark_id)],
+      mentions: links.flatMap((l) => l.category_id ?? []),
     };
   }
   if (!ON_BOOKMARKS.includes(name)) return { changes: strings(args), mentions: [] };
@@ -168,6 +180,7 @@ function touches({ name, args }: Kept): { changes: string[]; mentions: string[] 
 function sameThing(a: Kept, b: Kept): boolean {
   if ([a, b].some((c) => c.name === "emptyTrash"))
     return IN_TRASH.includes(a.name) && IN_TRASH.includes(b.name);
+  if (TREE.includes(a.name) && TREE.includes(b.name)) return true;
   const [x, y] = [touches(a), touches(b)];
   const changed = new Set(y.changes);
   const mentioned = new Set(y.mentions);
@@ -195,6 +208,19 @@ const wasMade = (reply: NonNullable<Reply>) =>
 /** The server can't say anything about a change right now. */
 const NOT_NOW: NonNullable<Reply>["state"][] = ["signed_out", "other_person"];
 
+/** Whether `next` is a note typed on from an older one: then the older one is in it. */
+function grewFrom(next: Kept, older: Kept): boolean {
+  if (next.name !== "setNote" || older.name !== "setNote") return false;
+  if (next.args[0] !== older.args[0]) return false;
+  const text = String(older.args[1]);
+  return String(next.args[1]).includes(text) || next.args[2] === text;
+}
+/** Only what is kept, without what this page knows about sending it. */
+function keptOf(c: Kept): Kept {
+  const { id, name, args, label, madeAt, owner, state, unsure, why, rest, earlier, undoes } = c;
+  return { id, name, args, label, madeAt, owner, state, unsure, why, rest, earlier, undoes };
+}
+
 const isSave = (c: Kept, clientSaveId: string | null) =>
   c.name === "saveNew" && c.args[1] === clientSaveId;
 
@@ -215,6 +241,9 @@ export class Outbox {
   private loading: ReturnType<typeof setTimeout> | null = null;
   /** Whose changes these are, so someone else signing in never sees them. */
   private owner = "";
+  /** While something is being sent: the ids it gets, and what it is the Undo of. */
+  private sentIds: string[] = [];
+  private undoes: string[] | undefined;
   /** The server's clock at the latest change it made: data loaded after this has it. */
   savedAt = 0;
 
@@ -243,8 +272,14 @@ export class Outbox {
   ): Promise<ChangeAnswer<N> | Refusal> {
     return new Promise((answer) => {
       const now = Date.now();
+      const id = this.newId();
+      const undoes = this.undoes;
+      this.sentIds.push(id);
+      // The Undo of something that was never made has nothing left to do.
+      if (undoes && this.neverMade(undoes)) return answer({ ok: true } as ChangeAnswer<N>);
       this.enqueue({
-        id: this.newId(),
+        id,
+        undoes,
         name,
         args,
         label,
@@ -257,6 +292,26 @@ export class Outbox {
         answer: answer as (result: unknown) => void,
       });
     });
+  }
+
+  /**
+   * Runs something that sends changes, and answers their ids too. `undoes`: it
+   * is the Undo of these. Then nobody is asked about a change that was undone.
+   */
+  track<T>(run: (undoes: string[]) => T, undoes?: string[]): { answer: T; ids: string[] } {
+    this.sentIds = [];
+    this.undoes = undoes?.length ? undoes : undefined;
+    const answer = run(undoes ?? []);
+    this.undoes = undefined;
+    return { answer, ids: this.sentIds };
+  }
+
+  private neverMade(ids: string[]): boolean {
+    const asked = this.asked.filter((c) => ids.includes(c.id) && !c.unsure);
+    if (asked.length < ids.length) return false;
+    this.asked = this.asked.filter((c) => !asked.includes(c));
+    this.changed();
+    return true;
   }
 
   /**
@@ -361,6 +416,12 @@ export class Outbox {
   read = () => this.snapshot;
 
   private enqueue(job: Job) {
+    // Never delete for good what the owner still wants back.
+    const wanted =
+      DELETES.includes(job.name) &&
+      !job.settleOnly &&
+      this.asked.find((c) => RESTORES.includes(c.name) && sameThing(c, job));
+    if (wanted) return this.refuseDelete(job, wanted);
     this.jobs.push(job);
     this.changed();
     // Look again when it turns late.
@@ -425,10 +486,19 @@ export class Outbox {
 
   private done(job: Job, reply: NonNullable<Reply>) {
     this.jobs = this.jobs.filter((j) => j !== job);
-    if (reply.state === "answered" || reply.state === "done") {
+    const undo = this.jobs.find((j) => j.undoes?.includes(job.id));
+    if (undo && !wasMade(reply) && !NOT_NOW.includes(reply.state)) {
+      // Undone already, so there is nothing to ask or say about it.
+      job.answer?.({ ok: false, error: "" } satisfies Refusal);
+      if (reply.state === "called_off") {
+        this.jobs = this.jobs.filter((j) => j !== undo);
+        undo.answer?.({ ok: true });
+      }
+    } else if (reply.state === "answered" || reply.state === "done") {
       this.savedAt = Math.max(this.savedAt, reply.now ?? 0);
       const error = errorIn(reply.result);
       const inBox = isSave(job, this.box);
+      if (error && RESTORES.includes(job.name)) this.keepInTrash(job);
       if (error && TYPED.includes(job.name)) {
         // An open "+ New" box says why itself.
         this.ask(job, { why: error }, inBox ? error : "");
@@ -446,6 +516,7 @@ export class Outbox {
       }
       if (error) this.wasLate = false;
     } else if (reply.state === "newer") {
+      if (RESTORES.includes(job.name)) this.keepInTrash(job);
       this.refuse(job, `Not saved: ${job.label}. It was changed again since.`);
     } else if (reply.state === "other_person") {
       // Kept for the person who made it, for when they are back.
@@ -456,7 +527,9 @@ export class Outbox {
         job,
         reply.state === "stuck"
           ? `Shoebox was cut off during this: ${job.label}. Look in Trash to see what's left.`
-          : `Not done: ${job.label}. Nothing was deleted.`,
+          : reply.state === "signed_out"
+            ? `You're signed out, so Shoebox can't tell whether this was done: ${job.label}. Sign in and look in Trash.`
+            : `Not done: ${job.label}. Nothing was deleted.`,
       );
     } else {
       this.ask(job, {
@@ -484,6 +557,21 @@ export class Outbox {
     this.onSaved();
   }
 
+  /** A restore wasn't made: deletions that waited for it would delete what the owner wants back. */
+  private keepInTrash(restore: Kept) {
+    const waiting = this.jobs.filter(
+      (j) => !j.going && DELETES.includes(j.name) && sameThing(restore, j),
+    );
+    this.jobs = this.jobs.filter((j) => !waiting.includes(j));
+    for (const job of waiting) this.refuseDelete(job, restore);
+  }
+  private refuseDelete(job: Job, restore: Kept) {
+    this.refuse(
+      job,
+      `Not done: ${job.label}. Nothing was deleted, because this wasn't saved: ${restore.label}.`,
+    );
+  }
+
   private refuse(job: Job, error: string) {
     this.wasLate = false;
     if (job.answer) job.answer({ ok: false, error } satisfies Refusal);
@@ -491,38 +579,23 @@ export class Outbox {
   }
 
   /** A saved note that was typed on from one still asked about: that one is in it. */
-  private forgetOlderNote({ name, args }: Job) {
-    if (name !== "setNote") return;
-    const [bookmark, note, before] = args as [string, string, string | undefined];
-    this.asked = this.asked.filter((c) => {
-      const text = c.name === name && c.args[0] === bookmark ? typedText(c) : null;
-      return text === null || !(note.includes(text) || before === text);
-    });
+  private forgetOlderNote(saved: Job) {
+    this.asked = this.asked.filter((c) => !grewFrom(saved, c));
   }
 
   /** Keeps the change for the owner to decide, and lets the screen go back. */
   private ask(job: Job, how: Pick<Kept, "unsure" | "why">, error = "") {
-    const { id, name, label, madeAt, owner, rest, earlier } = job;
-    let { args } = job;
-    if (name === "setNote") {
-      // The note was typed on: only its latest text is worth asking about.
-      const older = this.asked.find((c) => c.name === name && c.args[0] === args[0]);
-      if (older) args = [args[0], args[1], older.args[2]];
+    const { name, args } = job;
+    const kept: Kept = { ...keptOf(job), ...how, state: "asking" };
+    // The note was typed on: only its latest text is worth asking about.
+    const older = this.asked.find((c) => grewFrom(job, c));
+    if (older) {
+      kept.args = [args[0], args[1], older.args[2]];
       this.asked = this.asked.filter((c) => c !== older);
     }
     this.wasLate = false;
-    this.asked.push({
-      id,
-      name,
-      args,
-      label,
-      madeAt,
-      owner,
-      rest,
-      earlier,
-      ...how,
-      state: "asking",
-    });
+    this.asked.push(kept);
+    if (RESTORES.includes(name)) this.keepInTrash(job);
     job.answer?.({ ok: false, error } satisfies Refusal);
     // What needs a category that isn't there yet can't be saved without it.
     if (name === "createCategory" && args[2])
@@ -592,20 +665,6 @@ export class Outbox {
       const { note, categoryIds } = draftRest(d);
       return note.trim() || categoryIds.length;
     });
-    return [...this.asked, ...this.jobs, ...drafts].map(
-      ({ id, name, args, label, madeAt, owner, state, unsure, why, rest, earlier }) => ({
-        id,
-        name,
-        args,
-        label,
-        madeAt,
-        owner,
-        state,
-        unsure,
-        why,
-        rest,
-        earlier,
-      }),
-    );
+    return [...this.asked, ...this.jobs, ...drafts].map(keptOf);
   }
 }
