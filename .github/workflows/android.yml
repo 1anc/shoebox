@@ -115,9 +115,13 @@ jobs:
         run: |
           if [ "$APP" = live ]; then ./gradlew --no-daemon assembleLiveRelease; else ./gradlew --no-daemon assemblePreviewRelease; fi
           # Only the update test's own build may look for updates anywhere but on GitHub.
-          unzip -p app/build/outputs/apk/$APP/release/*.apk 'classes*.dex' \
-            | grep -ac "https://github.com/1anc/shoebox/releases/download/android-" > /dev/null \
-            || { echo "::error::This app doesn't look for updates on GitHub"; exit 1; }
+          unzip -p app/build/outputs/apk/$APP/release/*.apk 'classes*.dex' > "$RUNNER_TEMP/app.dex"
+          if ! grep -aqF "https://github.com/1anc/shoebox/releases/download/android-" "$RUNNER_TEMP/app.dex" \
+            || ! grep -aqF "https://api.github.com/repos/1anc/shoebox/releases/tags/android-" "$RUNNER_TEMP/app.dex" \
+            || grep -aqF "10.0.2.2:8099" "$RUNNER_TEMP/app.dex"; then
+            echo "::error::This app doesn't look for updates on GitHub (build.gradle, UPDATE_DOWNLOADS and UPDATE_API)"
+            exit 1
+          fi
       - name: Start the app on an Android emulator and check it doesn't crash
         run: |
           apps/android/emulator/start.sh

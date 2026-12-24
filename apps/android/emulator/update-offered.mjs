@@ -20,6 +20,7 @@ mkdirSync(pictures, { recursive: true });
 const PACKAGE = "app.shoebox.preview";
 const PORT = 8099; // Also in build.gradle (updateCheck).
 const LATEST = "/downloads/android-preview-latest/latest.txt";
+const LATEST_FILE = "/files/latest.txt"; // GitHub sends the app on to another address.
 const API = "/api/android-preview-latest";
 const TITLE = 'text="Update available"';
 
@@ -79,9 +80,15 @@ let asked = [];
 
 const server = createServer((req, res) => {
   asked.push(req.url);
-  const answer = req.url === LATEST ? github.latest : req.url === API ? github.api : missing;
+  const answers = { [LATEST]: github.latest, [LATEST_FILE]: github.latest, [API]: github.api };
+  const answer = answers[req.url] ?? missing;
   if (answer === noAnswer) {
     req.socket.destroy();
+    return;
+  }
+  if (req.url === LATEST && answer.status === 200) {
+    res.writeHead(302, { Location: `http://10.0.2.2:${PORT}${LATEST_FILE}`, Connection: "close" });
+    res.end();
     return;
   }
   res.writeHead(answer.status, { "Content-Type": "text/plain", Connection: "close" });
@@ -185,10 +192,17 @@ const cases = {
     await openApp();
     await looksButOffersNothing();
   },
-  "doesn't offer the build it already is": async () => {
+  "already the newest: no offer, then offers the next build an hour later": async () => {
     github = { latest: latestFile(installed), api: refused };
     await openApp();
     await looksButOffersNothing();
+    await leaveApp();
+
+    // The owner's case in Issue #140: the app was in use before the newer build came out.
+    github = { latest: latestFile(newer), api: refused };
+    await minutesLater(61);
+    await openApp();
+    await isOffered(newer);
   },
   // Today only the app's main screen looks for updates, not the share sheet (Issue #143).
   "used only for sharing: offers it the first time the app is opened": async () => {
@@ -211,7 +225,11 @@ const cases = {
 
 // Root, to set the clock. Android mustn't set it back, or cover the app with its own messages.
 await adb(["root"]);
-await adb(["wait-for-device"]);
+await waitFor("The phone didn't allow setting its clock", 60, async () => {
+  // The connection drops for a moment while this takes effect.
+  const id = await shell("id -u").catch(() => "");
+  return id.trim() === "0";
+});
 await shell("settings put global auto_time 0");
 await shell("settings put global hide_error_dialogs 1");
 await waitFor("The phone can't reach the stand-in for GitHub", 90, async () => {
