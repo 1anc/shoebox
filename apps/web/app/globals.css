@@ -2,3 +2,11 @@
 @import "@shoebox/ui/globals.css";
 
 @source "./";
+
+/* While a notice stays until it is settled, the end of every list can still be
+   scrolled clear of it (Issue #168). The selection bar makes its own room. */
+:root:has([data-notice-stays]) main:not(:has([role="toolbar"]))::after {
+  content: "";
+  display: block;
+  height: calc(var(--space-12) * 2);
+}

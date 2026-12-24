@@ -943,6 +943,8 @@ export type Database = {
           made_at: string;
           owner_id: string;
           result: Json | null;
+          source: string;
+          source_at: number;
           status: string;
           subjects: string[];
           updated_at: string;
@@ -955,6 +957,8 @@ export type Database = {
           made_at?: string;
           owner_id?: string;
           result?: Json | null;
+          source?: string;
+          source_at?: number;
           status?: string;
           subjects?: string[];
           updated_at?: string;
@@ -966,6 +970,8 @@ export type Database = {
           made_at?: string;
           owner_id?: string;
           result?: Json | null;
+          source?: string;
+          source_at?: number;
           status?: string;
           subjects?: string[];
           updated_at?: string;
@@ -1163,9 +1169,18 @@ export type Database = {
     Functions: {
       approve_category_suggestion: { Args: { suggestion: string }; Returns: string };
       begin_change: {
-        Args: { age_ms: number; change: string; change_field: string; change_subjects: string[] };
+        Args: {
+          age_ms: number;
+          change: string;
+          change_field: string;
+          change_subjects: string[];
+          from_source: string;
+          from_source_at: number;
+          made_by?: string;
+        };
         Returns: {
           result: Json;
+          skip: string[];
           state: string;
         }[];
       };
@@ -1446,7 +1461,7 @@ export type Database = {
       };
       set_job_worker: { Args: { bypass?: string; url: string }; Returns: undefined };
       settle_change: {
-        Args: { change: string };
+        Args: { change: string; made_by?: string };
         Returns: {
           result: Json;
           state: string;

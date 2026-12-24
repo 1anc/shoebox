@@ -41,13 +41,15 @@ export function CategoryEditor({
     const same = picked.length === current.length && picked.every((id) => current.includes(id));
     if (same) return;
     const ids = picked;
+    const before = current;
     const chosen = ids.flatMap((id) => {
       const c = categories.find((x) => x.id === id);
       return c ? [{ id: c.id, name: c.name, icon: c.icon }] : [];
     });
     act({
       change: { id: b.id, set: { categories: chosen } },
-      run: () => send(`Change the categories of “${b.title}”`, "setBookmarkCategories", b.id, ids),
+      run: () =>
+        send(`Change the categories of “${b.title}”`, "setBookmarkCategories", b.id, ids, before),
     });
   }
 

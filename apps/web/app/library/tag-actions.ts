@@ -65,8 +65,12 @@ export async function addTag(
     all.data.find((t) => t.aliases.some((a) => a.toLowerCase() === key));
   if (!tag) {
     const made = await supabase.from("tags").insert({ name }).select("id, name, aliases").single();
-    if (made.error) return failed;
-    tag = made.data;
+    // Another change may have made it a moment ago.
+    const there = made.error
+      ? await supabase.from("tags").select("id, name, aliases").is("deleted_at", null)
+      : null;
+    tag = made.data ?? there?.data?.find((t) => t.name.toLowerCase() === key);
+    if (!tag) return failed;
   }
   const link = await supabase.from("bookmark_tags").upsert(
     {
@@ -87,14 +91,14 @@ export async function addTag(
  * Takes a tag off a bookmark (spec 4.3). The link is marked, not removed, so
  * an AI tag taken off is never added to this bookmark again (TAG-1).
  */
-export async function removeTag(bookmarkId: string, tagId: string): Promise<Done> {
+export async function removeTag(bookmarkId: string, tag: TagRef): Promise<Done> {
   const supabase = await createSupabase();
-  if (!supabase) return setTestTags(bookmarkId, (tags) => tags.filter((t) => t.id !== tagId));
+  if (!supabase) return setTestTags(bookmarkId, (tags) => tags.filter((t) => t.id !== tag.id));
   const { error } = await supabase
     .from("bookmark_tags")
     .update({ removed_at: new Date().toISOString() })
     .eq("bookmark_id", bookmarkId)
-    .eq("tag_id", tagId);
+    .eq("tag_id", tag.id);
   if (error) return { ok: false, error: "Couldn't remove the tag. Try again." };
   revalidatePath("/", "layout");
   return { ok: true };

@@ -36,19 +36,36 @@ import {
 } from "./tag-actions";
 import { deleteBookmarkForever, deleteCategoryForever, emptyTrash } from "./trash-actions";
 
-/** A change: what it does, and what it is about. */
+/**
+ * A change: what it does, and what it is about. `without`: the same change
+ * leaving out some of its subjects, for one that can be about several.
+ */
 function change<F extends (...args: never[]) => Promise<unknown>>(
   run: F,
   field: string,
   subjects: (...args: Parameters<F>) => string[],
+  without?: (skip: Set<string>, ...args: Parameters<F>) => [...Parameters<F>],
 ) {
   return {
     run,
+    without,
     about: (...args: Parameters<F>): About => ({ field, subjects: subjects(...args) }),
   };
 }
 const first = (id: string) => [id];
 const all = (ids: string[]) => ids;
+const others = <Rest extends unknown[]>(
+  skip: Set<string>,
+  ids: string[],
+  ...rest: Rest
+): [string[], ...Rest] => [ids.filter((id) => !skip.has(id)), ...rest];
+
+// A bookmark's category, or its tag by name: another category or tag of the
+// same bookmark is another thing.
+const link = (bookmarkId: string, other: string) => `${bookmarkId} ${other.trim().toLowerCase()}`;
+const tagged = (ids: string[], name: string) => ids.map((id) => link(id, name));
+const notTagged = (skip: Set<string>, ids: string[], name: string) =>
+  ids.filter((id) => !skip.has(link(id, name)));
 
 /**
  * Every change the web app can send (Issue #168). `/api/changes` runs
@@ -58,13 +75,13 @@ const all = (ids: string[]) => ids;
  */
 export const changes = {
   setFavorite: change(setFavorite, "favorite", first),
-  favoriteMany: change(favoriteMany, "favorite", all),
+  favoriteMany: change(favoriteMany, "favorite", all, others),
   setArchived: change(setArchived, "archived", first),
-  archiveMany: change(archiveMany, "archived", all),
+  archiveMany: change(archiveMany, "archived", all, others),
   trashBookmark: change(trashBookmark, "trash", first),
   restoreBookmark: change(restoreBookmark, "trash", first),
-  trashMany: change(trashMany, "trash", all),
-  restoreMany: change(restoreMany, "trash", all),
+  trashMany: change(trashMany, "trash", all, others),
+  restoreMany: change(restoreMany, "trash", all, others),
   deleteBookmarkForever: change(deleteBookmarkForever, "trash", first),
   emptyTrash: change(emptyTrash, "trash", () => []),
   // These only add, or keep both texts, so a newer change never makes them unwanted.
@@ -72,17 +89,49 @@ export const changes = {
   addToBookmark: change(addToBookmark, "note", () => []),
   saveNew: change(saveNew, "save", () => []),
 
-  setBookmarkCategories: change(setBookmarkCategories, "categories", first),
-  addToCategories: change(addToCategories, "categories", all),
-  takeOutOfCategories: change(takeOutOfCategories, "categories", (added) => [
-    ...new Set(added.map((l) => l.bookmark_id)),
-  ]),
+  setBookmarkCategories: change(
+    setBookmarkCategories,
+    "categories",
+    (id, now, before) =>
+      [...now.filter((c) => !before.includes(c)), ...before.filter((c) => !now.includes(c))].map(
+        (c) => link(id, c),
+      ),
+    (skip, id, now, before) => {
+      const keep = (c: string) => !skip.has(link(id, c));
+      return [id, now.filter(keep), before.filter(keep)];
+    },
+  ),
+  addToCategories: change(
+    addToCategories,
+    "categories",
+    (ids, categoryIds) => ids.flatMap((id) => categoryIds.map((c) => link(id, c))),
+    (skip, ids, categoryIds) => [
+      ids,
+      categoryIds,
+      ids.flatMap((id) =>
+        categoryIds
+          .filter((c) => skip.has(link(id, c)))
+          .map((c) => ({ bookmark_id: id, category_id: c })),
+      ),
+    ],
+  ),
+  takeOutOfCategories: change(
+    takeOutOfCategories,
+    "categories",
+    (added) => added.map((l) => link(l.bookmark_id, l.category_id)),
+    (skip, added) => [added.filter((l) => !skip.has(link(l.bookmark_id, l.category_id)))],
+  ),
 
-  addTag: change(addTag, "tags", first),
-  removeTag: change(removeTag, "tags", first),
-  restoreTag: change(restoreTag, "tags", first),
-  tagMany: change(tagMany, "tags", all),
-  untagMany: change(untagMany, "tags", all),
+  addTag: change(addTag, "tags", (id, name) => [link(id, name)]),
+  removeTag: change(removeTag, "tags", (id, tag) => [link(id, tag.name)]),
+  restoreTag: change(restoreTag, "tags", (id, tag) => [link(id, tag.name)]),
+  tagMany: change(tagMany, "tags", tagged, (skip, ids, name) => [notTagged(skip, ids, name), name]),
+  untagMany: change(
+    untagMany,
+    "tags",
+    (ids, tag) => tagged(ids, tag.name),
+    (skip, ids, tag) => [notTagged(skip, ids, tag.name), tag],
+  ),
   renameTag: change(renameTag, "tag name", first),
   mergeTags: change(mergeTags, "tag", first),
   unmergeTags: change(unmergeTags, "tag", first),
@@ -98,9 +147,12 @@ export const changes = {
   setCategoryIcon: change(setCategoryIcon, "category icon", first),
   rememberCategorySort: change(rememberCategorySort, "category sort", first),
 
-  approveSuggestions: change(approveSuggestions, "suggestion", all),
-  skipSuggestions: change(skipSuggestions, "suggestion", all),
-  undoApprovals: change(undoApprovals, "suggestion", all),
+  approveSuggestions: change(approveSuggestions, "suggestion", all, others),
+  skipSuggestions: change(skipSuggestions, "suggestion", all, (skip, ids, on) => [
+    others(skip, ids)[0],
+    on,
+  ]),
+  undoApprovals: change(undoApprovals, "suggestion", all, others),
   decideIcon: change(decideIcon, "category icon", (_id, categoryId) => [categoryId]),
 };
 

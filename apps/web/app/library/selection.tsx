@@ -17,6 +17,7 @@ import { cn } from "@shoebox/ui/lib/utils";
 import type { BookmarkChange } from "./bookmark-changes";
 import type { addToCategories, tagMany } from "./bulk-actions";
 import { categoryGlyph } from "./category-icon";
+import { useManage } from "./category-manager";
 import { useFrame } from "./frame";
 import type { Instant } from "./instant";
 import { send } from "./outbox-browser";
@@ -116,8 +117,8 @@ export function AddToCategoryDialog({
   const { categories } = useFrame();
   const add = useAddToCategories(act, list);
   const [picked, setPicked] = useState<string[]>([]);
-  const [extra, setExtra] = useState<LibraryCategory[]>([]);
-  const all = [...categories, ...extra.filter((e) => !categories.some((c) => c.id === e.id))];
+  const manage = useManage();
+  const all = categories;
   const [recent] = useRecentCategories();
   const suggested = [
     ...recent.filter((id) => all.some((c) => c.id === id)),
@@ -153,27 +154,10 @@ export function AddToCategoryDialog({
           picked={picked}
           onPickedChange={setPicked}
           suggested={suggested}
+          // Made at once with its own id, so Done straight away still adds it.
           onCreate={async (name, parentId) => {
-            const made = await send(
-              `Create the category “${name.trim()}”`,
-              "createCategory",
-              name,
-              parentId,
-              crypto.randomUUID(),
-            );
-            if ("id" in made)
-              setExtra((e) => [
-                ...e,
-                {
-                  id: made.id,
-                  name: name.trim(),
-                  parent_id: parentId,
-                  icon: "",
-                  pinned: false,
-                  count: 0,
-                },
-              ]);
-            return made;
+            const made = manage.create(name, parentId);
+            return "error" in made ? made : { id: made.category.id };
           }}
         />
         <DialogFooter>
@@ -252,7 +236,7 @@ function TagManyDialog({
         // Takes the tag off only the bookmarks that didn't have it.
         run: async () => {
           const done = await (saving ?? save());
-          return done.ok ? send(`Undo: ${label}`, "untagMany", done.added, done.tag.id) : done;
+          return done.ok ? send(`Undo: ${label}`, "untagMany", done.added, done.tag) : done;
         },
       },
     });

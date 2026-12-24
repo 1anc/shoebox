@@ -2,7 +2,7 @@
 
 import { buildTree, flatten } from "@shoebox/core/organize";
 import { CheckCheck } from "lucide-react";
-import { useMemo, useState, useTransition } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { EmptyState } from "@shoebox/ui/empty-state";
 import { SegmentedControl } from "@shoebox/ui/shoebox/segmented-control";
@@ -40,7 +40,6 @@ export function ReviewList({
   const say = useUndo();
   const [decided, setDecided] = useState<Record<string, Decision>>({});
   const [error, setError] = useState<string | null>(null);
-  const [busy, startBusy] = useTransition();
 
   const paths = useMemo(
     () => new Map(flatten(buildTree(categories)).map((n) => [n.category.id, n])),
@@ -66,26 +65,24 @@ export function ReviewList({
     return { text: node?.category.name ?? "", path: node?.path ?? "" };
   }
 
-  function decide(ids: string[], decision: Decision, text: string) {
+  async function decide(ids: string[], decision: Decision, text: string) {
     setError(null);
     setDecided((d) => ({ ...d, ...Object.fromEntries(ids.map((id) => [id, decision])) }));
-    startBusy(async () => {
-      const result: { ok: boolean; error?: string; done?: string[] } =
-        decision === "approved"
-          ? await send(`Approve ${many(ids)}`, "approveSuggestions", ids)
-          : await send(`Skip ${many(ids)}`, "skipSuggestions", ids);
-      const done = decision === "approved" ? (result.done ?? []) : result.ok ? ids : [];
-      if (!result.ok) {
-        setError(result.error ?? "Something went wrong. Try again.");
-        // Put back the ones that didn't go through.
-        setDecided((d) => {
-          const next = { ...d };
-          for (const id of ids) if (!done.includes(id)) delete next[id];
-          return next;
-        });
-      }
-      if (done.length) say({ text, back: () => undo(done, decision) });
-    });
+    const result: { ok: boolean; error?: string; done?: string[] } =
+      decision === "approved"
+        ? await send(`Approve ${many(ids)}`, "approveSuggestions", ids)
+        : await send(`Skip ${many(ids)}`, "skipSuggestions", ids);
+    const done = decision === "approved" ? (result.done ?? []) : result.ok ? ids : [];
+    if (!result.ok) {
+      setError(result.error ?? "Something went wrong. Try again.");
+      // Put back the ones that didn't go through.
+      setDecided((d) => {
+        const next = { ...d };
+        for (const id of ids) if (!done.includes(id)) delete next[id];
+        return next;
+      });
+    }
+    if (done.length) say({ text, back: () => undo(done, decision) });
   }
 
   // The Undo notice reports a failed Undo itself.
@@ -115,7 +112,6 @@ export function ReviewList({
           <Button
             size="sm"
             variant="secondary"
-            disabled={busy}
             onClick={() =>
               decide(
                 pending.map((s) => s.id),
@@ -184,7 +180,6 @@ export function ReviewList({
                                   : undefined
                               }
                               state={decided[s.id] ?? "pending"}
-                              disabled={busy}
                               onApprove={() =>
                                 decide(
                                   [s.id],

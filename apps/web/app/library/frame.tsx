@@ -82,6 +82,8 @@ type FrameProps = {
   reviewCount?: number;
   /** Who is signed in, so unsaved changes are only ever shown to the person who made them. */
   account: string;
+  /** When this data was loaded, by the server's clock (instant.tsx). */
+  loadedAt: number;
   children: ReactNode;
 };
 
@@ -105,10 +107,16 @@ function FrameBody({
   tags,
   counts,
   reviewCount = 0,
+  loadedAt,
   children,
 }: FrameProps) {
   // The categories with the owner's latest changes shown at once (architecture pattern 14).
-  const [categories, actOnCategories] = useInstant(fromServer, applyCategoryChange);
+  const [categories, actOnCategories] = useInstant(
+    "categories",
+    fromServer,
+    loadedAt,
+    applyCategoryChange,
+  );
   const here = placeOf(usePathname());
   // The place just clicked, until its list arrives: the sidebar marks it at
   // once and the list fades, so the click shows straight away.

@@ -82,6 +82,76 @@ test("a change that was saved but whose answer got lost isn't made twice", async
   await expect(list(page).getByRole("button", { name: title })).toHaveCount(0);
 });
 
+test("a quick Undo is saved, however long the first request takes to arrive", async ({
+  page,
+}, info) => {
+  const title = mine(info.project.name);
+  await page.goto("/");
+  let sent = 0;
+  await page.route(CHANGES, async (route) => {
+    if (++sent === 1) await new Promise((r) => setTimeout(r, 2000));
+    await route.fallback();
+  });
+  await fromMenu(page, title, "Archive");
+  await status(page, "Archived").getByRole("button", { name: "Undo" }).click();
+  await expect(list(page).getByRole("button", { name: title })).toBeVisible(AT_ONCE);
+  await expect.poll(() => sent).toBe(2);
+  await page.waitForLoadState("networkidle");
+  await expect(page.getByText(/changed again since/)).toHaveCount(0);
+  await page.reload();
+  await expect(list(page).getByRole("button", { name: title })).toBeVisible();
+});
+
+test("a hung change doesn't hold up moving around, or other changes", async ({ page }, info) => {
+  const title = mine(info.project.name);
+  await page.goto("/");
+  let hung = 0;
+  await page.route(CHANGES, (route) => (++hung === 1 ? new Promise(() => {}) : route.fallback()));
+  await fromMenu(page, title, "Archive");
+  await expect(status(page, "Archived")).toBeVisible();
+  await page
+    .getByRole("link", { name: /^Inbox/ })
+    .filter({ visible: true })
+    .first()
+    .click();
+  await expect(page.getByRole("heading", { level: 1, name: "Inbox" })).toBeVisible({
+    timeout: 3000,
+  });
+  const second = page.waitForResponse(CHANGES, { timeout: 3000 });
+  await list(page).getByRole("button").first().click();
+  const panel = page.getByRole("region", { name: "Bookmark" });
+  await panel
+    .getByRole("button", { name: /favorite/i })
+    .first()
+    .click();
+  expect((await second).ok()).toBe(true);
+});
+
+test("a category made in Select many is added, even with Done before the server answers", async ({
+  page,
+}, info) => {
+  test.skip(info.project.name === "phone", "The same dialog on both.");
+  await page.goto("/");
+  await page.route(CHANGES, async (route) => {
+    await new Promise((r) => setTimeout(r, 1500));
+    await route.fallback();
+  });
+  const rows = list(page).getByRole("button");
+  await rows.nth(0).click({ modifiers: ["ControlOrMeta"] });
+  await page
+    .getByRole("toolbar")
+    .getByRole("button", { name: /category/i })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Add to category" });
+  await dialog.getByRole("textbox").fill("Quilting");
+  await dialog.getByRole("button", { name: /Quilting/ }).click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(status(page, "“Quilting”")).toBeVisible(AT_ONCE);
+  await page.waitForLoadState("networkidle");
+  await page.reload();
+  await expect(list(page).getByText("Quilting")).toBeVisible();
+});
+
 /** Moves a bookmark to Trash without a connection, until Shoebox asks about it. */
 async function untilAsked(page: Page, title: RegExp) {
   await page.clock.install();
@@ -116,7 +186,14 @@ test("after 2 minutes it asks: Details, Don't save with Undo, and Save now", asy
   expect(at.y + at.height <= plus!.y || at.x >= plus!.x + plus!.width).toBe(true);
   await notice.getByRole("button", { name: "Details" }).click();
   const dialog = page.getByRole("dialog", { name: "This change wasn't saved" });
+  // Nothing covers the dialog, and Enter would save, not throw away.
+  await expect(notice).toBeHidden();
+  await expect(dialog.getByRole("button", { name: "Save now" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(notice.getByRole("button", { name: "Details" })).toBeFocused();
+  await notice.getByRole("button", { name: "Details" }).click();
   await dialog.getByRole("button", { name: "Don't save" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toBeFocused();
   await status(page, "Change not saved").getByRole("button", { name: "Undo" }).click();
   await expect(notice).toBeVisible();
   await notice.getByRole("button", { name: "Save now" }).click();
@@ -188,9 +265,7 @@ test('"+ New" keeps what was typed, says so, and saves it once', async ({ page }
   const back = await noConnection(page);
   await dialog.getByRole("button", { name: "Save" }).click();
   await page.clock.runFor(12_000);
-  await expect(dialog).toContainText(
-    "Not saved yet. Your text is kept, and Shoebox is trying again…",
-  );
+  await expect(dialog).toContainText(LATE);
   await page.clock.runFor(120_000);
   await back();
   await page.clock.runFor(6000);

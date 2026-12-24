@@ -4,8 +4,10 @@ import type { ChangeAnswer, ChangeArgs, ChangeName } from "./change-list";
  * Every change the owner makes goes through here (architecture pattern 14,
  * Issue #168), so none is lost without a word when the server doesn't answer:
  *
- * - Changes are sent one at a time, in order, each with its own id. One that
- *   gets no answer in 10 seconds is sent again; the server makes it only once.
+ * - Each change has its own id. One that gets no answer in 10 seconds is sent
+ *   again; the server makes it only once.
+ * - Changes to different things are sent side by side, so one that hangs holds
+ *   up nothing else. Changes to the same thing go one after the other.
  * - After 2 minutes, or once the app was closed, a change is no longer sent by
  *   itself: it is called off on the server, so it can't be made later on, and
  *   the owner is asked ("Save now" or "Don't save").
@@ -24,6 +26,9 @@ const PAUSES = [1000, 2000, 4000, 5000];
 /** A change this fresh may belong to a page that is only just starting. */
 const FRESH_MS = 5000;
 
+/** While changes are on their way, what others changed is loaded at most this often. */
+const LOAD_MS = 1000;
+
 /** What was picked and typed on the "+ New" box while its save was under way. */
 export type Rest = { note: string; categoryIds: string[] };
 
@@ -34,6 +39,8 @@ export type Kept = {
   /** In plain words, such as "Move “Rye loaf” to Trash". */
   label: string;
   madeAt: number;
+  /** Who was signed in. Never shown to, or saved as, anyone else. */
+  owner: string;
   /** `asking`: waits for the owner to choose. */
   state: "sending" | "asking";
   /** Asking, but the server was cut off half-way, so it may have been saved. */
@@ -41,11 +48,15 @@ export type Kept = {
   /** Asking because the server refused it, with this reason. */
   why?: string;
   rest?: Rest;
+  /** Ids it was sent with before, for Save now: one of those may still have arrived. */
+  earlier?: string[];
 };
 
 export type Snapshot = {
   /** How many changes have waited so long that the screen says so. */
   late: number;
+  /** Everything that is late deletes something for good. */
+  deleting: boolean;
   /** How many are being saved because the owner pressed Save now. */
   resuming: number;
   asking: Kept[];
@@ -57,6 +68,7 @@ export type Snapshot = {
 
 export const NOTHING: Snapshot = {
   late: 0,
+  deleting: false,
   resuming: 0,
   asking: [],
   sending: 0,
@@ -65,18 +77,26 @@ export const NOTHING: Snapshot = {
 
 /** What the server says. Null: no answer. */
 export type Reply =
-  | { state: "answered" | "done"; result: unknown }
-  | { state: "running" | "stuck" | "called_off" | "newer" | "signed_out" }
+  | {
+      state: "answered" | "done";
+      result: unknown;
+      /** The server's clock once it was made. */
+      now?: number;
+      /** How many of several weren't changed, because they were changed again since. */
+      left?: number;
+    }
+  | { state: "running" | "stuck" | "called_off" | "newer" | "signed_out" | "other_person" }
   | null;
 
 export type Wire = {
   post(change: Kept, age: number, signal: AbortSignal): Promise<Reply>;
-  settle(id: string, signal: AbortSignal): Promise<Reply>;
+  /** Asks what became of a change with this id, and calls it off if it never arrived. */
+  settle(id: string, owner: string, signal: AbortSignal): Promise<Reply>;
 };
 
 export type Store = {
-  /** Replaces what this page keeps for this person. */
-  keep(owner: string, changes: Kept[]): void;
+  /** Replaces what this page keeps. */
+  keep(changes: Kept[]): void;
   /**
    * Hands over what this person's pages that are gone left behind, in one step with keeping
    * it as this page's (`take` does that). Answers true when something was too
@@ -92,16 +112,70 @@ type Job = Kept & {
   /** Ask what happened to it, but don't send it (again). */
   settleOnly: boolean;
   resumed: boolean;
+  /** On its way now, not waiting for an earlier change to the same thing. */
+  going?: boolean;
   answer?: (result: unknown) => void;
 };
 
 /** Never sent again or kept for later: nothing is lost if a deletion doesn't happen. */
 const DELETES: ChangeName[] = ["deleteBookmarkForever", "deleteCategoryForever", "emptyTrash"];
 /** These hold text the owner typed: a refusal keeps them too. */
-const TYPED: ChangeName[] = ["setNote", "addToBookmark"];
+const TYPED: ChangeName[] = ["setNote", "addToBookmark", "saveNew"];
 
 /** Changes nothing that is on screen, so nothing needs loading after it. */
 const QUIET: ChangeName[] = ["rememberCategorySort"];
+
+/** Changes to what is in Trash: Empty Trash waits for the ones before it, and they for it. */
+const IN_TRASH: ChangeName[] = [
+  ...DELETES,
+  "trashBookmark",
+  "trashMany",
+  "trashCategory",
+  "restoreBookmark",
+  "restoreMany",
+  "restoreCategory",
+];
+/** Change the bookmarks in their first value; the rest only names a tag or category. */
+const ON_BOOKMARKS: ChangeName[] = [
+  "setBookmarkCategories",
+  "addToCategories",
+  "addToBookmark",
+  "setNote",
+  "addTag",
+  "removeTag",
+  "restoreTag",
+  "tagMany",
+  "untagMany",
+];
+
+function strings(value: unknown): string[] {
+  if (typeof value === "string") return value ? [value] : [];
+  return value && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
+}
+/** What a change changes, and what it only mentions. */
+function touches({ name, args }: Kept): { changes: string[]; mentions: string[] } {
+  if (name === "takeOutOfCategories") {
+    const links = args[0] as { bookmark_id: string; category_id: string }[];
+    return {
+      changes: links.map((l) => l.bookmark_id),
+      mentions: links.map((l) => l.category_id),
+    };
+  }
+  if (!ON_BOOKMARKS.includes(name)) return { changes: strings(args), mentions: [] };
+  return { changes: strings(args[0]), mentions: strings(args.slice(1)) };
+}
+/** Whether one of these must wait for the other: the order matters. */
+function sameThing(a: Kept, b: Kept): boolean {
+  if ([a, b].some((c) => c.name === "emptyTrash"))
+    return IN_TRASH.includes(a.name) && IN_TRASH.includes(b.name);
+  const [x, y] = [touches(a), touches(b)];
+  const changed = new Set(y.changes);
+  const mentioned = new Set(y.mentions);
+  return (
+    x.changes.some((id) => changed.has(id) || mentioned.has(id)) ||
+    x.mentions.some((id) => changed.has(id))
+  );
+}
 
 const REST_LABEL = "Add your note and categories";
 const draftRest = (draft: Kept): Rest => ({
@@ -115,6 +189,12 @@ export function typedText({ name, args, rest }: Kept): string {
   return name === "saveNew" ? [args[0], rest?.note].filter(Boolean).join("\n\n") : String(text);
 }
 
+const errorIn = (result: unknown) => (result as { error?: string } | null)?.error;
+const wasMade = (reply: NonNullable<Reply>) =>
+  (reply.state === "answered" || reply.state === "done") && !errorIn(reply.result);
+/** The server can't say anything about a change right now. */
+const NOT_NOW: NonNullable<Reply>["state"][] = ["signed_out", "other_person"];
+
 const isSave = (c: Kept, clientSaveId: string | null) =>
   c.name === "saveNew" && c.args[1] === clientSaveId;
 
@@ -127,14 +207,16 @@ export class Outbox {
    */
   private drafts = new Map<string, Kept>();
   private box: string | null = null;
-  private busy = false;
-  private wake: (() => void) | null = null;
+  /** Ends the pauses between tries. */
+  private wakes = new Set<() => void>();
   private listeners = new Set<() => void>();
   private snapshot: Snapshot = NOTHING;
   private wasLate = false;
-  private stale = false;
+  private loading: ReturnType<typeof setTimeout> | null = null;
   /** Whose changes these are, so someone else signing in never sees them. */
   private owner = "";
+  /** The server's clock at the latest change it made: data loaded after this has it. */
+  savedAt = 0;
 
   /** Called after an answer, to load what the server has now. */
   onSaved: () => void = () => {};
@@ -167,6 +249,7 @@ export class Outbox {
         args,
         label,
         madeAt: now,
+        owner: this.owner,
         state: "sending",
         since: now,
         settleOnly: false,
@@ -184,6 +267,9 @@ export class Outbox {
   setBox(clientSaveId: string | null) {
     const draft = this.box && !clientSaveId ? this.drafts.get(this.box) : undefined;
     if (this.box) this.drafts.delete(this.box);
+    // Emptied by the owner after a refusal: nothing left to ask about.
+    if (!clientSaveId)
+      this.asked = this.asked.filter((c) => !isSave(c, this.box) || typedText(c).trim());
     this.box = clientSaveId;
     this.changed();
     if (draft) this.sendRest(draft.args[0] as string, draftRest(draft));
@@ -219,6 +305,7 @@ export class Outbox {
         // The old id was called off for good. The time stays, so the change
         // still can't overwrite one made after it.
         id: this.newId(),
+        earlier: [...(c.earlier ?? []), c.id],
         state: "sending",
         unsure: undefined,
         why: undefined,
@@ -240,10 +327,16 @@ export class Outbox {
     this.changed();
   }
 
-  /** Finds out what happened to changes this person left in a closed tab or app. */
-  async adopt(owner: string) {
-    this.owner = owner;
-    const later = await this.store.adopt(owner, Date.now() - FRESH_MS, (left) => {
+  /**
+   * Finds out what happened to changes this person left in a closed tab or
+   * app. Without an owner (who is signed in isn't known) nothing changes.
+   */
+  async adopt(owner = this.owner) {
+    if (owner && !this.owner)
+      for (const c of [...this.jobs, ...this.asked, ...this.drafts.values()]) c.owner ||= owner;
+    if (owner) this.owner = owner;
+    this.changed();
+    const later = await this.store.adopt(this.owner, Date.now() - FRESH_MS, (left) => {
       const have = new Set([...this.jobs, ...this.asked].map((c) => c.id));
       for (const c of left) {
         if (have.has(c.id)) continue;
@@ -253,12 +346,12 @@ export class Outbox {
       this.changed();
       return this.kept();
     });
-    if (later) setTimeout(() => void this.adopt(owner), FRESH_MS);
+    if (later) setTimeout(() => void this.adopt(), FRESH_MS);
   }
 
   /** The connection may be back: try at once instead of after the pause. */
   tryNow() {
-    this.wake?.();
+    for (const wake of [...this.wakes]) wake();
   }
 
   subscribe = (listener: () => void) => {
@@ -272,40 +365,46 @@ export class Outbox {
     this.changed();
     // Look again when it turns late.
     setTimeout(() => this.changed(), LATE_MS + 50);
-    void this.work();
+    this.start();
   }
 
-  private async work() {
-    if (this.busy) return;
-    this.busy = true;
-    for (let job = this.jobs[0]; job; job = this.jobs[0]) await this.settle(job);
-    this.busy = false;
+  /** Sends every change that isn't waiting for an earlier one to the same thing. */
+  private start() {
+    this.jobs.forEach((job, at) => {
+      if (job.going || this.jobs.slice(0, at).some((earlier) => sameThing(earlier, job))) return;
+      job.going = true;
+      void this.settle(job);
+    });
   }
 
   /** Goes on until the server has said what became of this change. */
   private async settle(job: Job) {
     for (let tries = 0; ; tries++) {
+      const before = job.earlier?.[0];
       const asks = job.settleOnly || Date.now() - job.since > ASK_AFTER_MS;
-      const reply = await this.attempt(job, asks);
+      const reply = await this.attempt(job, before ?? (asks ? job.id : null));
       if (!reply) {
         // It may or may not have arrived. Deleting for good isn't tried twice.
         if (DELETES.includes(job.name)) job.settleOnly = true;
         await this.pause(PAUSES[Math.min(tries, PAUSES.length - 1)]!);
       } else if (reply.state === "running") {
         await this.pause(2000);
+      } else if (before && !wasMade(reply) && !NOT_NOW.includes(reply.state)) {
+        // That copy wasn't made (or nobody knows), and can't be any more.
+        job.earlier = job.earlier!.slice(1);
       } else {
         return this.done(job, reply);
       }
     }
   }
 
-  private async attempt(job: Job, asks: boolean): Promise<Reply> {
+  private async attempt(job: Job, askAbout: string | null): Promise<Reply> {
     const stop = new AbortController();
     const timer = setTimeout(() => stop.abort(), TRY_MS);
     // A request that ignores the signal must not hold up the rest either.
     const gaveUp = new Promise<null>((r) => stop.signal.addEventListener("abort", () => r(null)));
-    const call = asks
-      ? this.wire.settle(job.id, stop.signal)
+    const call = askAbout
+      ? this.wire.settle(askAbout, job.owner, stop.signal)
       : this.wire.post(job, Date.now() - job.madeAt, stop.signal);
     const reply = await Promise.race([call.catch(() => null), gaveUp]);
     clearTimeout(timer);
@@ -316,58 +415,94 @@ export class Outbox {
     return new Promise<void>((go) => {
       const end = () => {
         clearTimeout(timer);
-        this.wake = null;
+        this.wakes.delete(end);
         go();
       };
       const timer = setTimeout(end, ms);
-      this.wake = end;
+      this.wakes.add(end);
     });
   }
 
   private done(job: Job, reply: NonNullable<Reply>) {
     this.jobs = this.jobs.filter((j) => j !== job);
     if (reply.state === "answered" || reply.state === "done") {
-      const result = reply.result as { ok?: boolean; error?: string } | null;
-      const error = result && "error" in result ? result.error : undefined;
+      this.savedAt = Math.max(this.savedAt, reply.now ?? 0);
+      const error = errorIn(reply.result);
       const inBox = isSave(job, this.box);
-      const typed = TYPED.includes(job.name) || (job.name === "saveNew" && !inBox);
-      if (error && typed) {
-        this.ask(job, false, error);
+      if (error && TYPED.includes(job.name)) {
+        // An open "+ New" box says why itself.
+        this.ask(job, { why: error }, inBox ? error : "");
       } else {
-        if (!error) this.keepRest(job, result, inBox);
-        if (job.answer) job.answer(result);
+        if (!error) {
+          this.keepRest(job, reply.result, inBox);
+          this.forgetOlderNote(job);
+        }
+        if (job.answer) job.answer(reply.result);
         else if (error) this.onSay(`Not saved: ${job.label}. ${error}`);
+        if (reply.left)
+          this.onSay(
+            `${job.label}: ${reply.left} changed again since, so ${reply.left === 1 ? "that one stays" : "those stay"} as they are now.`,
+          );
       }
       if (error) this.wasLate = false;
     } else if (reply.state === "newer") {
-      const error = `Not saved: ${job.label}. It was changed again since.`;
-      this.wasLate = false;
-      if (job.answer) job.answer({ ok: false, error } satisfies Refusal);
-      else this.onSay(error);
+      this.refuse(job, `Not saved: ${job.label}. It was changed again since.`);
+    } else if (reply.state === "other_person") {
+      // Kept for the person who made it, for when they are back.
+      this.ask(job, {}, `Not saved: ${job.label}. Someone else is signed in now.`);
     } else if (DELETES.includes(job.name)) {
       // Cut off half-way, nobody knows how far it got.
-      const error =
+      this.refuse(
+        job,
         reply.state === "stuck"
           ? `Shoebox was cut off during this: ${job.label}. Look in Trash to see what's left.`
-          : `Not done: ${job.label}. Nothing was deleted.`;
-      this.wasLate = false;
-      if (job.answer) job.answer({ ok: false, error } satisfies Refusal);
-      else this.onSay(error);
+          : `Not done: ${job.label}. Nothing was deleted.`,
+      );
     } else {
-      this.ask(job, reply.state === "stuck");
+      this.ask(job, {
+        unsure: reply.state === "stuck",
+        why:
+          reply.state === "signed_out"
+            ? "You're signed out. Sign in again, then save it."
+            : undefined,
+      });
     }
-    if (!QUIET.includes(job.name)) this.stale = true;
-    // The last of several loads what all of them changed.
-    if (this.stale && !this.jobs.length) {
-      this.stale = false;
-      this.onSaved();
-    }
+    this.start();
+    if (!QUIET.includes(job.name)) this.load();
     this.changed();
   }
 
+  /** Loads what the server has now: at once after the last change, soon while others are on their way. */
+  private load() {
+    if (this.jobs.length) {
+      this.loading ??= setTimeout(() => this.loadNow(), LOAD_MS);
+    } else this.loadNow();
+  }
+  private loadNow() {
+    if (this.loading) clearTimeout(this.loading);
+    this.loading = null;
+    this.onSaved();
+  }
+
+  private refuse(job: Job, error: string) {
+    this.wasLate = false;
+    if (job.answer) job.answer({ ok: false, error } satisfies Refusal);
+    else this.onSay(error);
+  }
+
+  /** A saved note that was typed on from one still asked about: that one is in it. */
+  private forgetOlderNote({ name, args }: Job) {
+    if (name !== "setNote") return;
+    const [bookmark, note, before] = args as [string, string, string | undefined];
+    this.asked = this.asked.filter((c) => {
+      const text = c.name === name && c.args[0] === bookmark ? typedText(c) : null;
+      return text === null || !(note.includes(text) || before === text);
+    });
+  }
+
   /** Keeps the change for the owner to decide, and lets the screen go back. */
-  private ask(job: Job, unsure = false, why?: string) {
-    const { id, name, label, madeAt, rest } = job;
+  private ask(job: Job, how: Pick<Kept, "unsure" | "why">, error = "") {
+    const { id, name, label, madeAt, owner, rest, earlier } = job;
     let { args } = job;
     if (name === "setNote") {
       // The note was typed on: only its latest text is worth asking about.
@@ -376,8 +511,27 @@ export class Outbox {
       this.asked = this.asked.filter((c) => c !== older);
     }
     this.wasLate = false;
-    this.asked.push({ id, name, args, label, madeAt, rest, unsure, why, state: "asking" });
-    job.answer?.({ ok: false, error: "" } satisfies Refusal);
+    this.asked.push({
+      id,
+      name,
+      args,
+      label,
+      madeAt,
+      owner,
+      rest,
+      earlier,
+      ...how,
+      state: "asking",
+    });
+    job.answer?.({ ok: false, error } satisfies Refusal);
+    // What needs a category that isn't there yet can't be saved without it.
+    if (name === "createCategory" && args[2])
+      for (const next of this.jobs.filter(
+        (j) => !j.going && strings(j.args).includes(args[2] as string),
+      )) {
+        this.jobs = this.jobs.filter((j) => j !== next);
+        this.ask(next, {});
+      }
   }
 
   /**
@@ -395,6 +549,7 @@ export class Outbox {
       args: [id, rest.categoryIds, rest.note],
       label: REST_LABEL,
       madeAt: job.madeAt,
+      owner: job.owner,
       state: "asking",
     });
   }
@@ -406,28 +561,30 @@ export class Outbox {
 
   private changed() {
     const now = Date.now();
-    const late = this.jobs.filter((j) => now - j.since >= LATE_MS || j.resumed);
-    if (late.length) this.wasLate = true;
+    const isLate = (j: Job) => now - j.since >= LATE_MS;
+    if (this.jobs.some((j) => isLate(j) || j.resumed)) this.wasLate = true;
     else if (this.wasLate && !this.jobs.length && !this.asked.length) {
       this.wasLate = false;
       this.onCaughtUp();
     }
-    const elsewhere = (c: Kept) => this.box === null || !isSave(c, this.box);
+    const here = (c: Kept) => c.owner === this.owner && (!this.box || !isSave(c, this.box));
+    const late = this.jobs.filter((j) => isLate(j) && here(j));
     this.snapshot = {
-      late: late.filter((j) => now - j.since >= LATE_MS && elsewhere(j)).length,
-      resuming: late.filter((j) => j.resumed && elsewhere(j)).length,
-      asking: this.asked.filter(elsewhere).map((c) => ({ ...c })),
+      late: late.length,
+      deleting: late.length > 0 && late.every((j) => DELETES.includes(j.name)),
+      resuming: this.jobs.filter((j) => j.resumed && here(j)).length,
+      asking: this.asked.filter(here).map((c) => ({ ...c })),
       sending: this.jobs.length,
-      box: this.boxState(now),
+      box: this.boxState(isLate),
     };
-    this.store.keep(this.owner, this.kept());
+    this.store.keep(this.kept());
     for (const listener of this.listeners) listener();
   }
 
-  private boxState(now: number): Snapshot["box"] {
-    if (this.asked.some((c) => isSave(c, this.box))) return "asking";
-    const job = this.jobs.find((c) => isSave(c, this.box));
-    return job && now - job.since >= LATE_MS ? "late" : null;
+  private boxState(isLate: (job: Job) => boolean): Snapshot["box"] {
+    // The box shows a reason itself.
+    if (this.asked.some((c) => isSave(c, this.box) && !c.why)) return "asking";
+    return this.jobs.some((j) => isSave(j, this.box) && isLate(j)) ? "late" : null;
   }
 
   private kept(): Kept[] {
@@ -436,16 +593,18 @@ export class Outbox {
       return note.trim() || categoryIds.length;
     });
     return [...this.asked, ...this.jobs, ...drafts].map(
-      ({ id, name, args, label, madeAt, state, unsure, why, rest }) => ({
+      ({ id, name, args, label, madeAt, owner, state, unsure, why, rest, earlier }) => ({
         id,
         name,
         args,
         label,
         madeAt,
+        owner,
         state,
         unsure,
         why,
         rest,
+        earlier,
       }),
     );
   }

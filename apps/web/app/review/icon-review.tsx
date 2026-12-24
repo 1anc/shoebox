@@ -1,7 +1,7 @@
 "use client";
 
 import { buildTree, flatten } from "@shoebox/core/organize";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import {
   Dialog,
@@ -36,51 +36,48 @@ export function IconReview({ items }: { items: IconReviewItem[] }) {
   const [changing, setChanging] = useState<IconReviewItem | null>(null);
   const [picked, setPicked] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, startBusy] = useTransition();
   const [recentIcons, rememberIcon] = useRecentIcons();
 
   // Categories that have gone to Trash are left out.
   const shown = items.filter((i) => nodes.has(i.categoryId));
   const waiting = shown.filter((i) => !done[i.id]);
 
-  function decide(item: IconReviewItem, icon: string, outcome: Done["outcome"]) {
+  async function decide(item: IconReviewItem, icon: string, outcome: Done["outcome"]) {
     const node = nodes.get(item.categoryId);
     if (!node) return;
     const before = node.category.icon;
     setError(null);
     const now = { outcome, icon, before };
     setDone((d) => ({ ...d, [item.id]: now }));
-    startBusy(async () => {
-      const result = await send(
-        `Change the icon of “${node.category.name}”`,
-        "decideIcon",
-        item.id,
-        item.categoryId,
-        icon,
-        outcome,
-      );
-      if (!result.ok) {
-        setError(result.error);
+    const result = await send(
+      `Change the icon of “${node.category.name}”`,
+      "decideIcon",
+      item.id,
+      item.categoryId,
+      icon,
+      outcome,
+    );
+    if (!result.ok) {
+      setError(result.error);
+      setDone((all) => without(all, item.id));
+      return;
+    }
+    rememberIcon(icon);
+    say({
+      text: `Icon set for “${node.category.name}”`,
+      back: async () => {
         setDone((all) => without(all, item.id));
-        return;
-      }
-      rememberIcon(icon);
-      say({
-        text: `Icon set for “${node.category.name}”`,
-        back: async () => {
-          setDone((all) => without(all, item.id));
-          const back = await send(
-            `Change the icon of “${node.category.name}” back`,
-            "decideIcon",
-            item.id,
-            item.categoryId,
-            before,
-            "undo",
-          );
-          if (!back.ok) setDone((d) => ({ ...d, [item.id]: now }));
-          return back;
-        },
-      });
+        const back = await send(
+          `Change the icon of “${node.category.name}” back`,
+          "decideIcon",
+          item.id,
+          item.categoryId,
+          before,
+          "undo",
+        );
+        if (!back.ok) setDone((d) => ({ ...d, [item.id]: now }));
+        return back;
+      },
     });
   }
 
@@ -126,7 +123,6 @@ export function IconReview({ items }: { items: IconReviewItem[] }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={busy}
                       aria-label={`Change icon for ${node.category.name}`}
                       onClick={() => {
                         setPicked(item.icon);
@@ -138,9 +134,8 @@ export function IconReview({ items }: { items: IconReviewItem[] }) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      disabled={busy}
                       aria-label={`Approve icon for ${node.category.name}`}
-                      onClick={() => decide(item, item.icon, "approved")}
+                      onClick={() => void decide(item, item.icon, "approved")}
                     >
                       Approve
                     </Button>

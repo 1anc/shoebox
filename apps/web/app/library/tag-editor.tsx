@@ -2,11 +2,12 @@
 
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Tag } from "@shoebox/ui/shoebox/tag";
 import { useFrame } from "./frame";
-import { send } from "./outbox-browser";
+import { LoadedAt } from "./instant";
+import { outbox, send } from "./outbox-browser";
 import { TagMenu } from "./tag-manager";
 import type { LibraryBookmark, TagRef } from "./types";
 import type { Done, Edit } from "./tag-manager";
@@ -14,6 +15,8 @@ import { useUndo } from "./undo";
 
 /** How many existing tags are offered while typing. */
 const SUGGESTIONS = 6;
+/** Never what the server sent, so its list is taken over again. */
+const STALE: TagRef[] = [];
 
 /**
  * A bookmark's tags on the Details tab (spec 4.3): tapping a tag shows the
@@ -84,10 +87,15 @@ export function TagEditor({
     setHeld((n) => n + 1);
     const done = await work();
     setHeld((n) => n - 1);
-    if (!done.ok) setShown(before);
+    // Back to what the server has, not to `before`: that can be minutes old.
+    if (!done.ok) setFrom(STALE);
+    setNeeds(outbox.savedAt);
     return done;
   };
-  if (from !== b.tags && held === 0) {
+  // Nor may a list that was loaded before the latest change was made.
+  const loadedAt = useContext(LoadedAt);
+  const [needs, setNeeds] = useState(0);
+  if (from !== b.tags && held === 0 && loadedAt >= needs) {
     setFrom(b.tags);
     // Tags still being saved stay on screen after the server's list.
     setShown([
@@ -139,6 +147,7 @@ export function TagEditor({
     setTyped("");
     mark(guess.id, true);
     const done = await send(`Tag “${b.title}” #${name}`, "addTag", b.id, name);
+    setNeeds(outbox.savedAt);
     mark(guess.id, false);
     if (!done.ok) {
       setShown((now) => now.filter((t) => t.id !== guess.id));
@@ -165,7 +174,7 @@ export function TagEditor({
     });
     void edit(
       (list) => list.filter((x) => x.id !== t.id),
-      () => send(`Take #${t.name} off “${b.title}”`, "removeTag", b.id, t.id),
+      () => send(`Take #${t.name} off “${b.title}”`, "removeTag", b.id, t),
     ).then((done: Done) => {
       if (!done.ok) say({ text: done.error });
     });

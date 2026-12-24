@@ -78,17 +78,21 @@ export type AddedLink = { bookmark_id: string; category_id: string };
 export async function addToCategories(
   ids: string[],
   categoryIds: string[],
+  /** Links to leave as they are: the owner changed those again since (Issue #168). */
+  except: AddedLink[] = [],
 ): Promise<{ ok: true; added: AddedLink[] } | { ok: false; error: string }> {
   if (!ids.length || !categoryIds.length) return { ok: true, added: [] };
   if (ids.length > MAX_IDS) return tooMany;
+  const wanted = (bookmark_id: string) =>
+    categoryIds
+      .filter((c) => !except.some((l) => l.bookmark_id === bookmark_id && l.category_id === c))
+      .map((category_id) => ({ bookmark_id, category_id }));
   const supabase = await createSupabase();
   if (!supabase) {
     const had = new Map((await changedTestLibrary()).map((b) => [b.id, b.categories]));
-    const added = ids.flatMap((bookmark_id) =>
-      categoryIds
-        .filter((id) => !had.get(bookmark_id)?.some((c) => c.id === id))
-        .map((category_id) => ({ bookmark_id, category_id })),
-    );
+    const added = ids
+      .flatMap(wanted)
+      .filter((l) => !had.get(l.bookmark_id)?.some((c) => c.id === l.category_id));
     const done = await testLinks(added, true);
     return done.ok ? { ok: true, added } : done;
   }
@@ -105,11 +109,7 @@ export async function addToCategories(
     live.push(...got.data);
   }
   const has = new Set(live.map((l) => `${l.bookmark_id}/${l.category_id}`));
-  const added = ids.flatMap((bookmark_id) =>
-    categoryIds
-      .filter((category_id) => !has.has(`${bookmark_id}/${category_id}`))
-      .map((category_id) => ({ bookmark_id, category_id })),
-  );
+  const added = ids.flatMap(wanted).filter((l) => !has.has(`${l.bookmark_id}/${l.category_id}`));
   if (added.length) {
     const put = await supabase.from("bookmark_categories").upsert(
       added.map((l) => ({
@@ -195,7 +195,7 @@ export async function tagMany(
       if (tag)
         await untagMany(
           done.filter((d) => !hadIt.has(d)),
-          tag.id,
+          tag,
         );
       return one;
     }
@@ -278,9 +278,9 @@ export async function restoreMany(ids: string[]): Promise<Done> {
 }
 
 /** Undo for tagMany: takes the tag off the bookmarks that didn't have it before. */
-export async function untagMany(ids: string[], tagId: string): Promise<Done> {
+export async function untagMany(ids: string[], tag: TagRef): Promise<Done> {
   for (const id of ids) {
-    const done = await removeTag(id, tagId);
+    const done = await removeTag(id, tag);
     if (!done.ok) return done;
   }
   return { ok: true };

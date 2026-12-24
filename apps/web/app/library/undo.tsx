@@ -14,7 +14,7 @@ import {
 import { UndoNotice } from "@shoebox/ui/shoebox/undo-notice";
 import { outbox, useOutbox } from "./outbox-browser";
 import { whileSaving } from "./saving";
-import { UnsavedChanges } from "./unsaved-changes";
+import { askAbout, UnsavedChanges } from "./unsaved-changes";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -32,12 +32,13 @@ export type Change = {
   seconds?: number;
 };
 
-const UndoContext = createContext<(change: Change) => void>(() => {});
+const UndoContext = createContext<(change: Change) => () => void>(() => () => {});
 
 /**
  * Shows the Undo notice for a change (spec 1, design-decisions.md: 15 seconds,
  * waits while pointed at). One notice for the whole frame, so a category
  * change and a bookmark change never show two at once; the newest replaces it.
+ * Answers how to take the notice away again, when it isn't true any more.
  */
 export function useUndo() {
   return useContext(UndoContext);
@@ -80,36 +81,45 @@ export function UndoProvider({ account, children }: { account: string; children:
       }
     });
   }, []);
+  const close = useCallback(() => put(queued.current.shift() ?? null), [put]);
   const show = useCallback(
     (change: Change) => {
       // No words: the owner is already being asked about this change (outbox.ts).
-      if (!change.text) return;
+      if (!change.text) return () => {};
       if (current.current?.commit && !change.back && !change.commit) queued.current.push(change);
       else put(change);
+      return () => {
+        if (current.current === change) close();
+        else queued.current = queued.current.filter((c) => c !== change);
+      };
     },
-    [put],
+    [put, close],
   );
-  const close = useCallback(() => put(queued.current.shift() ?? null), [put]);
 
   const router = useRouter();
-  const { late, resuming, asking } = useOutbox();
+  const { late, deleting, resuming, asking } = useOutbox();
   useEffect(() => {
     // Straight after an answer, so what the screen already shows stays until
     // the server's own data has arrived (architecture pattern 14).
     outbox.onSaved = () => startTransition(() => router.refresh());
-    outbox.onSay = (text) => show({ text });
+    outbox.onSay = (text) => void show({ text });
     outbox.onCaughtUp = () => {
       if (!current.current) show({ text: "Everything is saved", seconds: 4 });
     };
     void outbox.adopt(account);
   }, [router, show, account]);
-  const waiting = resuming
-    ? "Saving…"
+  const waiting = deleting
+    ? "Not deleted yet. Checking…"
     : late === 1
       ? "Not saved yet. Trying again…"
       : late
         ? `${late} changes not saved yet. Trying again…`
-        : null;
+        : resuming
+          ? "Saving…"
+          : null;
+
+  const [looking, setLooking] = useState(false);
+  const asked = askAbout(asking, () => setLooking(true));
 
   const back = shown?.back;
   return (
@@ -118,9 +128,10 @@ export function UndoProvider({ account, children }: { account: string; children:
       <UndoNotice
         text={shown?.text ?? null}
         waiting={waiting}
+        choice={asked}
         seconds={shown?.seconds}
         onClose={close}
-        className={waiting ? PLACE_STAYS : PLACE}
+        className={waiting || (asked && !shown) ? PLACE_STAYS : PLACE}
         onUndo={
           back
             ? () => {
@@ -133,7 +144,7 @@ export function UndoProvider({ account, children }: { account: string; children:
             : undefined
         }
       />
-      <UnsavedChanges changes={asking} hidden={Boolean(shown || waiting)} className={PLACE_STAYS} />
+      <UnsavedChanges changes={asking} open={looking} onOpenChange={setLooking} say={show} />
     </UndoContext.Provider>
   );
 }

@@ -183,6 +183,7 @@ export function SaveSheet({
       "setBookmarkCategories",
       bookmarkId,
       ids,
+      current,
     );
     if (!done.ok) failed(done.error, () => setOwn(before));
   }
@@ -303,7 +304,7 @@ export function SaveSheet({
             )
           ) : bookmarkId === null ? (
             late === "late" ? (
-              "Not saved yet. Your text is kept, and Shoebox is trying again…"
+              "Not saved yet. Trying again…"
             ) : (
               "Saving…"
             )
@@ -370,7 +371,14 @@ export function SaveSheet({
         </div>
       ) : (
         <div className="flex h-16 flex-col justify-center overflow-hidden rounded-md border border-line px-space-3 py-space-2">
-          <p className="type-title truncate">{title}</p>
+          <p
+            className={cn(
+              "type-title",
+              sheet?.siteName || hostOf(typed) ? "truncate" : "line-clamp-2 wrap-anywhere",
+            )}
+          >
+            {title}
+          </p>
           {sheet?.siteName || hostOf(typed) ? (
             <p className="type-small truncate text-ink-2">{sheet?.siteName || hostOf(typed)}</p>
           ) : null}
@@ -465,7 +473,7 @@ export function SaveSheet({
             onClose();
           }}
         >
-          {!editing ? "Done" : late === "asking" ? "Save now" : "Save"}
+          {!editing ? (late ? "Close" : "Done") : late === "asking" ? "Save now" : "Save"}
         </Button>
       </DialogFooter>
 

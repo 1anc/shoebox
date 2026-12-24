@@ -191,7 +191,14 @@ export async function addToBookmark(
   return { ok: true };
 }
 
-/** A note with more added after it, a blank line between (never replaced). */
+/**
+ * A note with more added after it, a blank line between (never replaced). Text
+ * that is already a part of it isn't added again: a change that was cut off
+ * may have been made before the owner saves it once more (Issue #168).
+ */
 function joinNotes(before: string, more: string): string {
-  return before.trim() ? `${before.trimEnd()}\n\n${more.trim()}` : more.trim();
+  const text = more.trim();
+  if (!before.trim()) return text;
+  if (`\n\n${before.trim()}\n\n`.includes(`\n\n${text}\n\n`)) return before;
+  return `${before.trimEnd()}\n\n${text}`;
 }

@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { readFilters, readSort, safeTimeZone, type Sort } from "@shoebox/core/search/filters";
+import { serverNow } from "@/lib/changes/server-now";
 import { AppShell } from "./app-shell";
 import { sortCookieName, TIME_ZONE_COOKIE } from "./filter-counts";
 import { loadCategoryInfo, loadLibrary, type Place } from "./load";
@@ -43,6 +44,7 @@ export async function LibraryPage({
       (remembered !== "best" ? remembered : null) ??
       "newest");
   const shuffle = typeof params.shuffle === "string" ? params.shuffle.slice(0, 16) : "";
+  const loadedAt = serverNow();
   const bookmarks = await loadLibrary(query, place, {
     filters,
     sort,
@@ -53,6 +55,7 @@ export async function LibraryPage({
   return (
     <AppShell
       bookmarks={bookmarks}
+      loadedAt={loadedAt}
       place={
         place.kind === "category"
           ? { id: place.id, name: info?.name ?? "" }

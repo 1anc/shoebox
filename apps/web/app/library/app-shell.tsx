@@ -36,7 +36,7 @@ import { sortCookieName } from "./filter-counts";
 import { FilterRow } from "./filter-row";
 import { FiltersPanel } from "./filters-panel";
 import { useFrame } from "./frame";
-import { useInstant } from "./instant";
+import { LoadedAt, useInstant } from "./instant";
 import { useLongPress } from "./use-long-press";
 import type { Place } from "./load";
 import { SortMenu } from "./sort-menu";
@@ -64,12 +64,15 @@ const JUST_SAVED_MS = 60_000;
 
 export function AppShell({
   bookmarks: fromServer,
+  loadedAt,
   place = null,
   query = "",
   filters: serverFilters = noFilters,
   sort: serverSort = "newest",
 }: {
   bookmarks: LibraryBookmark[];
+  /** When they were loaded, by the server's clock (instant.tsx). */
+  loadedAt: number;
   /** The open category or the Inbox; null for the whole Library. */
   place?: { id: string; name: string } | null;
   query?: string;
@@ -99,7 +102,12 @@ export function AppShell({
   const stillWaiting = justSaved.filter((j) => !fromServer.some((b) => b.id === j.id));
   if (stillWaiting.length !== justSaved.length) setJustSaved(stillWaiting);
   // The list with the owner's latest actions shown at once (architecture pattern 14).
-  const [bookmarks, act] = useInstant(listed, applyBookmarkChange);
+  const [bookmarks, act] = useInstant(
+    place?.id ?? "library",
+    listed,
+    loadedAt,
+    applyBookmarkChange,
+  );
   const filtering = countFilters(address.filters) > 0;
   // Favorites and Archive are the Library with one switch on (spec 4.5).
   const only = !place && !query ? onlySwitch(address.filters) : null;
@@ -152,11 +160,11 @@ export function AppShell({
   // A bookmark that left the list and is back because its change wasn't saved
   // doesn't open itself again: that can be minutes later (Issue #168).
   const { asking } = useOutbox();
-  const away = activeId !== null && active === null;
+  const away = active ? null : activeId;
   const [wasAway, setWasAway] = useState(away);
   if (wasAway !== away) {
     setWasAway(away);
-    if (active && asking.length) setActiveId(null);
+    if (active && active.id === wasAway && asking.length) setActiveId(null);
   }
   const showPanel = panelOpen && active !== null;
   useBackCloses(showPanel, () => setActiveId(null));
@@ -463,16 +471,18 @@ export function AppShell({
         onGone={(id) => setJustSaved((now) => now.filter((j) => j.id !== id))}
       />
       {showPanel && active ? (
-        <BookmarkPanel
-          key={active.id}
-          bookmark={active}
-          at={bookmarks.indexOf(active)}
-          act={act}
-          categories={categories}
-          tab={view}
-          onTabChange={setView}
-          onClose={() => setPanelOpen(false)}
-        />
+        <LoadedAt.Provider value={loadedAt}>
+          <BookmarkPanel
+            key={active.id}
+            bookmark={active}
+            at={bookmarks.indexOf(active)}
+            act={act}
+            categories={categories}
+            tab={view}
+            onTabChange={setView}
+            onClose={() => setPanelOpen(false)}
+          />
+        </LoadedAt.Provider>
       ) : null}
     </div>
   );

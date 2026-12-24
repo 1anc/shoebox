@@ -9,3 +9,7 @@ export function fromThisSite(headers: Headers): boolean {
   const host = headers.get("x-forwarded-host") ?? headers.get("host");
   return new URL(origin).host === host;
 }
+
+/** Another site's form can send text but not JSON without the browser asking first. */
+export const isJson = (headers: Headers) =>
+  /^application\/json\b/i.test(headers.get("content-type") ?? "");
