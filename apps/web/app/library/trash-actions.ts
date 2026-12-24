@@ -17,6 +17,8 @@ export async function deleteBookmarkForever(id: string): Promise<Done> {
   const supabase = await createSupabase();
   if (!supabase) {
     if (process.env.SHOEBOX_TEST_LIBRARY !== "1") return notSetUp;
+    if ((await testServerMood()).fail)
+      return { ok: false, error: "Couldn't delete it. It's still in Trash." };
     const changes = await testChanges();
     changes.set(id, { ...changes.get(id), gone: true });
     revalidatePath("/", "layout");
@@ -37,6 +39,8 @@ export async function deleteCategoryForever(id: string): Promise<Done> {
   const supabase = await createSupabase();
   if (!supabase) {
     if (process.env.SHOEBOX_TEST_LIBRARY !== "1") return notSetUp;
+    if ((await testServerMood()).fail)
+      return { ok: false, error: "Couldn't delete the category. It's still in Trash." };
     // The test categories only leave Trash here.
     (await testTrashed()).delete(id);
     revalidatePath("/", "layout");
@@ -58,6 +62,7 @@ export async function emptyTrash(): Promise<Done> {
     const changes = await testChanges();
     for (const b of await changedTestLibrary())
       if (b.trashed) changes.set(b.id, { ...changes.get(b.id), gone: true });
+    (await testTrashed()).clear();
     revalidatePath("/", "layout");
     return { ok: true };
   }

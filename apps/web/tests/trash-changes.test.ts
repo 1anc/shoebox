@@ -11,13 +11,16 @@ describe("applyTrashChange", () => {
   });
 
   it("takes items that are deleted for good off the count and the screen", () => {
-    const one = applyTrashChange(now, { gone: ["a"] });
+    const one = applyTrashChange(now, { gone: ["a"], items: 1 });
     expect(one).toEqual({ count: 2, gone: ["a"] });
-    expect(applyTrashChange(one, { gone: ["b"] })).toEqual({ count: 1, gone: ["a", "b"] });
+    expect(applyTrashChange(one, { gone: ["b"], items: 1 })).toEqual({
+      count: 1,
+      gone: ["a", "b"],
+    });
   });
 
   it("shows 0 for Empty Trash, also with more in Trash than the screen lists", () => {
-    const empty = applyTrashChange({ count: 900, gone: [] }, { gone: ["a", "b"], all: true });
+    const empty = applyTrashChange({ count: 900, gone: [] }, { gone: ["a", "b"], items: 900 });
     expect(empty).toEqual({ count: 0, gone: ["a", "b"] });
     expect(applyTrashChange(empty, { by: 1 }).count).toBe(1);
   });

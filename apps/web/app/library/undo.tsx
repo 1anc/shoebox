@@ -34,31 +34,39 @@ export function UndoProvider({ children }: { children: ReactNode }) {
   // The change on screen, read by the callbacks below without re-creating them.
   const current = useRef<Change | null>(null);
 
-  const finish = useCallback((change: Change | null) => {
+  // Plain notices, such as "Couldn't …", that wait until a delayed change's
+  // notice has gone.
+  const waiting = useRef<Change[]>([]);
+
+  const finish = useCallback((change: Change | null, tell: (change: Change) => void) => {
     const commit = change?.commit;
     if (!commit) return;
     // Until the server answers, closing or reloading the page asks first, so a
     // reload can't show the screen from before the change (Issue 113).
     void whileSaving(commit).then((done) => {
-      if (!done.ok) {
-        current.current = { text: done.error };
-        setShown(current.current);
-      }
+      if (!done.ok) tell({ text: done.error });
     });
   }, []);
   const show = useCallback(
-    (change: Change) => {
-      finish(current.current);
+    function tell(change: Change) {
+      // A plain notice can come at any moment, from an earlier change that
+      // failed. It must never cut short the Undo of Delete forever or Empty
+      // Trash: replacing their notice deletes for good.
+      if (!change.back && !change.commit && current.current?.commit) {
+        waiting.current.push(change);
+        return;
+      }
+      finish(current.current, tell);
       current.current = change;
       setShown(change);
     },
     [finish],
   );
   const close = useCallback(() => {
-    finish(current.current);
-    current.current = null;
-    setShown(null);
-  }, [finish]);
+    finish(current.current, show);
+    current.current = waiting.current.shift() ?? null;
+    setShown(current.current);
+  }, [finish, show]);
 
   const back = shown?.back;
   return (

@@ -22,7 +22,6 @@ import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { CategoryAddChip, CategoryChip } from "@shoebox/ui/shoebox/category-chip";
 import { approveSuggestions, skipSuggestions, undoApprovals } from "../review/actions";
-import { restoreBookmark, trashBookmark } from "./bookmark-actions";
 import { setBookmarkCategories } from "./category-actions";
 import { categoryIcon } from "./category-icon";
 import { CategoryPickerDialog } from "./category-picker-dialog";
@@ -36,7 +35,6 @@ import {
   type SheetSuggestion,
 } from "./save-sheet-actions";
 import type { LibraryCategory } from "./types";
-import { useInstant } from "./instant";
 import { useUndo } from "./undo";
 
 /** How often, and for how long, the sheet looks for details and suggestions. */
@@ -61,13 +59,13 @@ export function SaveSheet({
   onLeftWhileSaving,
   editing,
   onPicked,
-  onTrashed,
+  onTrash,
   startWith,
 }: {
   /** A box brought back after its save failed: the note and categories it had. */
   startWith?: { note: string | null; categoryIds: string[] } | null;
-  /** The bookmark went to Trash from the ⋯ menu. */
-  onTrashed?: (id: string) => void;
+  /** Move to Trash was chosen in the ⋯ menu: the list does it, so the row leaves at once. */
+  onTrash: (id: string) => void;
   /** The categories ticked by hand, each time they change, so the list row can show them. */
   onPicked?: (ids: string[]) => void;
   /** Before Save: the top is the box to type in, and the button saves (all fields show from the start). */
@@ -90,8 +88,6 @@ export function SaveSheet({
 }) {
   const { categories } = useFrame();
   const say = useUndo();
-  // For actions that change nothing on the sheet itself.
-  const [, act] = useInstant(null, () => null);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   // Suggestions decided here, hidden at once while the server catches up.
   const [decided, setDecided] = useState<Set<string>>(new Set());
@@ -247,18 +243,10 @@ export function SaveSheet({
     [],
   );
 
-  // Shows at once, like everywhere else (architecture pattern 14).
   function toTrash() {
     if (!bookmarkId) return;
     onClose();
-    onTrashed?.(bookmarkId);
-    act({
-      change: null,
-      run: () => trashBookmark(bookmarkId),
-      text: "Moved to Trash",
-      trash: { by: 1 },
-      undo: { change: null, run: () => restoreBookmark(bookmarkId), trash: { by: -1 } },
-    });
+    onTrash(bookmarkId);
   }
 
   const title = sheet?.title || firstLine(typed);

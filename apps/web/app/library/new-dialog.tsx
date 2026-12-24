@@ -25,8 +25,8 @@ type NewDialogProps = {
   onSaved: (id: string, openedExisting?: boolean) => void;
   /** Called with the new bookmark's row the moment the save answers (Issue #114, pattern 14). */
   onShown?: (row: LibraryBookmark) => void;
-  /** Takes a row shown by `onShown` back out: it went to Trash. */
-  onGone?: (id: string) => void;
+  /** Move to Trash was chosen: the list does it, so the row leaves at once. */
+  onTrash: (id: string) => void;
   /** What was typed when the box last closed on a save that then failed, to start with. */
   draft?: NewDraft | null;
   /** The box was closed and then its save failed: keep the text and say so (pattern 14). */
@@ -43,7 +43,7 @@ export function NewDialog({
   onOpenChange,
   onSaved,
   onShown,
-  onGone,
+  onTrash,
   draft = null,
   onLost,
 }: NewDialogProps) {
@@ -143,7 +143,7 @@ export function NewDialog({
             if (saved) onSaved(saved, wasThere);
           }}
           onClose={() => onOpenChange(false)}
-          onTrashed={(id) => onGone?.(id)}
+          onTrash={onTrash}
           onPicked={(ids) => {
             pickedRef.current = ids;
             const row = saved && !wasThere ? rowFor(saved) : null;

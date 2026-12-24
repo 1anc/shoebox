@@ -146,6 +146,31 @@ test("Move to Trash on a link just saved with + New counts at once", async ({ pa
   await expectCount(page, 0);
 });
 
+test("Move to Trash in + New takes a link saved before out of the list at once", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: /^New/ }).filter({ visible: true }).first().click();
+  const dialog = page.getByRole("dialog", { name: "New" });
+  await dialog
+    .getByRole("textbox")
+    .first()
+    .fill("https://www.theperfectloaf.com/keeping-a-starter/");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toContainText("Already in your library");
+  await slowServer(page);
+  await dialog.getByRole("button", { name: "More" }).click();
+  await page.getByRole("menuitem", { name: "Move to Trash" }).click();
+  await expect(notice(page)).toContainText("Moved to Trash", AT_ONCE);
+  const row = page.getByRole("button", { name: /sourdough starter/ });
+  await expect(list(page)).toBeVisible();
+  await expect(row).toHaveCount(0, AT_ONCE);
+  await expectCount(page, 1);
+  await undo(page);
+  await expect(row).toBeVisible(AT_ONCE);
+  await expectCount(page, 0);
+});
+
 test.describe("categories (desktop sidebar)", () => {
   test.skip(({ isMobile }) => isMobile, "The sidebar is desktop only (spec 1b).");
 
@@ -228,6 +253,89 @@ test.describe("on the Trash screen", () => {
     await page.clock.fastForward(16_000);
     await expect(notice(page)).not.toContainText("Deleted forever");
     expect(await countsUntilSaved(page, 1)).toEqual(["1"]);
+  });
+
+  // Found in review: the notice for A's failure replaced B's, which deleted B at once.
+  test("a refused Delete forever leaves the next one its Undo, then says what went wrong", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await trashOne(page, /hip mobility/);
+    await trashOne(page, /Quiet cafés/);
+    await page.goto("/trash");
+    await slowServer(page, { fail: true });
+    const deletes: string[] = [];
+    page.on("request", (r) => {
+      if (r.headers()["next-action"]) deletes.push(r.postData() ?? "");
+    });
+    const forever = async (name: RegExp) => {
+      await inTrash(page).getByRole("button", { name }).click();
+      await page.getByRole("menuitem", { name: "Delete forever" }).click();
+    };
+    await forever(/More for 10-minute/);
+    await forever(/More for Quiet cafés/);
+    await expect(page.getByText("Trash is empty")).toBeVisible(AT_ONCE);
+    // The first is refused: its row is back. The second still has its Undo.
+    await expect(inTrash(page)).toContainText("hip mobility", { timeout: SLOW + 3000 });
+    await expect(inTrash(page)).not.toContainText("Quiet cafés");
+    await page.waitForTimeout(500);
+    await expect(notice(page)).toContainText("Deleted forever");
+    expect(deletes).toHaveLength(1);
+    await undo(page);
+    await expect(inTrash(page)).toContainText("Quiet cafés", AT_ONCE);
+    await expect(notice(page)).toContainText("Couldn't delete it", AT_ONCE);
+    await page.reload();
+    await expect(page.getByText("2 items, newest first")).toBeVisible();
+    expect(deletes).toHaveLength(1);
+  });
+
+  test("a row Undo just put back can be deleted forever only once it is saved", async ({
+    page,
+  }) => {
+    await page.goto("/");
+    await trashOne(page, /hip mobility/);
+    await page.goto("/trash");
+    await slowServer(page);
+    await inTrash(page).getByRole("button", { name: "Restore" }).click();
+    await undo(page);
+    await inTrash(page)
+      .getByRole("button", { name: /More for 10-minute/ })
+      .click();
+    const forever = page.getByRole("menuitem", { name: "Delete forever" });
+    await expect(forever).toBeDisabled(AT_ONCE);
+    await expect(forever).toBeEnabled({ timeout: SLOW * 2 + 3000 });
+  });
+
+  test("a category is one item to restore, and Empty Trash takes it too", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "Categories go to Trash from the desktop sidebar here.");
+    await page.goto("/");
+    await trashFood(page);
+    await trashOne(page, /hip mobility/);
+    await page.goto("/trash");
+    await slowServer(page);
+    await inTrash(page)
+      .getByRole("listitem")
+      .filter({ hasText: "Food" })
+      .getByRole("button", { name: "Restore" })
+      .click();
+    await expect(notice(page)).toContainText("Restored “Food” and its subcategories", AT_ONCE);
+    await expect(page.getByText("1 item, newest first")).toBeVisible(AT_ONCE);
+    await undo(page);
+    await expect(page.getByText("2 items, newest first")).toBeVisible(AT_ONCE);
+    await page.waitForTimeout(SLOW * 2 + 500);
+    await page.getByRole("button", { name: "Empty Trash" }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Empty Trash" }).click();
+    await toLibrary(page);
+    await expectCount(page, 0);
+    // The next notice sends the emptying.
+    await trashOne(page, /Quiet cafés/);
+    await expectCount(page, 1);
+    expect(await countsUntilSaved(page, 2)).toEqual(["1"]);
+    await page.reload();
+    await expectCount(page, 1);
   });
 
   test("Empty Trash shows 0 at once, then counts what comes after it", async ({ page }) => {

@@ -21,6 +21,7 @@ import {
 import { EmptyState } from "@shoebox/ui/empty-state";
 import { cn } from "@shoebox/ui/lib/utils";
 import { bookmarkOpened } from "./actions";
+import { restoreBookmark, trashBookmark } from "./bookmark-actions";
 import { applyBookmarkChange } from "./bookmark-changes";
 import { BookmarkPanel } from "./bookmark-panel";
 import { BookmarkRow } from "./bookmark-row";
@@ -236,6 +237,25 @@ export function AppShell({
   function saved(id: string, openedExisting = false) {
     router.refresh();
     open(id, openedExisting);
+  }
+
+  /** Move to Trash from the "+ New" box: like the panel's, also for a link saved before. */
+  function trashSaved(id: string) {
+    const at = bookmarks.findIndex((b) => b.id === id);
+    const row = bookmarks[at];
+    setJustSaved((now) => now.filter((j) => j.id !== id));
+    act({
+      change: { id, hide: true },
+      run: () => trashBookmark(id),
+      text: "Moved to Trash",
+      trash: { by: 1 },
+      undo: {
+        // Not in this list (a filter or search is on): only the count changes.
+        change: row ? { put: row, at } : { many: [] },
+        run: () => restoreBookmark(id),
+        trash: { by: -1 },
+      },
+    });
   }
 
   return (
@@ -457,7 +477,7 @@ export function AppShell({
           // The server's list has it well before this; never keep one for good.
           setTimeout(() => setJustSaved((now) => now.filter((j) => j !== row)), JUST_SAVED_MS);
         }}
-        onGone={(id) => setJustSaved((now) => now.filter((j) => j.id !== id))}
+        onTrash={trashSaved}
         draft={boxDraft}
         onLost={(lost, error) => {
           setLostDraft(lost);

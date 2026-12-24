@@ -39,11 +39,16 @@ const rowKey = (t: TrashItem) => `${t.id} ${t.deletedAt}`;
 /** A row leaves or comes back; null when only `useTrash` changes. */
 type RowChange = { hide: string } | { put: TrashItem } | null;
 
-function applyRowChange(items: TrashItem[], change: RowChange): TrashItem[] {
+/** `saving`: just put back by Undo, so the server is still giving it a new `deletedAt`. */
+type Row = TrashItem & { saving?: boolean };
+
+function applyRowChange(items: Row[], change: RowChange): Row[] {
   if (!change) return items;
   if ("hide" in change) return items.filter((t) => t.id !== change.hide);
   if (items.some((t) => t.id === change.put.id)) return items;
-  return [...items, change.put].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+  return [...items, { ...change.put, saving: true }].sort((a, b) =>
+    b.deletedAt.localeCompare(a.deletedAt),
+  );
 }
 
 /**
@@ -56,10 +61,10 @@ function applyRowChange(items: TrashItem[], change: RowChange): TrashItem[] {
 export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
   const say = useUndo();
   // Restore takes a row out at once; the server confirms behind it.
-  const [items, act] = useInstant(fromServer, applyRowChange);
+  const [items, act] = useInstant<Row[], RowChange>(fromServer, applyRowChange);
   const { pending } = useFrame();
   // Rows hidden while their Delete forever can still be undone, or is being saved.
-  const { gone, setLeaving } = useTrash();
+  const { count, gone, setLeaving } = useTrash();
   const [asking, setAsking] = useState(false);
   const shown = items.filter((t) => !gone.includes(rowKey(t)));
 
@@ -101,7 +106,7 @@ export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
   }
 
   function deleteForever(t: TrashItem) {
-    deleteAfterNotice("Deleted forever", { gone: [rowKey(t)] }, () =>
+    deleteAfterNotice("Deleted forever", { gone: [rowKey(t)], items: 1 }, () =>
       t.kind === "bookmark" ? deleteBookmarkForever(t.id) : deleteCategoryForever(t.id),
     );
   }
@@ -109,7 +114,7 @@ export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
   // Asked once, then the same as Delete forever.
   function empty() {
     setAsking(false);
-    deleteAfterNotice("Trash emptied", { gone: shown.map(rowKey), all: true }, emptyTrash);
+    deleteAfterNotice("Trash emptied", { gone: shown.map(rowKey), items: count }, emptyTrash);
   }
 
   return (
@@ -187,7 +192,12 @@ export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem variant="destructive" onSelect={() => deleteForever(t)}>
+                    <DropdownMenuItem
+                      variant="destructive"
+                      // Only a row the server has confirmed can be deleted for good.
+                      disabled={t.saving}
+                      onSelect={() => deleteForever(t)}
+                    >
                       <Trash2 />
                       Delete forever
                     </DropdownMenuItem>
