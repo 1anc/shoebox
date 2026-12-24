@@ -1,4 +1,4 @@
-import { createClient } from "@supabase/supabase-js";
+import { connect, refreshStatistics } from "./database";
 import { expect, test } from "./diagnostics";
 import { admin, BIG_EMAIL, clearTestUser, signInPath, testUserId } from "./test-user";
 
@@ -6,9 +6,9 @@ import { admin, BIG_EMAIL, clearTestUser, signInPath, testUserId } from "./test-
  * Speed with a library as big as the owner's (about 9,000 bookmarks in about 160
  * categories, spec 5.1 and FILT-1). Small test libraries hid a sort that
  * timed out on the owner's imported library, so every list query is timed here,
- * as the test user (Row Level Security on), against staging.
+ * as the test user (Row Level Security on).
  *
- * The big library belongs to its own account and stays in staging between
+ * The big library belongs to its own account and, on staging, stays between
  * runs: it is made again only when it isn't exactly as below (Issue #60).
  * Nothing here changes it.
  */
@@ -42,6 +42,7 @@ async function bigLibrary(): Promise<string> {
   }
   await clearTestUser(owner);
   await seedBigLibrary(owner);
+  refreshStatistics();
   return owner;
 }
 
@@ -113,20 +114,13 @@ async function asBigUser() {
     email: BIG_EMAIL,
   });
   if (error) throw new Error(`Couldn't make a sign-in link: ${error.message}`);
-  const key = process.env.STAGING_SECRET_KEY!;
-  const anon = createClient("https://syoxeiavgbusdtgttuqy.supabase.co", key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-  });
-  const session = await anon.auth.verifyOtp({
+  const session = await connect().auth.verifyOtp({
     token_hash: data.properties.hashed_token,
     type: "email",
   });
   if (session.error || !session.data.session)
     throw new Error(`Couldn't sign in: ${session.error?.message}`);
-  return createClient("https://syoxeiavgbusdtgttuqy.supabase.co", key, {
-    auth: { persistSession: false, autoRefreshToken: false },
-    global: { headers: { Authorization: `Bearer ${session.data.session.access_token}` } },
-  });
+  return connect({ Authorization: `Bearer ${session.data.session.access_token}` });
 }
 
 test("lists, sorts and filter counts stay quick with a library as big as the owner's", async ({

@@ -94,7 +94,7 @@ Each module has one job, and other modules use it only through its exported func
    - A new job calls the worker straight away. Supabase Cron also checks the `jobs` table every minute, inside the database, and calls the worker only when a job is due (a retry, a scheduled run). Most minutes nothing is due, so nothing is called.
      - The clock is `public.job_clock_tick()` (migration `…_job_clock.sql`), calling through `pg_net`. The worker's address, its secret and Vercel's preview bypass code are kept in Supabase Vault, never in code or in Vercel settings.
      - The secret is made at random by the migration, once per database. The app checks it through `job_worker_secret_matches()` with the admin key, so nobody copies it around.
-     - The live app writes its own address the first time its worker runs (`apps/web/lib/jobs/clock.ts`). Staging has no fixed app address: the preview check points staging's clock at a Vercel preview when it is given one, and switches the clock off when it runs the app on GitHub's machine.
+     - The live app writes its own address the first time its worker runs (`apps/web/lib/jobs/clock.ts`). Staging has no fixed app address: the preview check points staging's clock at a Vercel preview when it is given one, and switches the clock off when that run ends, and whenever it runs the app on GitHub's machine with staging.
      - A job left "running" for 5 minutes (a cut-off function) is claimed again.
    - The worker claims a few due jobs (`FOR UPDATE SKIP LOCKED`), runs them, and stops before the function's time limit.
    - Failed jobs and other errors are written to `error_log` and shown in Settings › Background work. No outside error service.
@@ -201,7 +201,8 @@ That is 28 tables in all. Every table of user data, link tables included, has `o
 - Decision files are named right, and no pull request edits the pages made from them (`scripts/decision-log.mjs`).
 - Browser tests for the web app and the extension, with an automatic accessibility scan. Skipped when a pull request changes only text: `.md` files in `docs/`, and `CLAUDE.md` (`scripts/text-only.mjs`). Any other file, or any doubt, runs them. Nothing the browser tests cover may read those files; if something starts to, take that file out of the script's list.
 - Database tests for the privacy rules (`MU-1`) and the worker helper.
-- A speed check of the library list and search against staging seeded with 9,000 made-up bookmarks. They belong to their own test account and stay between runs, so each run doesn't make and delete them again.
+- A speed check of the library list and search against a database with about 9,000 made-up bookmarks (the preview check). They belong to their own test account; on staging they stay between runs, so each run doesn't make and delete them again.
+- The preview check, started by hand: real-browser tests of the built app with a temporary Supabase database made for that run, or with staging as the last check of changes to the database, sign-in, file storage, or how lists, search or filters are read.
 - PR checks stay under about 3 minutes, to save GitHub minutes. The Android APK is built only for releases, and each release gets a short manual checklist on the owner's phone.
 - Dependabot security alerts are on.
 - Awkward cases have tests: the app killed mid-save, the signal dropping mid-upload, the same link shared twice within a second, very long text, emoji and umlauts, redirect chains, paywalls, dead sites, sites refusing the Page tab, oversized files, an expired sign-in email, a device signed out while offline, restoring a bookmark whose category was deleted, and the AI limit running out mid-import.
