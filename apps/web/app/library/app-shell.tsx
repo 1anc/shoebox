@@ -1,11 +1,23 @@
 "use client";
 
-import { Archive, ArrowLeft, Plus, Star } from "lucide-react";
+import { Archive, ArrowLeft, FolderPlus, Plus, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { countFilters, noFilters, type Filters, type Sort } from "@shoebox/core/search/filters";
 import { Button } from "@shoebox/ui/components/button";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuTrigger,
+} from "@shoebox/ui/components/context-menu";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@shoebox/ui/components/dropdown-menu";
 import { EmptyState } from "@shoebox/ui/empty-state";
 import { cn } from "@shoebox/ui/lib/utils";
 import { bookmarkOpened } from "./actions";
@@ -17,6 +29,7 @@ import { NewDialog, type NewDraft } from "./new-dialog";
 import { useUndo } from "./undo";
 import { narrowOnScreen } from "./narrow-on-screen";
 import { quickFilter } from "./quick-filter";
+import { AddToCategoryDialog, SelectionBar } from "./selection";
 import { CategoryMoreButton } from "./category-manager";
 import { LibraryMoreButton } from "./library-more-menu";
 import { rememberCategorySort } from "./filter-actions";
@@ -25,6 +38,7 @@ import { FilterRow } from "./filter-row";
 import { FiltersPanel } from "./filters-panel";
 import { useFrame } from "./frame";
 import { useInstant } from "./instant";
+import { useLongPress } from "./use-long-press";
 import type { Place } from "./load";
 import { SortMenu } from "./sort-menu";
 import { tabOf } from "./tab-bar";
@@ -166,6 +180,59 @@ export function AppShell({
     }
   }
 
+  // Select many (spec 4.5): null while not selecting. Ctrl-click (Cmd on a
+  // Mac) adds or removes one and starts selecting; Shift-click selects the
+  // range from the last one clicked.
+  const [selected, setSelected] = useState<string[] | null>(null);
+  const [anchor, setAnchor] = useState<string | null>(null);
+  // "Add to category…" from a right-click: the bookmarks it's for.
+  const [pickFor, setPickFor] = useState<string[] | null>(null);
+
+  // Long-press a bookmark with a finger: it is selected (the owner, 2026-12-19).
+  const longPress = useLongPress((id) => {
+    if (selected === null) setActiveId(null);
+    const now = selected ?? [];
+    setSelected(now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
+    setAnchor(id);
+  });
+
+  function click(id: string, e: React.MouseEvent) {
+    if (longPress.swallow()) return;
+    const toggle = e.ctrlKey || e.metaKey;
+    if (selected === null && !toggle && !e.shiftKey) return open(id);
+    const now = selected ?? [];
+    if (e.shiftKey && anchor) {
+      const order = shown.map((b) => b.id);
+      const a = order.indexOf(anchor);
+      const z = order.indexOf(id);
+      const [from, to] = [Math.min(a, z), Math.max(a, z)];
+      if (from >= 0) {
+        const range = order.slice(from, to + 1);
+        setSelected([...now, ...range.filter((r) => !now.includes(r))]);
+        return;
+      }
+    }
+    setSelected(now.includes(id) ? now.filter((x) => x !== id) : [...now, id]);
+    setAnchor(id);
+  }
+
+  function startSelecting() {
+    setSelected([]);
+    setAnchor(null);
+    // Selecting is a task on the list: the open bookmark steps aside.
+    setActiveId(null);
+  }
+
+  // Escape stops selecting, like × on the bar.
+  useEffect(() => {
+    if (selected === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !e.defaultPrevented) setSelected(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selected]);
+
   function saved(id: string, openedExisting = false) {
     router.refresh();
     open(id, openedExisting);
@@ -181,7 +248,14 @@ export function AppShell({
       <main
         aria-busy={pending || undefined}
         className={cn(
-          "overflow-y-auto pb-space-12 transition-opacity",
+          "overflow-y-auto transition-opacity",
+          // While selecting, room for the selection bar above the tab bar, so
+          // the last row isn't under it (one class or the other: both at once
+          // would leave it to the style sheet's order). On a computer the bar
+          // is the column's footer (mt-auto), so no room is needed.
+          selected === null
+            ? "pb-space-12"
+            : "pb-[calc(var(--space-12)*2+var(--space-8))] lg:flex lg:flex-col lg:pb-0",
           pending && "opacity-50 delay-100",
         )}
       >
@@ -217,8 +291,10 @@ export function AppShell({
             </Button>
           ) : null}
           <h1 className="type-page min-w-0 flex-1 truncate">{place ? place.name : "Library"}</h1>
-          {openCategory ? <CategoryMoreButton category={openCategory} /> : null}
-          {!place ? <LibraryMoreButton /> : null}
+          {openCategory ? (
+            <CategoryMoreButton category={openCategory} onSelectMany={startSelecting} />
+          ) : null}
+          {!place ? <LibraryMoreButton onSelectMany={startSelecting} /> : null}
         </header>
         <div className="px-gutter pb-space-3">
           <LibrarySearch
@@ -269,11 +345,26 @@ export function AppShell({
           <ul aria-label="Bookmarks">
             {shown.map((b) => (
               <li key={b.id} className="[&+&]:shadow-[inset_0_var(--border-w)_0_var(--line)]">
-                <BookmarkRow
-                  bookmark={b}
-                  active={showPanel && b.id === activeId}
-                  onOpen={() => open(b.id)}
-                />
+                <ContextMenu>
+                  <ContextMenuTrigger asChild {...longPress.handlers(b.id)}>
+                    <div>
+                      <BookmarkRow
+                        bookmark={b}
+                        active={showPanel && b.id === activeId}
+                        onOpen={(e) => click(b.id, e)}
+                        selected={selected ? selected.includes(b.id) : undefined}
+                      />
+                    </div>
+                  </ContextMenuTrigger>
+                  <ContextMenuContent>
+                    <ContextMenuItem
+                      onSelect={() => setPickFor(selected?.includes(b.id) ? selected : [b.id])}
+                    >
+                      <FolderPlus />
+                      Add to category…
+                    </ContextMenuItem>
+                  </ContextMenuContent>
+                </ContextMenu>
               </li>
             ))}
           </ul>
@@ -325,16 +416,37 @@ export function AppShell({
             text="Press + New to save a link or write a note."
           />
         )}
+        {selected !== null ? (
+          <SelectionBar
+            // Only what's on screen: a search or filter can hide selected ones,
+            // and an action must never change bookmarks the owner can't see.
+            ids={selected.filter((id) => shown.some((b) => b.id === id))}
+            archived={address.filters.archived}
+            act={act}
+            list={bookmarks}
+            onDone={() => setSelected(null)}
+            onStop={() => setSelected(null)}
+          />
+        ) : null}
       </main>
+      <AddToCategoryDialog
+        ids={pickFor}
+        act={act}
+        list={bookmarks}
+        onClose={() => setPickFor(null)}
+      />
       {/* On a phone the sidebar is hidden, so "+ New" floats above the tab bar (spec 1b). */}
-      <Button
-        size="icon"
-        aria-label="New: save a link or write a note"
-        onClick={openNew}
-        className="fixed right-space-4 bottom-[calc(var(--tabbar-h)+var(--space-4))] z-(--z-tabbar) size-tap rounded-md shadow-sm lg:hidden [&_svg]:size-icon-lg"
-      >
-        <Plus />
-      </Button>
+      {/* While selecting, the bar takes this spot. */}
+      {selected === null ? (
+        <Button
+          size="icon"
+          aria-label="New: save a link or write a note"
+          onClick={openNew}
+          className="fixed right-space-4 bottom-[calc(var(--tabbar-h)+var(--space-4))] z-(--z-tabbar) size-tap rounded-md shadow-sm lg:hidden [&_svg]:size-icon-lg"
+        >
+          <Plus />
+        </Button>
+      ) : null}
       <NewDialog
         key={newKey}
         open={newOpen}

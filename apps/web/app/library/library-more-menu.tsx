@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, Trash2 } from "lucide-react";
+import { Ellipsis, SquareCheckBig, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@shoebox/ui/components/button";
 import {
@@ -14,10 +14,10 @@ import { useFrame } from "./frame";
 
 /**
  * The ⋯ menu in the Library's top bar, on the phone and on desktop (spec 1b).
- * For now it holds Trash, with how many items are in it. Select many and
- * Settings join it with their features.
+ * It holds Select many and Trash, with how many items are in it. Settings
+ * joins it with its feature.
  */
-export function LibraryMoreButton() {
+export function LibraryMoreButton({ onSelectMany }: { onSelectMany?: () => void }) {
   const { go, trashCount } = useFrame();
   return (
     <DropdownMenu>
@@ -27,6 +27,12 @@ export function LibraryMoreButton() {
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {onSelectMany ? (
+          <DropdownMenuItem onSelect={onSelectMany}>
+            <SquareCheckBig />
+            Select many
+          </DropdownMenuItem>
+        ) : null}
         <DropdownMenuItem asChild>
           <Link href="/trash" onClick={() => go("trash")}>
             <Trash2 />

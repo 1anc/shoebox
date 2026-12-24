@@ -102,7 +102,7 @@ type TestChange = {
   gone?: boolean;
   /** The bookmark's tags after adding or removing some. */
   tags?: LibraryBookmark["tags"];
-  /** The bookmark's categories after changing them in the picker. */
+  /** The bookmark's categories after the picker or Select many changed them. */
   categories?: LibraryBookmark["categories"];
   /** The bookmark's note after "+ New" added to it. */
   note?: string;

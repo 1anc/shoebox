@@ -390,8 +390,12 @@ The "+ New" box is also a small save sheet, like the share sheet (section 2.1): 
   - A "Has notes" filter toggle (section 5.2) shows only bookmarks with a note. Text notes (section 2.5) also have their own type filter.
 - **Editing:** The owner can edit a bookmark's title, link (with a warning that it changes what is saved), cover (pick another picture from the page, or none), note, categories and tags.
 - **Share:** "Share" in the ⋯ menu opens the phone's normal share menu. It sends the title and the cleaned link. A text note sends its text. A photo or file bookmark sends the file. The note is never included.
-- **Select many:** select several bookmarks, then add a category or tag, archive, or delete them.
-  - The selection bar sits along the bottom (on desktop, under the list). Besides Add to category, it shows the owner's last 3 categories as one-tap chips.
+- **Select many:** select several bookmarks, then add a category or tag, add them to Favorites (or take them out, when all have a star), archive, or delete them.
+  - The selection bar sits along the bottom (on desktop, under the list), light on dark like the Undo notice, which shows just above it. It has no separate shortcut buttons for recent categories: the Add to category picker lists them first (the owner, 2026-12-24).
+  - The selection stays after Add to category, Add tag and Favorites, so several actions can follow on the same bookmarks. Archive and Move to Trash end it, as those bookmarks leave the list.
+  - Add to category and Add tag only add: what the bookmarks already have stays. Each action shows an Undo notice that undoes exactly what it changed.
+  - Start: the Library's ⋯ menu and an open category's ⋯ menu have Select many, on the phone and on a computer (no separate button). On a computer, Ctrl-click on a bookmark also starts it; on the phone, long-pressing a bookmark selects it (it doesn't open the right-click menu). × on the bar stops selecting.
+  - Every action, and its Undo, shows at once while the server saves in the background (spec 1); a refused change goes back with a notice.
   - Desktop: Shift-click selects a range, Ctrl-click adds or removes one bookmark.
   - Right-clicking a bookmark offers "Add to category…" with the same picker.
 - **Trash:**
