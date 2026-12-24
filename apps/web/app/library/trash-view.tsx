@@ -59,7 +59,7 @@ export function TrashView({ items }: { items: TrashItem[] }) {
       t.kind === "bookmark"
         ? await send(back, "restoreBookmark", t.id)
         : await send(back, "restoreCategory", t.id);
-    if (!done.ok) return say({ text: done.error });
+    if (!done.ok) return say({ text: done.error, problem: true });
     say({
       text:
         t.kind === "category" && t.subcategories

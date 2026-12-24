@@ -100,7 +100,6 @@ begin
     select 1 from public.sent_changes s
     where s.owner_id = me and s.id <> change and s.status = 'running'
       and s.created_at > now() - interval '90 seconds'
-      and s.made_at > now() - interval '1 hour'
       and s.field = change_field and s.subjects && change_subjects
   ) and not exists (
     select 1 from public.sent_changes s where s.owner_id = me and s.id = change

@@ -242,7 +242,7 @@ export class Outbox {
   /** Whose changes these are, so someone else signing in never sees them. */
   private owner = "";
   /** While something is being sent: the ids it gets, and what it is the Undo of. */
-  private sentIds: string[] = [];
+  private sentIds: string[] | null = null;
   private undoes: string[] | undefined;
   /** The server's clock at the latest change it made: data loaded after this has it. */
   savedAt = 0;
@@ -274,7 +274,7 @@ export class Outbox {
       const now = Date.now();
       const id = this.newId();
       const undoes = this.undoes;
-      this.sentIds.push(id);
+      this.sentIds?.push(id);
       // The Undo of something that was never made has nothing left to do.
       if (undoes && this.neverMade(undoes)) return answer({ ok: true } as ChangeAnswer<N>);
       this.enqueue({
@@ -299,15 +299,20 @@ export class Outbox {
    * is the Undo of these. Then nobody is asked about a change that was undone.
    */
   track<T>(run: (undoes: string[]) => T, undoes?: string[]): { answer: T; ids: string[] } {
-    this.sentIds = [];
+    const ids: string[] = [];
+    this.sentIds = ids;
     this.undoes = undoes?.length ? undoes : undefined;
-    const answer = run(undoes ?? []);
-    this.undoes = undefined;
-    return { answer, ids: this.sentIds };
+    try {
+      return { answer: run(undoes ?? []), ids };
+    } finally {
+      // Whatever is sent later has nothing to do with this.
+      this.sentIds = null;
+      this.undoes = undefined;
+    }
   }
 
   private neverMade(ids: string[]): boolean {
-    const asked = this.asked.filter((c) => ids.includes(c.id) && !c.unsure);
+    const asked = this.asked.filter((c) => ids.includes(c.id) && !c.unsure && !c.why);
     if (asked.length < ids.length) return false;
     this.asked = this.asked.filter((c) => !asked.includes(c));
     this.changed();
@@ -354,12 +359,21 @@ export class Outbox {
     const again = this.asked.filter((c) => ids.includes(c.id));
     this.asked = this.asked.filter((c) => !ids.includes(c.id));
     const now = Date.now();
+    const newIds = new Map(again.map((c) => [c.id, this.newId()]));
+    // An Undo of one of these goes on being the Undo of it.
+    const follow = (c: Kept) => {
+      if (!c.undoes?.some((id) => newIds.has(id))) return;
+      const next = (id: string) => newIds.get(id) ?? id;
+      c.undoes = c.undoes.map(next);
+      c.args = c.args.map((arg) => (typeof arg === "string" ? next(arg) : arg));
+    };
+    [...this.jobs, ...this.asked, ...again].forEach(follow);
     for (const c of again)
       this.enqueue({
         ...c,
         // The old id was called off for good. The time stays, so the change
         // still can't overwrite one made after it.
-        id: this.newId(),
+        id: newIds.get(c.id)!,
         earlier: [...(c.earlier ?? []), c.id],
         state: "sending",
         unsure: undefined,
@@ -420,7 +434,9 @@ export class Outbox {
     const wanted =
       DELETES.includes(job.name) &&
       !job.settleOnly &&
-      this.asked.find((c) => RESTORES.includes(c.name) && sameThing(c, job));
+      this.asked.find(
+        (c) => c.owner === job.owner && RESTORES.includes(c.name) && sameThing(c, job),
+      );
     if (wanted) return this.refuseDelete(job, wanted);
     this.jobs.push(job);
     this.changed();
@@ -560,7 +576,8 @@ export class Outbox {
   /** A restore wasn't made: deletions that waited for it would delete what the owner wants back. */
   private keepInTrash(restore: Kept) {
     const waiting = this.jobs.filter(
-      (j) => !j.going && DELETES.includes(j.name) && sameThing(restore, j),
+      (j) =>
+        !j.going && j.owner === restore.owner && DELETES.includes(j.name) && sameThing(restore, j),
     );
     this.jobs = this.jobs.filter((j) => !waiting.includes(j));
     for (const job of waiting) this.refuseDelete(job, restore);

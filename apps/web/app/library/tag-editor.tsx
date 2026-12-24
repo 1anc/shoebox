@@ -123,7 +123,7 @@ export function TagEditor({
         ),
     });
     void sent.then((done) => {
-      if (!done.ok) say({ text: done.error });
+      if (!done.ok) say({ text: done.error, problem: true });
     });
   }
 

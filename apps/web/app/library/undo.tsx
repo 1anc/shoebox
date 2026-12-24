@@ -28,6 +28,8 @@ export type Change = {
   text: string;
   back?: () => Promise<Result>;
   commit?: () => Promise<Result>;
+  /** Something went wrong: it never takes the place of another that did. */
+  problem?: boolean;
   /** How long the notice stays, when not the usual 15 seconds. */
   seconds?: number;
 };
@@ -59,7 +61,7 @@ export function useTell() {
   return useCallback(
     (error: string, inline: (error: string) => void) => {
       if (here.current) inline(error);
-      else say({ text: error });
+      else say({ text: error, problem: true });
     },
     [say],
   );
@@ -94,8 +96,8 @@ export function UndoProvider({ account, children }: { account: string; children:
     // reload can't show the screen from before the change (Issue 113).
     void whileSaving(before.commit).then((done) => {
       if (done.ok || !done.error) return;
-      const problem = { text: done.error };
-      if (current.current?.commit) queued.current.push(problem);
+      const problem = { text: done.error, problem: true };
+      if (current.current?.commit || current.current?.problem) queued.current.push(problem);
       else {
         current.current = problem;
         setShown(problem);
@@ -107,7 +109,9 @@ export function UndoProvider({ account, children }: { account: string; children:
     (change: Change) => {
       // No words: the owner is already being asked about this change (outbox.ts).
       if (!change.text) return () => {};
-      if (current.current?.commit && !change.back && !change.commit) queued.current.push(change);
+      const now = current.current;
+      const waits = now?.commit && !change.back && !change.commit;
+      if (waits || (now?.problem && change.problem)) queued.current.push(change);
       else put(change);
       return () => {
         if (current.current === change) close();
@@ -123,14 +127,7 @@ export function UndoProvider({ account, children }: { account: string; children:
     // Straight after an answer, so what the screen already shows stays until
     // the server's own data has arrived (architecture pattern 14).
     outbox.onSaved = () => startTransition(() => router.refresh());
-    // Several can come at once: each gets its turn.
-    const said = new Set<Change>();
-    outbox.onSay = (text) => {
-      const change = { text };
-      if (current.current && said.has(current.current)) queued.current.push(change);
-      else show(change);
-      said.add(change);
-    };
+    outbox.onSay = (text) => void show({ text, problem: true });
     outbox.onCaughtUp = () => {
       if (!current.current) show({ text: "Everything is saved", seconds: 4 });
     };
@@ -166,7 +163,7 @@ export function UndoProvider({ account, children }: { account: string; children:
                 // Undone: whatever was waiting for the notice to go never happens.
                 current.current = null;
                 void whileSaving(back).then((done) => {
-                  if (!done.ok) show({ text: done.error });
+                  if (!done.ok) show({ text: done.error, problem: true });
                 });
               }
             : undefined

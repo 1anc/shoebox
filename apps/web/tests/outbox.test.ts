@@ -17,6 +17,8 @@ function makeServer(me = "") {
   const made: { name: string; args: unknown[] }[] = [];
   const server = {
     made,
+    /** The ids of what was made. */
+    ids: [] as string[],
     mode: "ok" as Mode,
     /** What the action answers. */
     answer: (_change: Kept): unknown => ({ ok: true }),
@@ -54,6 +56,7 @@ function makeServer(me = "") {
             async () => {
               const answer = server.answer(change);
               made.push({ name, args });
+              server.ids.push(id);
               return answer;
             },
           ),
@@ -405,6 +408,38 @@ describe("after 2 minutes the owner is asked", () => {
     expect(page.said).toEqual([]);
     for (const arrive of server.late) await arrive();
     expect(server.made).toEqual([]);
+  });
+
+  it("what is sent between a change and its Undo has nothing to do with that Undo", async () => {
+    const { server, wire } = makeServer();
+    const page = openPage(wire);
+    const { undo } = undone(page);
+    await pass(SECOND);
+    server.mode = "hangs";
+    void page.outbox.send("Your note", "setNote", "b2", "Knead", "");
+    undo();
+    await pass(3 * MINUTE);
+    server.mode = "ok";
+    await pass(15 * SECOND);
+    expect(page.now().asking.map((c) => c.label)).toEqual(["Your note", "Archive b1"]);
+  });
+
+  it("the Undo of something that is saved after all still finds it", async () => {
+    const { server, wire } = makeServer();
+    const page = openPage(wire);
+    const asked = { owner: "", madeAt: Date.now(), state: "asking", why: "Signed out" } as const;
+    page.outbox.putBack([
+      { ...asked, id: "old", name: "tagMany", args: [["b1"], "tea"], label: "Tag" },
+      {
+        ...{ ...asked, id: "undo", name: "undoTagMany", args: [["b1"], "tea", "old"] },
+        ...{ label: "Undo: Tag", undoes: ["old"] },
+      },
+    ]);
+    page.outbox.saveNow(["old", "undo"]);
+    await pass(SECOND);
+    expect(server.made.map((m) => m.name)).toEqual(["tagMany", "undoTagMany"]);
+    expect(server.made[1]!.args[2]).toBe(server.ids[0]);
+    expect(server.ids[0]).not.toBe("old");
   });
 
   it("an Undo whose app was closed is asked about when the change itself was made", async () => {

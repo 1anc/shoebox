@@ -76,7 +76,7 @@ export function TagMenu({
   // background, and a failed save puts the screen back with the reason (the
   // owner found waiting for the notice slow, 2026-12-21).
   const tell = (done: Done) => {
-    if (!done.ok) say({ text: done.error });
+    if (!done.ok) say({ text: done.error, problem: true });
   };
   const named = (id: string, to: string) => (list: TagRef[]) =>
     list.map((t) => (t.id === id ? { ...t, name: to } : t));

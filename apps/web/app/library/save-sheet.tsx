@@ -265,7 +265,7 @@ export function SaveSheet({
     onClose();
     onTrashed?.(bookmarkId);
     const done = await send(`Move “${title}” to Trash`, "trashBookmark", bookmarkId);
-    if (!done.ok) return say({ text: done.error });
+    if (!done.ok) return say({ text: done.error, problem: true });
     say({
       text: "Moved to Trash",
       back: () => send(`Bring back “${title}” from Trash`, "restoreBookmark", bookmarkId),

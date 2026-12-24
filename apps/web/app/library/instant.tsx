@@ -151,7 +151,7 @@ export function useInstant<T, C>(
         if (done.ok) return;
         // "Archived · Undo" isn't true any more.
         taken?.();
-        say({ text: done.error });
+        say({ text: done.error, problem: true });
       });
     },
     [name, from, say],
