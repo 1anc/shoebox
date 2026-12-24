@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@shoebox/ui/components/dialog";
 import { Button } from "@shoebox/ui/components/button";
-import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
+import { CategoryPicker, type NewCategoryIdea } from "@shoebox/ui/shoebox/category-picker";
 import { useManage } from "./category-manager";
 import { categoryGlyph } from "./category-icon";
 import type { LibraryCategory } from "./types";
@@ -26,6 +26,9 @@ export function CategoryPickerDialog({
   bookmarkId,
   title,
   offered = [],
+  ideas,
+  onIdeaAdded,
+  onIdeaSkipped,
   categories,
   picked,
   onPickedChange,
@@ -38,6 +41,10 @@ export function CategoryPickerDialog({
   title: string | null;
   /** Categories already offered where the picker was opened from, so not again here. */
   offered?: string[];
+  /** New categories the AI suggests for it (spec 4.4), where they aren't shown already. */
+  ideas?: NewCategoryIdea[];
+  onIdeaAdded?: (ideaId: string, categoryId: string) => void;
+  onIdeaSkipped?: (ideaId: string) => void;
   categories: LibraryCategory[];
   picked: string[];
   onPickedChange: (ids: string[]) => void;
@@ -57,6 +64,7 @@ export function CategoryPickerDialog({
     return { id: made.category.id };
   }
 
+  const parent = created?.parent_id ? all.find((c) => c.id === created.parent_id) : undefined;
   const guesses = useCategoryGuesses(bookmarkId, title, all, open);
   const suggested = guesses.filter((id) => !offered.includes(id));
 
@@ -86,11 +94,16 @@ export function CategoryPickerDialog({
           picked={picked}
           onPickedChange={onPickedChange}
           suggested={suggested}
+          ideas={ideas}
+          onIdeaAdded={onIdeaAdded}
+          onIdeaSkipped={onIdeaSkipped}
           onCreate={create}
         />
         {created ? (
           <p className="type-small flex items-center gap-space-2 text-ink-2" role="status">
-            <span className="min-w-0 flex-1 truncate">Created “{created.name}”</span>
+            <span className="min-w-0 flex-1 truncate">
+              Created “{created.name}”{parent ? ` in ${parent.name}` : ""}
+            </span>
             <Button
               size="sm"
               variant="outline"

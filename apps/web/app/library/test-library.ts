@@ -166,3 +166,9 @@ export const testGuesses: Record<string, string[]> = {
   homelab: ["homelab", "travel"],
   "note-gift": [],
 };
+
+/** The new categories the AI "suggests" for a bookmark, for the browser tests. */
+export const testIdeas: Record<string, { id: string; name: string; parentId: string | null }[]> = {
+  homelab: [{ id: "idea-ups", name: "Power backup", parentId: "homelab" }],
+  mobility: [{ id: "idea-stretching", name: "Stretching", parentId: null }],
+};

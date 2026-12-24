@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { createSupabase } from "@/lib/supabase/server";
 import { setCategoryIcon } from "../library/category-actions";
+import { testServerMood } from "../library/test-library";
 
 type Result = { ok: true } | { ok: false; error: string };
 
@@ -51,7 +52,11 @@ export async function undoApprovals(ids: string[]): Promise<Result> {
 /** Skips suggestions. A skipped suggestion never comes back for that bookmark. */
 export async function skipSuggestions(ids: string[], skip = true): Promise<Result> {
   const supabase = await createSupabase();
-  if (!supabase) return TEST() ? { ok: true } : notSetUp;
+  if (!supabase) {
+    if (!TEST()) return notSetUp;
+    const { fail } = await testServerMood();
+    return fail ? { ok: false, error: "Couldn't skip that. Try again." } : { ok: true };
+  }
   const { error } = await supabase
     .from("ai_suggestions")
     .update(
