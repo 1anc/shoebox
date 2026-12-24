@@ -583,6 +583,143 @@ test.describe("Back on an open bookmark", () => {
     }
   });
 
+  /** Opens the one test bookmark whose site can be shown, and follows a link inside it. */
+  async function followLinkInside(page: Page) {
+    await page
+      .context()
+      .addCookies([
+        { name: "shoebox-test", value: `back-${Math.random()}`, url: "http://localhost:3100" },
+      ]);
+    await page.route("https://www.nature.com/**", (route) =>
+      route.fulfill({
+        contentType: "text/html",
+        body: route.request().url().endsWith("/second")
+          ? "<h1>The next page</h1>"
+          : '<a href="https://www.nature.com/second">Next page</a>',
+      }),
+    );
+    await page.goto("/inbox");
+    await page.goto("/");
+    await page.getByRole("button", { name: /nature\.com/ }).click();
+    const panel = page.getByRole("region", { name: "Bookmark" });
+    await expect(page).toHaveURL("/?open=nature");
+    const site = panel.frameLocator("iframe");
+    await site.getByRole("link", { name: "Next page" }).click();
+    await expect(site.getByRole("heading", { name: "The next page" })).toBeVisible();
+    return panel;
+  }
+
+  test("× after a link inside the live page closes the bookmark for good", async ({ page }) => {
+    const panel = await followLinkInside(page);
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL("/");
+    // The next bookmark gets its own address, and one Back closes it.
+    await page.getByRole("button", { name: /homelab rack/ }).click();
+    await panel.getByRole("tab", { name: /Details/ }).click();
+    await expect(page).toHaveURL(/open=(?!nature).*view=details/);
+    await page.goBack();
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL("/");
+    await page.goBack();
+    await expect(page).toHaveURL("/inbox");
+  });
+
+  test("Archive after a link inside the live page leaves no extra Back step", async ({ page }) => {
+    const panel = await followLinkInside(page);
+    await panel.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Archive" }).click();
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL("/");
+    await page.goBack();
+    await expect(page).toHaveURL("/inbox");
+  });
+
+  test("a tag still filters the list after a link inside the live page", async ({ page }) => {
+    const panel = await followLinkInside(page);
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(panel).toHaveCount(0);
+    await page.getByRole("button", { name: /sourdough starter/ }).click();
+    await panel.getByRole("tab", { name: /Details/ }).click();
+    await panel.getByRole("button", { name: "Show everything tagged sourdough" }).click();
+    await expect(page).toHaveURL(/tag=/);
+  });
+
+  test("× during a slow Back to another list leaves that list's bookmark alone", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "On the phone the open bookmark covers the sidebar");
+    const panel = await openFromInbox(page);
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await nav.getByRole("link", { name: "Homelab" }).click();
+    await expect(page).toHaveURL(/\/c\//);
+    // A fresh page, so the Library has to be fetched again.
+    await page.reload();
+    await expect(rows(page).first()).toBeVisible();
+    // Two are fetched one after the other, so this is about 2.5 seconds.
+    await slowLists(page, 1200);
+    await page.evaluate(() => history.back());
+    await expect(page).toHaveURL("/?open=levain");
+    // Still the category on screen.
+    await page.getByRole("button", { name: /homelab rack/ }).click();
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByRole("heading", { name: "Library", level: 1 })).toBeVisible();
+    await expect(panel).toBeVisible();
+    await expect(panel.getByText(/sourdough starter/).first()).toBeVisible();
+    await expect(page).toHaveURL("/?open=levain");
+    await page.goBack();
+    await expect(panel).toHaveCount(0);
+    await expect(page).toHaveURL("/");
+  });
+
+  test("a bookmark opened from a link is in the address from the first moment", async ({
+    page,
+  }) => {
+    await page.addInitScript(() => {
+      const w = window as unknown as { seen: string[] };
+      w.seen = [];
+      const look = () => {
+        if (location.search !== w.seen.at(-1)) w.seen.push(location.search);
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await page.goto("/inbox");
+    await page.goto("/?open=levain");
+    const steps = () => page.evaluate(() => window.navigation.entries().length);
+    await expect.poll(steps).toBe(3);
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([
+      "?open=levain",
+    ]);
+    await page.goBack();
+    await expect(page.getByRole("region", { name: "Bookmark" })).toHaveCount(0);
+    await expect(page).toHaveURL("/");
+  });
+
+  test("× in one list doesn't cost another list's bookmark its Forward", async ({
+    page,
+    isMobile,
+  }) => {
+    test.skip(isMobile, "On the phone the open bookmark covers the sidebar");
+    const panel = await openFromInbox(page);
+    const nav = page.getByRole("navigation", { name: "Main" });
+    await nav.getByRole("link", { name: "Homelab" }).click();
+    await expect(page).toHaveURL(/\/c\//);
+    await page.getByRole("button", { name: /homelab rack/ }).click();
+    await panel.getByRole("button", { name: "Close" }).click();
+    await expect(panel).toHaveCount(0);
+    const steps = () => page.evaluate(() => window.navigation.entries().length);
+    const before = await steps();
+    await page.goBack();
+    await expect(page).toHaveURL("/?open=levain");
+    await expect(panel).toBeVisible();
+    expect(await steps()).toBe(before);
+    await page.goForward();
+    await expect(page).toHaveURL(/\/c\//);
+  });
+
   test("Undo right after Archive brings the open bookmark back without a blink", async ({
     page,
   }) => {

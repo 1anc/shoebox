@@ -119,11 +119,15 @@ export function AppShell({
   const [activeId, setActiveId] = useState<string | null>(fromAddress.id);
   const [view, setView] = useState<View>(fromAddress.view);
   const [panelOpen, setPanelOpen] = usePanelOpen();
-  const [restoring] = useState(fromAddress.id !== null);
+  const [restoring, setRestoring] = useState(fromAddress.id !== null);
   useEffect(() => {
     // The address had a bookmark open, so the panel was open when it was left.
     if (restoring) setPanelOpen(true);
   }, [restoring, setPanelOpen]);
+  function closePanel() {
+    setRestoring(false);
+    setPanelOpen(false);
+  }
   const [newOpen, setNewOpen] = useState(false);
   // A new key per opening gives "+ New" a fresh, empty box (Issue #69).
   const [newKey, setNewKey] = useState(0);
@@ -161,7 +165,7 @@ export function AppShell({
   if (tappedAway && !going) setTappedAway(false);
   const router = useRouter();
   const active = bookmarks.find((b) => b.id === activeId) ?? null;
-  const isOpen = panelOpen && active !== null;
+  const isOpen = (panelOpen || restoring) && active !== null;
   const showPanel = isOpen && !tappedAway;
   const openId = isOpen && active ? active.id : null;
   const turn = useBackCloses(
@@ -494,7 +498,7 @@ export function AppShell({
           categories={categories}
           tab={view}
           onTabChange={setView}
-          onClose={() => setPanelOpen(false)}
+          onClose={closePanel}
         />
       ) : null}
     </div>

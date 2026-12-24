@@ -71,10 +71,16 @@ let showing: { path: string; id: string | null; view: View } | undefined;
 
 type Write = (data: unknown, unused: string, url?: string | URL | null) => void;
 let ownReplace: Write = () => {};
+let ownPush: Write = () => {};
 
 /** Rewrites the step we are on as it is, for our own writes (the bookmark is not put back). */
 export function rewriteStep(state: unknown, address: string) {
   ownReplace(state, "", address);
+}
+
+/** Adds a step, for our own writes. */
+export function addStepHere(state: unknown, address: string) {
+  ownPush(state, "", address);
 }
 
 /**
@@ -91,6 +97,7 @@ function keepBookmarkInAddress() {
   const push: Write = window.history.pushState.bind(window.history);
   const replace: Write = window.history.replaceState.bind(window.history);
   ownReplace = replace;
+  ownPush = push;
   const fixed = (data: unknown, url?: string | URL | null) => {
     const byNext = typeof data === "object" && data !== null && "__NA" in data;
     if (!byNext || !url || showing?.path !== window.location.pathname) return null;

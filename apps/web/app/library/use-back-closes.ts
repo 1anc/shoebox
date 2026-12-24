@@ -1,7 +1,8 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { missedBack, openAddress, rewriteStep } from "./use-open-address";
+import { addStepHere, missedBack, openAddress, rewriteStep } from "./use-open-address";
 
 declare global {
   interface Window {
@@ -77,6 +78,8 @@ let afterwards: (() => void) | null = null;
 
 /** The list screen on show, if any. */
 type Screen = {
+  /** The path of its list. */
+  path: string;
   /** Back was pressed on the open bookmark. */
   close: () => void;
   /** Back or Forward went somewhere else on this same screen. */
@@ -85,6 +88,13 @@ type Screen = {
   settled: () => void;
 };
 let screen: Screen | null = null;
+
+/**
+ * Whether the browser is on the step of the bookmark on this screen. On a slow
+ * Back to another list it is already on that list's bookmark, whose step isn't
+ * ours to take off.
+ */
+const onOwnStep = () => onBookmarkStep() && screen?.path === window.location.pathname;
 
 if (supported()) {
   window.navigation.addEventListener("navigate", (e) => {
@@ -132,12 +142,38 @@ if (supported()) {
  * tab asked for is showing early (frame.tsx). A list on show does it itself.
  */
 export function closeOutOfSight() {
-  if (!screen && onBookmarkStep()) window.history.back();
+  if (!screen && onBookmarkStep()) goUnder();
 }
+
+/**
+ * Goes to the step under the bookmark's by its name. A plain `history.back()`
+ * would first undo a link followed inside the bookmark's live page (the Page
+ * tab's frame shares the tab's history), and the bookmark's step would stay.
+ */
+function goUnder(failed: () => void = () => {}) {
+  const { navigation } = window;
+  const under = navigation.entries()[(navigation.currentEntry?.index ?? 0) - 1];
+  if (!under) {
+    window.history.back();
+    return;
+  }
+  const going = navigation.traverseTo(under.key);
+  going.committed?.catch(failed);
+  going.finished?.catch(() => {});
+}
+
+/** Counts the times a step was taken off, so a late failure can't end a newer one. */
+let turns = 0;
 
 function takeOff() {
   takingOff = true;
-  window.history.back();
+  const mine = ++turns;
+  goUnder(() => {
+    // Something else moved the browser first: never wait for this one again.
+    if (mine !== turns) return;
+    takingOff = false;
+    afterwards = null;
+  });
 }
 
 /**
@@ -154,6 +190,7 @@ function takeOff() {
  */
 export function useBackCloses(id: string | null, close: () => void, moved: () => void): number {
   const open = id !== null;
+  const path = usePathname();
   const [turn, setTurn] = useState(0);
   const started = useRef(false);
   const calls = useRef({ close, moved });
@@ -162,8 +199,8 @@ export function useBackCloses(id: string | null, close: () => void, moved: () =>
   });
 
   useEffect(() => {
-    const path = window.location.pathname;
     const mine: Screen = {
+      path,
       close: () => calls.current.close(),
       moved: () => {
         // On the way to another list, the address isn't about this one.
@@ -177,12 +214,12 @@ export function useBackCloses(id: string | null, close: () => void, moved: () =>
       // to the bookmark, and one more Back closes it.
       if (screen === mine) screen = null;
     };
-  }, []);
+  }, [path]);
 
   useEffect(() => {
     window.shoeboxBack = () => {
       if (!open) return false;
-      if (onBookmarkStep()) window.history.back();
+      if (onOwnStep()) window.history.back();
       else calls.current.close();
       return true;
     };
@@ -200,6 +237,8 @@ export function useBackCloses(id: string | null, close: () => void, moved: () =>
     }
     // While a step is being taken off, `settled` runs this again.
     if (!supported() || takingOff) return;
+    // Back or Forward is leaving for another list: its steps aren't ours.
+    if (path !== window.location.pathname) return;
     const on = onBookmarkStep();
     if (!open) {
       if (on) takeOff();
@@ -207,10 +246,11 @@ export function useBackCloses(id: string | null, close: () => void, moved: () =>
     }
     if (on) return;
     // The step underneath is the list alone, also when the page was opened
-    // from a link to a bookmark.
+    // from a link to a bookmark. That bookmark stays in the new step's address.
     const { state } = window.history;
-    rewriteStep(state, openAddress(window.location.href, null, "page"));
-    window.history.pushState(state, "");
+    const { href } = window.location;
+    rewriteStep(state, openAddress(href, null, "page"));
+    addStepHere(state, href);
     const key = window.navigation.currentEntry?.key;
     if (key) addStep(key);
     // Only opening and closing matter here, not which bookmark is open.
@@ -226,7 +266,7 @@ export function useBackCloses(id: string | null, close: () => void, moved: () =>
  * at the same moment, so `then` waits for it.
  */
 export function closeThen(close: () => void, then: () => void) {
-  if (onBookmarkStep()) afterwards = then;
+  if (onOwnStep()) afterwards = then;
   close();
   if (!afterwards) then();
 }
