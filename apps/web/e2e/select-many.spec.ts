@@ -17,13 +17,10 @@ const notice = (page: Page) => page.getByRole("status").and(page.locator("[aria-
 const row = (page: Page, title: RegExp) =>
   page.getByRole("list", { name: "Bookmarks" }).getByRole("button", { name: title });
 
-async function startSelecting(page: Page, phone: boolean) {
-  if (phone) {
-    await page.getByRole("button", { name: "More for the Library" }).click();
-    await page.getByRole("menuitem", { name: "Select many" }).click();
-  } else {
-    await page.getByRole("button", { name: "Select many" }).click();
-  }
+// Select many is in the Library's ⋯ menu, on the phone and on a computer.
+async function startSelecting(page: Page, _phone?: boolean) {
+  await page.getByRole("button", { name: "More for the Library" }).click();
+  await page.getByRole("menuitem", { name: "Select many" }).click();
 }
 
 test("select two bookmarks and archive them, with Undo", async ({ page }, info) => {
@@ -234,20 +231,13 @@ test.describe("phone", () => {
 test.describe("desktop", () => {
   test.skip(({ isMobile }) => isMobile, "Shift-click, Ctrl-click and right-click are for a mouse.");
 
-  test("Select many is one button on a computer, not also in the ⋯ menu", async ({ page }) => {
-    await page.goto("/");
-    await page.getByRole("button", { name: "More for the Library" }).click();
-    await expect(page.getByRole("menuitem", { name: "Trash" })).toBeVisible();
-    await expect(page.getByRole("menuitem", { name: "Select many" })).toBeHidden();
-  });
-
   test("starting to select closes the open bookmark, and Escape stops selecting", async ({
     page,
   }) => {
     await page.goto("/");
     await row(page, /hip mobility/).click();
     await expect(page.getByRole("region", { name: "Bookmark" })).toBeVisible();
-    await page.getByRole("button", { name: "Select many" }).click();
+    await startSelecting(page);
     await expect(page.getByRole("region", { name: "Bookmark" })).toHaveCount(0);
     const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
     await row(page, /Quiet cafés/).click();

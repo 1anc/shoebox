@@ -1,6 +1,6 @@
 "use client";
 
-import { Archive, ArrowLeft, FolderPlus, ListChecks, Plus, Star } from "lucide-react";
+import { Archive, ArrowLeft, FolderPlus, Plus, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -260,17 +260,6 @@ export function AppShell({
             </Button>
           ) : null}
           <h1 className="type-page min-w-0 flex-1 truncate">{place ? place.name : "Library"}</h1>
-          {/* Desktop keeps a Select icon; the phone has Select many in ⋯ (spec 1b). */}
-          <Button
-            variant="ghost"
-            size="icon"
-            aria-label="Select many"
-            aria-pressed={selected !== null}
-            className="hidden lg:inline-flex"
-            onClick={() => (selected === null ? startSelecting() : setSelected(null))}
-          >
-            <ListChecks />
-          </Button>
           {openCategory ? (
             <CategoryMoreButton category={openCategory} onSelectMany={startSelecting} />
           ) : null}

@@ -4,7 +4,7 @@ import { buildTree, flatten, moveTargets, nameProblem } from "@shoebox/core/orga
 import {
   Ellipsis,
   FolderInput,
-  ListChecks,
+  SquareCheckBig,
   Pencil,
   Pin,
   PinOff,
@@ -457,11 +457,11 @@ export function CategoryMoreButton({
       <DropdownMenuContent align="end">
         {onSelectMany ? (
           <>
-            <DropdownMenuItem className="lg:hidden" onSelect={onSelectMany}>
-              <ListChecks />
+            <DropdownMenuItem onSelect={onSelectMany}>
+              <SquareCheckBig />
               Select many
             </DropdownMenuItem>
-            <DropdownMenuSeparator className="lg:hidden" />
+            <DropdownMenuSeparator />
           </>
         ) : null}
         <Items

@@ -1,6 +1,6 @@
 "use client";
 
-import { Ellipsis, ListChecks, Trash2 } from "lucide-react";
+import { Ellipsis, SquareCheckBig, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@shoebox/ui/components/button";
 import {
@@ -28,8 +28,8 @@ export function LibraryMoreButton({ onSelectMany }: { onSelectMany?: () => void 
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         {onSelectMany ? (
-          <DropdownMenuItem className="lg:hidden" onSelect={onSelectMany}>
-            <ListChecks />
+          <DropdownMenuItem onSelect={onSelectMany}>
+            <SquareCheckBig />
             Select many
           </DropdownMenuItem>
         ) : null}

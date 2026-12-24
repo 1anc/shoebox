@@ -390,7 +390,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - The selection bar sits along the bottom (on desktop, under the list), light on dark like the Undo notice, which shows just above it. Besides Add to category, it shows the owner's last 3 categories as one-tap chips.
   - The selection stays after Add to category, Add tag and Favorites, so several actions can follow on the same bookmarks. Archive and Move to Trash end it, as those bookmarks leave the list.
   - Add to category and Add tag only add: what the bookmarks already have stays. Each action shows an Undo notice that undoes exactly what it changed.
-  - Start: desktop has a Select button in the list's top bar (or Ctrl-click a bookmark). On the phone, the Library's ⋯ menu and an open category's ⋯ menu have Select many (not on desktop, where the button is), and long-pressing a bookmark selects it (it doesn't open the right-click menu). × on the bar stops selecting.
+  - Start: the Library's ⋯ menu and an open category's ⋯ menu have Select many, on the phone and on a computer (no separate button). On a computer, Ctrl-click on a bookmark also starts it; on the phone, long-pressing a bookmark selects it (it doesn't open the right-click menu). × on the bar stops selecting.
   - Every action, and its Undo, shows at once while the server saves in the background (spec 1); a refused change goes back with a notice.
   - Desktop: Shift-click selects a range, Ctrl-click adds or removes one bookmark.
   - Right-clicking a bookmark offers "Add to category…" with the same picker.

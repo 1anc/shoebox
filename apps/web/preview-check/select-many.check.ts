@@ -53,7 +53,8 @@ test("Select many works on the preview", async ({ page }) => {
   }
 
   async function selectTwo() {
-    await page.getByRole("button", { name: "Select many" }).click();
+    await page.getByRole("button", { name: "More for the Library" }).click();
+    await page.getByRole("menuitem", { name: "Select many" }).click();
     await row("Check soup one").click();
     // Shift-click selects the range: one and two.
     await row("Check soup two").click({ modifiers: ["Shift"] });
