@@ -1,6 +1,6 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "./diagnostics";
-import { resetTestUser, seedBookmarks, signInPath } from "./test-user";
+import { RELOAD_RETRY_MS, resetTestUser, seedBookmarks, signInPath } from "./test-user";
 
 /**
  * Favorites, Archive and Move to Trash on a real preview (spec 4.5), against
@@ -144,7 +144,7 @@ test("favorites, archive and Trash work on the preview", async ({ page }) => {
           await page.goto("/?archived=1");
           return list.getByRole("button", { name: /Check pasta/ }).count();
         },
-        { timeout: 15_000 },
+        { timeout: RELOAD_RETRY_MS },
       )
       .toBe(1);
     const confirmed = Date.now() - started;

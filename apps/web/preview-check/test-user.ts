@@ -12,6 +12,15 @@ export const TEST_EMAIL = "preview-check@shoebox.invalid";
  */
 export const BIG_EMAIL = "preview-check-big@shoebox.invalid";
 
+/**
+ * How long a "reload until the change shows" loop keeps trying. On GitHub's
+ * machine a reload takes about 3 s, and the shared staging database (when a
+ * run uses it) sometimes pauses every query for up to 8 s (Issue #60), which
+ * fails a load. This leaves room for one pause. A change that never lands
+ * still fails the check.
+ */
+export const RELOAD_RETRY_MS = 30_000;
+
 /** Whether this run checks a Vercel preview, not the app on GitHub's own machine. */
 export function onVercel(): boolean {
   return new URL(process.env.PREVIEW_URL ?? "http://localhost").hostname.endsWith(".vercel.app");

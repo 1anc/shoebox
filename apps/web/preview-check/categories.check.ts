@@ -1,6 +1,12 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "./diagnostics";
-import { resetTestUser, seedBookmarks, seedCategories, signInPath } from "./test-user";
+import {
+  RELOAD_RETRY_MS,
+  resetTestUser,
+  seedBookmarks,
+  seedCategories,
+  signInPath,
+} from "./test-user";
 
 /**
  * Managing categories on a real preview (spec 4.1): the right-click menu and
@@ -196,7 +202,7 @@ test("the category picker shows a change at once and saves it on the preview", a
           timeout: 3000,
         },
       );
-    }).toPass({ timeout: 20_000 });
+    }).toPass({ timeout: RELOAD_RETRY_MS });
     await nav.getByRole("link", { name: /Check Food/ }).click();
     await expect(page.getByRole("list", { name: "Bookmarks" })).toContainText(
       "Check picker article",
