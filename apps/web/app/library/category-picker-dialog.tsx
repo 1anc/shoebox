@@ -14,9 +14,7 @@ import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
 import { useManage } from "./category-manager";
 import { categoryGlyph } from "./category-icon";
 import type { LibraryCategory } from "./types";
-
-/** How many recent and frequent categories the picker offers before anything is typed. */
-const SUGGESTIONS = 6;
+import { useCategoryGuesses } from "./use-category-guesses";
 
 /**
  * The shared category picker in a dialog (Issue #10), for the Details tab and
@@ -25,12 +23,21 @@ const SUGGESTIONS = 6;
  */
 export function CategoryPickerDialog({
   open,
+  bookmarkId,
+  title,
+  offered = [],
   categories,
   picked,
   onPickedChange,
   onClose,
 }: {
   open: boolean;
+  /** The bookmark the categories are for, which the guesses come from (spec 2.1). */
+  bookmarkId: string | null;
+  /** Its title, or null while its details are still coming (after a save). */
+  title: string | null;
+  /** Categories already offered where the picker was opened from, so not again here. */
+  offered?: string[];
   categories: LibraryCategory[];
   picked: string[];
   onPickedChange: (ids: string[]) => void;
@@ -50,11 +57,8 @@ export function CategoryPickerDialog({
     return { id: made.category.id };
   }
 
-  // Most-used first. Recently used comes with the Save history (#16).
-  const suggested = [...all]
-    .sort((x, y) => y.count - x.count)
-    .slice(0, SUGGESTIONS)
-    .map((c) => c.id);
+  const guesses = useCategoryGuesses(bookmarkId, title, all, open);
+  const suggested = guesses.filter((id) => !offered.includes(id));
 
   return (
     <Dialog
