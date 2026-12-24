@@ -11,7 +11,6 @@ import {
 } from "@shoebox/ui/components/dialog";
 import { Button } from "@shoebox/ui/components/button";
 import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
-import { createCategory } from "./category-actions";
 import { useManage } from "./category-manager";
 import { categoryGlyph } from "./category-icon";
 import type { LibraryCategory } from "./types";
@@ -37,27 +36,18 @@ export function CategoryPickerDialog({
   onPickedChange: (ids: string[]) => void;
   onClose: () => void;
 }) {
-  const [extra, setExtra] = useState<LibraryCategory[]>([]);
   // The category just made here, offered an icon (spec 2.1, the owner's option A).
   const [created, setCreated] = useState<LibraryCategory | null>(null);
   const manage = useManage();
-  const all = [...categories, ...extra.filter((e) => !categories.some((c) => c.id === e.id))];
+  const all = categories;
 
+  // The new category shows (and is ticked) at once; the server makes it
+  // behind (architecture pattern 14), and a refusal takes it away with a notice.
   async function create(name: string, parentId: string | null) {
-    const made = await createCategory(name, parentId);
-    if ("id" in made) {
-      const c = {
-        id: made.id,
-        name: name.trim(),
-        parent_id: parentId,
-        icon: "",
-        pinned: false,
-        count: 0,
-      };
-      setExtra((e) => [...e, c]);
-      setCreated(c);
-    }
-    return made;
+    const made = manage.create(name, parentId);
+    if ("error" in made) return made;
+    setCreated(made.category);
+    return { id: made.category.id };
   }
 
   // Most-used first. Recently used comes with the Save history (#16).
