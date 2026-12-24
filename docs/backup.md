@@ -9,7 +9,7 @@ Spec section 8.2. The `Backup` workflow (`.github/workflows/backup.yml`) runs `j
 
 ## What's in a backup
 
-One JSON file with every table of your data: bookmarks (Trash included) and every table added later. The background-work queue (`jobs`) is left out, because it only holds work in progress. The file is compressed with gzip and encrypted with GnuPG (AES-256) using your backup passphrase.
+One JSON file with every table of your data: bookmarks (Trash included) and every table added later. The background-work queue (`jobs`) and the list of requests that have arrived (`sent_changes`) are left out, because they only hold work in progress. The file is compressed with gzip and encrypted with GnuPG (AES-256) using your backup passphrase.
 
 Files stored in R2 (snapshots, pictures, uploaded files) aren't in the nightly backup. They have one copy (spec 8.2).
 

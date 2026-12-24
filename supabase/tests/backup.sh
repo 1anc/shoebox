@@ -57,6 +57,7 @@ psql -X -q -At -v ON_ERROR_STOP=1 -d "$live" -f "$jobs/export.sql" > "$tmp/backu
 
 [ "$(wc -l < "$tmp/backup.json")" -eq 1 ] || fail "the backup should be one line of JSON"
 [ "$(jq -r '.tables | map(.name) | index("jobs")' "$tmp/backup.json")" = "null" ] || fail "jobs should not be backed up"
+[ "$(jq -r '.tables | map(.name) | index("sent_changes")' "$tmp/backup.json")" = "null" ] || fail "sent_changes should not be backed up"
 [ "$(jq -r '.tables[] | select(.name=="bookmarks") | .rows[0] | has("search")' "$tmp/backup.json")" = "false" ] ||
   fail "generated columns should not be backed up"
 

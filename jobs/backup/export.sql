@@ -5,6 +5,8 @@
 -- restore can put rows back in the same order. Left out:
 --   - jobs: the background-work queue. It only holds work in progress, and a
 --     restored copy would make the worker redo old work.
+--   - sent_changes: which requests from the app have arrived. It says nothing
+--     about the library itself.
 --   - generated columns (such as the search index): the database rebuilds them.
 -- The owners list (id and email) lets a restore match each owner to the same
 -- person in another database, where their id is different.
@@ -14,7 +16,7 @@
 -- (decisions.md, 2026-12-15).
 
 with recursive
-skipped(name) as (values ('jobs')),
+skipped(name) as (values ('jobs'), ('sent_changes')),
 tabs as (
   select c.oid, c.relname
   from pg_class c

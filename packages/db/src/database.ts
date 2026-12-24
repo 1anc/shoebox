@@ -935,6 +935,43 @@ export type Database = {
           },
         ];
       };
+      sent_changes: {
+        Row: {
+          created_at: string;
+          field: string;
+          id: string;
+          made_at: string;
+          owner_id: string;
+          result: Json | null;
+          status: string;
+          subjects: string[];
+          updated_at: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          field?: string;
+          id: string;
+          made_at?: string;
+          owner_id?: string;
+          result?: Json | null;
+          status?: string;
+          subjects?: string[];
+          updated_at?: string;
+        };
+        Update: {
+          created_at?: string;
+          field?: string;
+          id?: string;
+          made_at?: string;
+          owner_id?: string;
+          result?: Json | null;
+          status?: string;
+          subjects?: string[];
+          updated_at?: string;
+        };
+        Relationships: [];
+      };
       snapshots: {
         Row: {
           attempts: number;
@@ -1125,6 +1162,13 @@ export type Database = {
     };
     Functions: {
       approve_category_suggestion: { Args: { suggestion: string }; Returns: string };
+      begin_change: {
+        Args: { age_ms: number; change: string; change_field: string; change_subjects: string[] };
+        Returns: {
+          result: Json;
+          state: string;
+        }[];
+      };
       bookmark_site: { Args: { site_name: string; url: string }; Returns: string };
       bookmarks_in_category: {
         Args: { category: string; max_results?: number };
@@ -1324,6 +1368,7 @@ export type Database = {
           type: Database["public"]["Enums"]["bookmark_type"];
         }[];
       };
+      finish_change: { Args: { change: string; outcome: Json }; Returns: undefined };
       import_already_saved: {
         Args: { links: string[]; raindrop_ids: string[] };
         Returns: {
@@ -1400,6 +1445,13 @@ export type Database = {
         }[];
       };
       set_job_worker: { Args: { bypass?: string; url: string }; Returns: undefined };
+      settle_change: {
+        Args: { change: string };
+        Returns: {
+          result: Json;
+          state: string;
+        }[];
+      };
       snapshot_candidates: {
         Args: Record<PropertyKey, never>;
         Returns: {
