@@ -13,6 +13,12 @@ export default defineConfig({
   globalSetup: "./global-setup.ts",
   testMatch: "*.check.ts",
   timeout: 180_000,
+  // On GitHub's machine (US) the app is far from the staging database
+  // (Frankfurt), so every server answer takes about 2.5 times as long as on
+  // Vercel next to it: Archive's server answer went from about 1 s to 2.6 s.
+  // So waits for the server get 15 s instead of Playwright's 5 s. The checks
+  // that something shows at once still measure that on their own (< 500 ms).
+  expect: { timeout: onVercel() ? 5_000 : 15_000 },
   workers: 1,
   reporter: [["list"], ["json", { outputFile: "results/report.json" }]],
   outputDir: "results/output",
