@@ -1,0 +1,8 @@
+**2026-12-24: Empty Trash and Delete forever remove only what was on the screen (Issue 175, spec 4.5).**
+
+- The Trash screen sends the newest `deleted_at` it showed when the owner confirmed, and `empty_trash(up_to)` deletes only items trashed at or before it. Delete forever sends the item's own `deleted_at` and deletes it only if that is still the same. This replaces the part of the 2026-12-18 "Empty Trash waits for its Undo notice" entry that let something trashed meanwhile on another device go too.
+- The time comes from the database, never from a device or a web server. A trigger now writes a bookmark's `deleted_at` the moment it goes to Trash, whatever time the app sends; categories already used the database's clock. What remains is an item whose move to Trash is still being written at the very moment the screen loads, a matter of milliseconds.
+- The old functions without a time are dropped in the same migration. Between the database and the app going live, Empty Trash and deleting a category forever say that nothing was deleted. A page that was open before the change also deletes nothing, but its list can look empty until it is reloaded. That is safer than letting an old page delete too much.
+- `delete_category_forever` no longer takes along a subcategory that went to Trash on its own and has its own row. It stays in Trash, at the top level.
+
+Why: Empty Trash waits 15 seconds for Undo, and a phone can send the next change before it, so newer items were deleted with the rest. A list of ids was considered instead of a time, but the screen shows at most 500 items and Empty Trash covers all of them. Sending changes one after the other wouldn't help with other devices.

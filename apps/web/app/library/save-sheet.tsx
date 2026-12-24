@@ -22,7 +22,6 @@ import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { CategoryAddChip, CategoryChip } from "@shoebox/ui/shoebox/category-chip";
 import { approveSuggestions, skipSuggestions, undoApprovals } from "../review/actions";
-import { restoreBookmark, trashBookmark } from "./bookmark-actions";
 import { setBookmarkCategories } from "./category-actions";
 import { categoryIcon } from "./category-icon";
 import { CategoryPickerDialog } from "./category-picker-dialog";
@@ -60,13 +59,13 @@ export function SaveSheet({
   onLeftWhileSaving,
   editing,
   onPicked,
-  onTrashed,
+  onTrash,
   startWith,
 }: {
   /** A box brought back after its save failed: the note and categories it had. */
   startWith?: { note: string | null; categoryIds: string[] } | null;
-  /** The bookmark went to Trash from the ⋯ menu. */
-  onTrashed?: (id: string) => void;
+  /** Move to Trash was chosen in the ⋯ menu: the list does it, so the row leaves at once. */
+  onTrash: (id: string) => void;
   /** The categories ticked by hand, each time they change, so the list row can show them. */
   onPicked?: (ids: string[]) => void;
   /** Before Save: the top is the box to type in, and the button saves (all fields show from the start). */
@@ -244,13 +243,10 @@ export function SaveSheet({
     [],
   );
 
-  async function toTrash() {
+  function toTrash() {
     if (!bookmarkId) return;
     onClose();
-    onTrashed?.(bookmarkId);
-    const done = await trashBookmark(bookmarkId);
-    if (!done.ok) return say({ text: done.error });
-    say({ text: "Moved to Trash", back: () => restoreBookmark(bookmarkId) });
+    onTrash(bookmarkId);
   }
 
   const title = sheet?.title || firstLine(typed);
@@ -315,11 +311,7 @@ export function SaveSheet({
               Open it
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem
-              variant="destructive"
-              disabled={!bookmarkId}
-              onSelect={() => void toTrash()}
-            >
+            <DropdownMenuItem variant="destructive" disabled={!bookmarkId} onSelect={toTrash}>
               <Trash2 />
               Move to Trash
             </DropdownMenuItem>

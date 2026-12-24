@@ -382,7 +382,12 @@ export function SelectionBar({
       change: { many: these.map((id) => ({ id, hide: true as const })) },
       run: () => trashMany(these),
       text: `Moved ${count(these.length)} to Trash`,
-      undo: { change: putBack(list, these), run: () => restoreMany(these) },
+      trash: { by: these.length },
+      undo: {
+        change: putBack(list, these),
+        run: () => restoreMany(these),
+        trash: { by: -these.length },
+      },
     });
   }
 

@@ -218,7 +218,7 @@ export async function trashCategory(id: string): Promise<Done> {
   const supabase = await createSupabase();
   if (!supabase) {
     const done = await notSetUp();
-    if (done.ok) testTrashed.add(id);
+    if (done.ok) (await testTrashed()).add(id);
     revalidatePath("/", "layout");
     return done;
   }
@@ -233,7 +233,7 @@ export async function restoreCategory(id: string): Promise<Done> {
   const supabase = await createSupabase();
   if (!supabase) {
     const done = await notSetUp();
-    if (done.ok) testTrashed.delete(id);
+    if (done.ok) (await testTrashed()).delete(id);
     revalidatePath("/", "layout");
     return done;
   }

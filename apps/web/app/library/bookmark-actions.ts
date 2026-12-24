@@ -20,7 +20,8 @@ async function testChange(
   if ((await testServerMood()).fail)
     return { ok: false, error: "Couldn't save that change. Try again." };
   const changes = await testChanges();
-  changes.set(id, { ...changes.get(id), ...change });
+  const trashedAt = change.trashed ? { trashedAt: new Date().toISOString() } : {};
+  changes.set(id, { ...changes.get(id), ...change, ...trashedAt });
   revalidatePath("/", "layout");
   return { ok: true };
 }

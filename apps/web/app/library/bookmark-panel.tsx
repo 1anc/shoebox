@@ -112,7 +112,8 @@ export function BookmarkPanel({
       change: { id: b.id, hide: true },
       run: () => trashBookmark(b.id),
       text: "Moved to Trash",
-      undo: { change: { put: b, at }, run: () => restoreBookmark(b.id) },
+      trash: { by: 1 },
+      undo: { change: { put: b, at }, run: () => restoreBookmark(b.id), trash: { by: -1 } },
     });
   }
 

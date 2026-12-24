@@ -59,7 +59,7 @@ Each screen and tab appears once the feature behind it is built.
 - (Changed 2026-12-15: the tab bar moved from Phase 2 to Phase 1, so the Categories page can be reached on the phone. The owner asked for it with the overnight work.) The Categories tab is for browsing by where things live; Library is for everything, searching and filtering.
 - Pull to refresh on every list screen (Library, Inbox, Trash, categories and the Categories page): pulling down at the top shows a small circle, and letting go past the mark reloads the screen. (Added 2026-12-18, the owner asked after trying the Android app.)
 - A list also reloads by itself when the owner comes back to the app or the browser tab, and, in the Android app, as soon as a save from the share sheet has uploaded, so a shared link shows without restarting the app. (Added 2026-12-18, the owner found a shared link only showed after a restart.)
-- The Library tab's top bar has a ⋯ menu with Select many, Trash and Settings. Inside a category, that ⋯ holds Select many and the category's own actions instead. (Changed 2026-12-14: was the Categories tab's top bar.) Desktop has the same ⋯ menu in the Library's top bar (changed 2026-12-19). Trash shows how many items are in it. Select many and Settings join the menu with their features.
+- The Library tab's top bar has a ⋯ menu with Select many, Trash and Settings. Inside a category, that ⋯ holds Select many and the category's own actions instead. (Changed 2026-12-14: was the Categories tab's top bar.) Desktop has the same ⋯ menu in the Library's top bar (changed 2026-12-19). Trash shows how many items are in it, and the number changes the moment something is moved there, restored or deleted. Select many and Settings join the menu with their features.
 
 **Desktop (web app in Vivaldi)**
 - A sidebar with, from the top:
@@ -406,6 +406,7 @@ The "+ New" box is also a small save sheet, like the share sheet (section 2.1): 
   - A category that went to Trash with its subcategories is one row ("Category and 2 subcategories"); Restore and Delete forever cover them all.
   - Delete forever shows the Undo notice first, and the item is removed only once the notice has gone without Undo.
   - Empty Trash asks once, then works the same way: everything leaves the list at once, with an Undo notice, and Trash is emptied only once the notice has gone without Undo.
+  - Both remove only what was already in Trash when the owner confirmed (Empty Trash includes older items beyond the ones the screen lists). Something moved to Trash afterwards, on any device, stays, and so does something restored, or restored and trashed again. A subcategory trashed on its own keeps its own row when its parent is deleted forever.
 - **Archive:** archived bookmarks leave the main list but stay searchable when the Archived filter is on. Archive is not a screen of its own: it is the Library with the Archived filter on (in the Filters panel), and the old `/archive` address opens that (the owner, 2026-12-19).
 
 ### 4.6 Should
