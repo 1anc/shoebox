@@ -19,6 +19,7 @@ import {
   DropdownMenuTrigger,
 } from "@shoebox/ui/components/dropdown-menu";
 import { EmptyState } from "@shoebox/ui/empty-state";
+import { LoadingArea } from "@shoebox/ui/shoebox/loading-area";
 import { cn } from "@shoebox/ui/lib/utils";
 import { bookmarkOpened } from "./actions";
 import { applyBookmarkChange } from "./bookmark-changes";
@@ -246,9 +247,8 @@ export function AppShell({
       )}
     >
       <main
-        aria-busy={pending || undefined}
         className={cn(
-          "overflow-y-auto transition-opacity",
+          "overflow-y-auto",
           // While selecting, room for the selection bar above the tab bar, so
           // the last row isn't under it (one class or the other: both at once
           // would leave it to the style sheet's order). On a computer the bar
@@ -256,7 +256,6 @@ export function AppShell({
           selected === null
             ? "pb-space-12"
             : "pb-[calc(var(--space-12)*2+var(--space-8))] lg:flex lg:flex-col lg:pb-0",
-          pending && "opacity-50 delay-100",
         )}
       >
         <header className="flex h-bar items-center gap-space-1 px-gutter">
@@ -341,81 +340,83 @@ export function AppShell({
           categories={categories}
           onChange={(next) => address.go({ filters: next })}
         />
-        {shown.length ? (
-          <ul aria-label="Bookmarks">
-            {shown.map((b) => (
-              <li key={b.id} className="[&+&]:shadow-[inset_0_var(--border-w)_0_var(--line)]">
-                <ContextMenu>
-                  <ContextMenuTrigger asChild {...longPress.handlers(b.id)}>
-                    <div>
-                      <BookmarkRow
-                        bookmark={b}
-                        active={showPanel && b.id === activeId}
-                        onOpen={(e) => click(b.id, e)}
-                        selected={selected ? selected.includes(b.id) : undefined}
-                      />
-                    </div>
-                  </ContextMenuTrigger>
-                  <ContextMenuContent>
-                    <ContextMenuItem
-                      onSelect={() => setPickFor(selected?.includes(b.id) ? selected : [b.id])}
-                    >
-                      <FolderPlus />
-                      Add to category…
-                    </ContextMenuItem>
-                  </ContextMenuContent>
-                </ContextMenu>
-              </li>
-            ))}
-          </ul>
-        ) : instant ? null : only === "favorite" ? (
-          <EmptyState
-            icon={Star}
-            title="No favorites yet"
-            text="Press the star on a bookmark to find it here."
-          />
-        ) : only === "archived" ? (
-          <EmptyState
-            icon={Archive}
-            title="Nothing archived"
-            text="Archived bookmarks leave the Library, and show here with the Archived filter on."
-          />
-        ) : filtering ? (
-          <EmptyState
-            drawing="search"
-            title="No bookmarks match these filters"
-            text={query ? "Try fewer words, or remove a filter." : "Remove a filter to see more."}
-            action={
-              <Button variant="secondary" onClick={() => address.go({ filters: noFilters })}>
-                Clear all filters
-              </Button>
-            }
-          />
-        ) : query ? (
-          <EmptyState
-            drawing="search"
-            title="Nothing found"
-            text="Try fewer or shorter words. Search looks at titles, descriptions, notes and links."
-          />
-        ) : place?.id === "inbox" ? (
-          <EmptyState
-            drawing="inbox"
-            title="Inbox is clear"
-            text="Every bookmark has a category."
-          />
-        ) : place ? (
-          <EmptyState
-            drawing="inbox"
-            title="Nothing here yet"
-            text="Add bookmarks to this category from their Details tab."
-          />
-        ) : (
-          <EmptyState
-            drawing="inbox"
-            title="Nothing saved yet"
-            text="Press + New to save a link or write a note."
-          />
-        )}
+        <LoadingArea loading={pending}>
+          {shown.length ? (
+            <ul aria-label="Bookmarks">
+              {shown.map((b) => (
+                <li key={b.id} className="[&+&]:shadow-[inset_0_var(--border-w)_0_var(--line)]">
+                  <ContextMenu>
+                    <ContextMenuTrigger asChild {...longPress.handlers(b.id)}>
+                      <div>
+                        <BookmarkRow
+                          bookmark={b}
+                          active={showPanel && b.id === activeId}
+                          onOpen={(e) => click(b.id, e)}
+                          selected={selected ? selected.includes(b.id) : undefined}
+                        />
+                      </div>
+                    </ContextMenuTrigger>
+                    <ContextMenuContent>
+                      <ContextMenuItem
+                        onSelect={() => setPickFor(selected?.includes(b.id) ? selected : [b.id])}
+                      >
+                        <FolderPlus />
+                        Add to category…
+                      </ContextMenuItem>
+                    </ContextMenuContent>
+                  </ContextMenu>
+                </li>
+              ))}
+            </ul>
+          ) : instant ? null : only === "favorite" ? (
+            <EmptyState
+              icon={Star}
+              title="No favorites yet"
+              text="Press the star on a bookmark to find it here."
+            />
+          ) : only === "archived" ? (
+            <EmptyState
+              icon={Archive}
+              title="Nothing archived"
+              text="Archived bookmarks leave the Library, and show here with the Archived filter on."
+            />
+          ) : filtering ? (
+            <EmptyState
+              drawing="search"
+              title="No bookmarks match these filters"
+              text={query ? "Try fewer words, or remove a filter." : "Remove a filter to see more."}
+              action={
+                <Button variant="secondary" onClick={() => address.go({ filters: noFilters })}>
+                  Clear all filters
+                </Button>
+              }
+            />
+          ) : query ? (
+            <EmptyState
+              drawing="search"
+              title="Nothing found"
+              text="Try fewer or shorter words. Search looks at titles, descriptions, notes and links."
+            />
+          ) : place?.id === "inbox" ? (
+            <EmptyState
+              drawing="inbox"
+              title="Inbox is clear"
+              text="Every bookmark has a category."
+            />
+          ) : place ? (
+            <EmptyState
+              drawing="inbox"
+              title="Nothing here yet"
+              text="Add bookmarks to this category from their Details tab."
+            />
+          ) : (
+            <EmptyState
+              drawing="inbox"
+              title="Nothing saved yet"
+              text="Press + New to save a link or write a note."
+            />
+          )}
+        </LoadingArea>
         {selected !== null ? (
           <SelectionBar
             // Only what's on screen: a search or filter can hide selected ones,

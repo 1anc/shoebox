@@ -189,6 +189,24 @@ test("Favorites is a quick filter, with a count in the panel", async ({ page }) 
   await expect(row.getByRole("button", { name: "Remove filter Favorites" })).toBeVisible();
 });
 
+test("the quick chips stay in the row, so several can be stacked", async ({ page }) => {
+  await page.goto("/");
+  const row = page.getByRole("toolbar", { name: "Filters" });
+  await row.getByRole("button", { name: "Has notes", exact: true }).click();
+  await expect(row.getByRole("button", { name: "Remove filter Has notes" })).toBeVisible();
+  // The other quick chips are still there to add.
+  await row.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(row.getByRole("button", { name: "Remove filter Favorites" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Reddit", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/notes=1/);
+  await expect(page).toHaveURL(/favorite=1/);
+  // Taking one off keeps the other.
+  await row.getByRole("button", { name: "Remove filter Has notes" }).click();
+  await expect(page).not.toHaveURL(/notes=1/);
+  await expect(row.getByRole("button", { name: "Remove filter Favorites" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Has notes", exact: true })).toBeVisible();
+});
+
 test("the filter chips sit a little below the search box", async ({ page }) => {
   await page.goto("/");
   const box = await page.getByRole("textbox", { name: "Search the library" }).boundingBox();
@@ -230,4 +248,81 @@ test("a search starts on Best match, and can be sorted another way (spec 5.3)", 
   await page.getByRole("button", { name: "Clear search" }).click();
   await expect(page).not.toHaveURL(/sort=/);
   await expect(page.getByRole("button", { name: "Sort: Newest" })).toBeVisible();
+});
+
+test("while a filter loads, only the list fades, and more filters can be picked", async ({
+  page,
+}) => {
+  await page.goto("/");
+  // Hold the server's answers back, as on a slow connection.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/*", async (route) => {
+    if (route.request().headers()["rsc"]) await held;
+    await route.continue();
+  });
+  const row = page.getByRole("toolbar", { name: "Filters" });
+  await row.getByRole("button", { name: "Has notes" }).click();
+  const busy = page.locator('[aria-busy="true"]');
+  await expect(busy.getByRole("list", { name: "Bookmarks" })).toBeVisible();
+  // The title, search and filters are outside the fading part, at full strength.
+  for (const top of [
+    page.getByRole("heading", { level: 1, name: "Library" }),
+    page.getByRole("textbox", { name: "Search the library" }),
+    row,
+  ]) {
+    await expect(top).toBeVisible();
+    // Not inside the busy area, and nothing around it is faded.
+    expect(
+      await top.evaluate((e) => {
+        for (let a: Element | null = e; a; a = a.parentElement) {
+          if (a.getAttribute("aria-busy") === "true") return "inside the busy area";
+          if (getComputedStyle(a).opacity !== "1") return `faded: ${a.tagName}`;
+        }
+        return "full strength";
+      }),
+    ).toBe("full strength");
+  }
+  // A second filter can be picked straight away (the owner, 2026-12-21).
+  await row.getByRole("button", { name: /^Filters/ }).click();
+  await page
+    .getByRole("dialog", { name: "Filters" })
+    .getByRole("switch", { name: "Favorites" })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(row.getByRole("button", { name: "Remove filter Has notes" })).toBeVisible();
+  await expect(row.getByRole("button", { name: "Remove filter Favorites" })).toBeVisible();
+  release();
+  await expect(page).toHaveURL(/notes=1/);
+  await expect(page).toHaveURL(/favorite=1/);
+  await expect(busy).toHaveCount(0);
+});
+
+test("after Clear all, keyboard focus stays in the filter row, on Filters", async ({ page }) => {
+  await page.goto("/?notes=1&favorite=1");
+  const row = page.getByRole("toolbar", { name: "Filters" });
+  await row.getByRole("button", { name: "Clear all" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).not.toHaveURL(/notes=1/);
+  await expect(row.getByRole("button", { name: /^Filters/ })).toBeFocused();
+});
+
+test("on a phone the chips scroll sideways: a fade shows there's more, and a tapped chip slides into view", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/?notes=1&type=reddit&cat=homelab&cat=bread");
+  const row = page.getByRole("toolbar", { name: "Filters" });
+  const fade = row.locator("xpath=following-sibling::div[1]");
+  await expect(fade).toHaveAttribute("data-more", "true");
+  // Needs details starts partly or wholly off screen; tapping it brings it all in.
+  const needs = row.getByRole("button", { name: "Needs details" });
+  await needs.scrollIntoViewIfNeeded();
+  await needs.click();
+  const on = row.getByRole("button", { name: "Remove filter Needs details" });
+  await expect(on).toBeInViewport({ ratio: 1 });
+  // At the end of the row the fade goes.
+  await row.evaluate((e) => (e.scrollLeft = e.scrollWidth));
+  await expect(fade).not.toHaveAttribute("data-more", "true");
+  await expect(row.getByRole("button", { name: "Clear all" })).toBeInViewport({ ratio: 1 });
 });

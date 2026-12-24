@@ -226,10 +226,13 @@ test.describe("categories in the sidebar (spec 4.1)", () => {
       "aria-current",
       "page",
     );
-    await expect(page.getByRole("main")).toHaveAttribute("aria-busy", "true");
+    // Only the list waits; the top of the screen never fades (the owner, 2026-12-21).
+    const busy = page.locator('[aria-busy="true"]');
+    await expect(busy.getByRole("list", { name: "Bookmarks" })).toBeVisible();
+    await expect(page.getByRole("main")).not.toHaveAttribute("aria-busy", "true");
     release();
     await expect(page.getByRole("heading", { level: 1, name: "Homelab" })).toBeVisible();
-    await expect(page.getByRole("main")).not.toHaveAttribute("aria-busy", "true");
+    await expect(busy).toHaveCount(0);
   });
 
   test("right-click on a category opens its menu: Pin, Rename, Move to and Move to Trash", async ({
@@ -415,3 +418,26 @@ test.describe("Categories page (spec 4.1)", () => {
     await expect(page.getByRole("heading", { level: 1, name: "Bread" })).toBeVisible();
   });
 });
+
+// One pattern everywhere (the owner, 2026-12-21): while a list loads, only the
+// list fades; the heading at the top stays outside the busy part.
+for (const [from, heading, go] of [
+  ["/categories", "Categories", /Homelab/],
+  ["/trash", "Trash", /^Library/],
+] as const)
+  test(`on ${heading}, only the list fades while the next page loads`, async ({ page }) => {
+    await page.goto(from);
+    let release = () => {};
+    const held = new Promise<void>((r) => (release = r));
+    await page.route("**/*", async (route) => {
+      if (route.request().headers()["rsc"]) await held;
+      await route.continue();
+    });
+    await page.getByRole("link", { name: go }).locator("visible=true").first().click();
+    const busy = page.locator('[aria-busy="true"]');
+    await expect(busy).toHaveCount(1);
+    await expect(busy.getByRole("heading", { level: 1 })).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    release();
+    await expect(busy).toHaveCount(0);
+  });

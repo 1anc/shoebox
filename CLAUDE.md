@@ -77,6 +77,7 @@ These rules let Shoebox be improved one piece at a time, during the phases and a
 ## Design rules (app-wide)
 
 - Anything that deletes or removes (Move to Trash, Delete forever, Empty Trash, Undo an import) uses `DangerButton` and sits apart from positive buttons: red on the left, Open and Done on the right. A confirm dialog uses `DangerDialogFooter`: Cancel at the left edge, the red button at the right edge. In menus the red item goes last, after a dividing line. Details: `docs/design-decisions/010-general-look-and-feel/`.
+- While a list loads, only the list fades, never the top of the screen (title, search, filters, sort), which keeps working. Wrap the list in `LoadingArea` (`packages/ui/src/shoebox/loading-area.tsx`); never fade a whole page.
 
 ## Decision files
 

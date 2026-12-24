@@ -200,9 +200,9 @@ test("add the selection to Favorites and take it out again, each with Undo, at o
   await expect(bar).toContainText("2 selected");
   await notice(page).getByRole("button", { name: "Undo" }).click();
   await expect(star(/hip mobility/)).toHaveCount(0, AT_ONCE);
-  await expect(page.locator("main[aria-busy]")).toHaveCount(0, AFTER_SERVER);
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0, AFTER_SERVER);
   await bar.getByRole("button", { name: "Favorite", exact: true }).click();
-  await expect(page.locator("main[aria-busy]")).toHaveCount(0, AFTER_SERVER);
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0, AFTER_SERVER);
   await bar.getByRole("button", { name: "Favorite", pressed: true }).click();
   await expect(notice(page)).toContainText("Took 2 bookmarks out of Favorites", AT_ONCE);
   await expect(star(/hip mobility/)).toHaveCount(0, AT_ONCE);
@@ -229,7 +229,7 @@ test("every Select many action, and its Undo, shows at once on a slow server", a
   await notice(page).getByRole("button", { name: "Undo" }).click();
   await expect(row(page, /hip mobility/)).toBeVisible(AT_ONCE);
   await expect(row(page, /Quiet cafés/)).toBeVisible(AT_ONCE);
-  await expect(page.locator("main[aria-busy]")).toHaveCount(0, AFTER_SERVER);
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0, AFTER_SERVER);
 
   // Move to Trash: gone at once, and still gone once the server has answered.
   await pick(/Gift ideas/);
@@ -338,4 +338,42 @@ test.describe("desktop", () => {
     await dialog.getByRole("button", { name: "Done" }).click();
     await expect(dialog).toBeHidden();
   });
+});
+
+test("while the list loads, the selection bar stays at full strength, at the bottom", async ({
+  page,
+}, info) => {
+  // A short list (one filter), so a bar placed after the list would sit high up.
+  await page.goto("/?notes=1");
+  await startSelecting(page, info.project.name === "phone");
+  await row(page, /sourdough/).click();
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  await expect(bar).toContainText("1 selected");
+  // Hold the server's answers back, then pick another filter.
+  let release = () => {};
+  const held = new Promise<void>((r) => (release = r));
+  await page.route("**/*", async (route) => {
+    if (route.request().headers()["rsc"]) await held;
+    await route.continue();
+  });
+  await page
+    .getByRole("toolbar", { name: "Filters" })
+    .getByRole("button", { name: "Favorites" })
+    .click();
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(1);
+  expect(
+    await bar.evaluate((e) => {
+      for (let a: Element | null = e; a; a = a.parentElement) {
+        if (a.getAttribute("aria-busy") === "true") return "inside the busy area";
+        if (getComputedStyle(a).opacity !== "1") return `faded: ${a.tagName}`;
+      }
+      return "full strength";
+    }),
+  ).toBe("full strength");
+  // At the bottom of the window, not straight under the short list.
+  const box = await bar.boundingBox();
+  const height = page.viewportSize()!.height;
+  expect(height - (box!.y + box!.height)).toBeLessThan(info.project.name === "phone" ? 140 : 40);
+  release();
+  await expect(page.locator('main [aria-busy="true"]')).toHaveCount(0, AFTER_SERVER);
 });

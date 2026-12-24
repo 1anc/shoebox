@@ -14,6 +14,7 @@ import { useId } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Switch } from "@shoebox/ui/components/switch";
 import { EmptyState } from "@shoebox/ui/empty-state";
+import { LoadingArea } from "@shoebox/ui/shoebox/loading-area";
 import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { SearchField } from "@shoebox/ui/shoebox/search-field";
@@ -133,13 +134,7 @@ export function CategoriesPage({
     });
 
   return (
-    <main
-      aria-busy={pending || undefined}
-      className={cn(
-        "min-h-dvh overflow-y-auto pb-space-12 transition-opacity lg:h-dvh",
-        pending && "opacity-50 delay-100",
-      )}
-    >
+    <main className="min-h-dvh overflow-y-auto pb-space-12 lg:h-dvh">
       <header className="flex h-bar items-center gap-space-1 px-gutter">
         <h1 className="type-page min-w-0 flex-1 truncate">Categories</h1>
         {open.size && !found ? (
@@ -177,54 +172,56 @@ export function CategoriesPage({
         </div>
       </div>
 
-      {found ? (
-        <ul aria-label="Found categories" className="px-gutter">
-          {found.map((n) => (
-            <li key={n.category.id} className="flex pl-control-sm">
-              {row(
-                n,
-                <>
-                  {n.depth > 1 ? (
-                    <span className="text-ink-3">{n.path.slice(0, -n.category.name.length)}</span>
-                  ) : null}
-                  {n.category.name}
-                </>,
-              )}
-            </li>
-          ))}
-          {!found.length ? (
-            <li className="type-small px-space-2 text-ink-3">No category matches.</li>
-          ) : null}
-        </ul>
-      ) : categories.length ? (
-        <div className="px-gutter">
-          {pinned.length ? (
-            <>
-              <h2 className="type-section px-space-2 pt-space-2 pb-space-1 text-ink-3">Pinned</h2>
-              <ul aria-label="Pinned categories">
-                {pinned.map((n) => (
-                  <li key={n.category.id} className="flex pl-control-sm">
-                    {row(n)}
-                  </li>
-                ))}
-              </ul>
-              <hr className="mx-space-2 my-space-2 border-line" />
-            </>
-          ) : null}
-          <ul aria-label="All categories">{rows(tree)}</ul>
-          {!tree.length ? (
-            <p className="type-small px-space-2 text-ink-3">
-              Every category is empty. Turn on Show empty to see them.
-            </p>
-          ) : null}
-        </div>
-      ) : (
-        <EmptyState
-          drawing="inbox"
-          title="No categories yet"
-          text="Create one from a bookmark's Details tab."
-        />
-      )}
+      <LoadingArea loading={pending}>
+        {found ? (
+          <ul aria-label="Found categories" className="px-gutter">
+            {found.map((n) => (
+              <li key={n.category.id} className="flex pl-control-sm">
+                {row(
+                  n,
+                  <>
+                    {n.depth > 1 ? (
+                      <span className="text-ink-3">{n.path.slice(0, -n.category.name.length)}</span>
+                    ) : null}
+                    {n.category.name}
+                  </>,
+                )}
+              </li>
+            ))}
+            {!found.length ? (
+              <li className="type-small px-space-2 text-ink-3">No category matches.</li>
+            ) : null}
+          </ul>
+        ) : categories.length ? (
+          <div className="px-gutter">
+            {pinned.length ? (
+              <>
+                <h2 className="type-section px-space-2 pt-space-2 pb-space-1 text-ink-3">Pinned</h2>
+                <ul aria-label="Pinned categories">
+                  {pinned.map((n) => (
+                    <li key={n.category.id} className="flex pl-control-sm">
+                      {row(n)}
+                    </li>
+                  ))}
+                </ul>
+                <hr className="mx-space-2 my-space-2 border-line" />
+              </>
+            ) : null}
+            <ul aria-label="All categories">{rows(tree)}</ul>
+            {!tree.length ? (
+              <p className="type-small px-space-2 text-ink-3">
+                Every category is empty. Turn on Show empty to see them.
+              </p>
+            ) : null}
+          </div>
+        ) : (
+          <EmptyState
+            drawing="inbox"
+            title="No categories yet"
+            text="Create one from a bookmark's Details tab."
+          />
+        )}
+      </LoadingArea>
     </main>
   );
 }

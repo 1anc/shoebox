@@ -6,7 +6,7 @@
 - 2026-12-13: Sidebar: pinned categories first, above a divider, then the full collapsible tree straight away. The tree remembers which branches are open.
 - 2026-12-13: A search icon next to the sidebar's Categories heading opens a "Find a category" box.
 - 2026-12-15: A "Collapse all" button (two chevrons pointing together) sits next to the sidebar's Categories heading, beside the search icon. It closes every open branch and only shows while at least one branch is open (the owner asked).
-- 2026-12-15: Clicking a place in the sidebar marks it straight away and fades the list until the new list arrives, so a slow answer never looks like a missed click (the owner found switching categories slow).
+- Partly replaced (2026-12-21): only the list fades, not the top of the screen, see General look and feel. 2026-12-15: Clicking a place in the sidebar marks it straight away and fades the list until the new list arrives, so a slow answer never looks like a missed click (the owner found switching categories slow).
 - 2026-12-15: The sidebar stays on screen while moving between the Library, the Inbox and categories; only the list next to it reloads (the owner chose this to make switching faster).
 - 2026-12-13: The sidebar heading reads "118 Categories" (count before the word) and opens the All categories page. No separate expand icon, and no "All categories" link under the tree.
 - 2026-12-13: The All categories page (also the phone's Categories tab) has search, sort (A–Z, Most used, Recent), a "Show empty" switch, Pinned, and the tree.
