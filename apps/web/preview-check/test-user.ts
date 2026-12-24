@@ -55,6 +55,7 @@ export async function testUserId(email: string): Promise<string> {
 /** Removes every bookmark, category and the AI count of a test account. */
 export async function clearTestUser(id: string): Promise<void> {
   const db = admin();
+  await settleJobs(db, id);
   // Test data only, in staging: removed for good so runs start the same way.
   for (const table of [
     "jobs",
@@ -69,8 +70,47 @@ export async function clearTestUser(id: string): Promise<void> {
     // day of preview checks and suggestions stop (seen 2026-12-19).
     "ai_usage",
   ] as const) {
-    const removed = await db.from(table).delete().eq("owner_id", id);
+    let removed = await db.from(table).delete().eq("owner_id", id);
+    // Staging sometimes pauses for a few seconds (Issue #60); one more try.
+    if (removed.error?.message.includes("statement timeout")) {
+      removed = await db.from(table).delete().eq("owner_id", id);
+    }
     if (removed.error) throw new Error(`Couldn't clear ${table}: ${removed.error.message}`);
+  }
+}
+
+/** How long a worker may still be busy with a job it already claimed. */
+const JOB_WAIT_MS = 60_000;
+
+/**
+ * Lets the background work of the check before finish first (Issue #136).
+ * On the check's own machine the app runs every job in the same server, so a
+ * job claimed during one check could still be running when the next check
+ * clears the account: the clearing then waited on that job's rows (and timed
+ * out), and the job wrote into the next check's fresh data. So: take away
+ * the jobs nobody has started, then wait until the started ones are done.
+ */
+async function settleJobs(db: ReturnType<typeof admin>, id: string): Promise<void> {
+  const until = Date.now() + JOB_WAIT_MS;
+  for (;;) {
+    // Removed each round, as a finishing job can queue the next one.
+    const queued = await db.from("jobs").delete().eq("owner_id", id).eq("status", "queued");
+    if (queued.error) throw new Error(`Couldn't clear queued jobs: ${queued.error.message}`);
+    const { count, error } = await db
+      .from("jobs")
+      .select("id", { count: "exact", head: true })
+      .eq("owner_id", id)
+      .eq("status", "running");
+    if (error) throw new Error(`Couldn't read running jobs: ${error.message}`);
+    if (!count) return;
+    if (Date.now() > until) {
+      // A worker that stopped mid-job leaves it "running" for good: go on.
+      console.log(
+        `${count} background job(s) still running after ${JOB_WAIT_MS / 1000} s; clearing anyway`,
+      );
+      return;
+    }
+    await new Promise((done) => setTimeout(done, 500));
   }
 }
 
