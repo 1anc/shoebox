@@ -100,8 +100,8 @@ export function CategoryPickerDialog({
           onCreate={create}
         />
         {created ? (
-          <p className="type-small flex items-center gap-space-2 text-ink-2" role="status">
-            <span className="min-w-0 flex-1 truncate">
+          <p className="type-small flex min-w-0 items-center gap-space-2 text-ink-2" role="status">
+            <span className="min-w-0 flex-1 wrap-break-word">
               Created “{created.name}”{parent ? ` in ${parent.name}` : ""}
             </span>
             <Button

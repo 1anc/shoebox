@@ -46,14 +46,14 @@ export function CategoryChip({
   const body = (
     <>
       <Icon icon={shown} size={glyph} />
-      <span>{label}</span>
+      <span className="truncate">{label}</span>
     </>
   );
   return (
     <span
       data-suggestion={suggestion}
       className={cn(
-        "inline-flex shrink-0 items-center rounded-md border whitespace-nowrap",
+        "inline-flex max-w-full shrink-0 items-center rounded-md border whitespace-nowrap",
         size === "md" ? "type-control h-chip" : "type-label h-chip-xs",
         suggestion ? "border-dashed border-ai text-ai" : "border-line bg-background text-ink",
       )}
@@ -67,7 +67,7 @@ export function CategoryChip({
           disabled={disabled}
           className={touch(
             cn(
-              "flex h-full items-center gap-space-1 rounded-l-md",
+              "flex h-full min-w-0 items-center gap-space-1 rounded-l-md",
               size === "md" ? "pl-space-3" : "pl-space-2",
             ),
           )}
@@ -75,7 +75,7 @@ export function CategoryChip({
           {body}
         </button>
       ) : (
-        <span className="flex items-center gap-space-1 pl-space-2">{body}</span>
+        <span className="flex min-w-0 items-center gap-space-1 pl-space-2">{body}</span>
       )}
       <button
         type="button"
@@ -85,7 +85,7 @@ export function CategoryChip({
         disabled={disabled}
         className={touch(
           cn(
-            "mx-space-1 grid place-items-center rounded-full opacity-70 hover:bg-surface-sunken hover:opacity-100",
+            "mx-space-1 grid shrink-0 place-items-center rounded-full opacity-70 hover:bg-surface-sunken hover:opacity-100",
             size === "md" ? "size-space-6" : "size-space-4",
           ),
         )}

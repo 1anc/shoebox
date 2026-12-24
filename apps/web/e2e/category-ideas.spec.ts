@@ -43,6 +43,12 @@ test("a suggested new category is made and added in one press", async ({ page })
   await expect(made).toHaveAttribute("aria-pressed", "true", AT_ONCE);
   await expect(idea).toHaveCount(0, AT_ONCE);
   await expect(picker.getByRole("status")).toContainText("Created “Power backup” in Homelab");
+  // Nothing hangs over the edge, on the narrowest phone either.
+  const size = page.viewportSize()!;
+  await page.setViewportSize({ width: 320, height: size.height });
+  const edge = await picker.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(edge).toBeLessThanOrEqual(0);
+  await page.setViewportSize(size);
   await picker.getByRole("button", { name: "Done" }).click();
   const panel = page.getByRole("region", { name: "Bookmark" });
   await expect(panel.getByText("Power backup")).toBeVisible(AT_ONCE);
