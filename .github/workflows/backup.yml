@@ -72,9 +72,11 @@ jobs:
             echo "folder=live/nightly" >> "$GITHUB_OUTPUT"
           fi
       - uses: supabase/setup-cli@v1
+        timeout-minutes: 1
         with:
           version: 3.6.0
       - name: Find the ${{ steps.pick.outputs.db }} database
+        timeout-minutes: 1
         env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           SUPABASE_DB_PASSWORD: ${{ steps.pick.outputs.db == 'live' && secrets.LIVE_DB_PASSWORD || secrets.STAGING_DB_PASSWORD }}
@@ -89,6 +91,9 @@ jobs:
           url="$(printf '%s' "$url" | sed -E 's#://([^:@/]+):[^@]*@#://\1@#; s#:6543/#:5432/#')"
           echo "DB_URL=$url" >> "$GITHUB_ENV"
       - name: Back up, restore or test
+        # Shorter than the job's own limit: a job that runs out of time counts as
+        # cancelled, not failed, and then the step below would tell nobody. The same goes for the limits above.
+        timeout-minutes: 12
         env:
           PGPASSWORD: ${{ steps.pick.outputs.db == 'live' && secrets.LIVE_DB_PASSWORD || secrets.STAGING_DB_PASSWORD }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
