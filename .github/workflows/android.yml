@@ -28,6 +28,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Is an older installed app offered the newer build? (Issue #149) A job of its own, so it has
+  # no signing key and can't write to the releases: it plays GitHub itself, on this machine.
+  update-offered:
+    name: An older app is offered the newer build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      # Capacitor's command-line tool needs Node 24.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+      - run: pnpm install --frozen-lockfile
+      - name: Bundle the app's own screens and copy them into the Android project
+        run: pnpm --filter android sync
+      - name: Build the app that looks for updates on this machine
+        working-directory: apps/android/android
+        run: ./gradlew --no-daemon assemblePreviewUpdateCheck
+      - name: Start the test phone
+        run: apps/android/emulator/start.sh
+      - name: Is the newer build offered?
+        run: node apps/android/emulator/update-offered.mjs apps/android/android/app/build/outputs/apk/preview/updateCheck/app-preview-updateCheck.apk update-pictures
+      - name: Keep the pictures of the phone's screen
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: update-offered
+          path: update-pictures
+          if-no-files-found: ignore
+
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -73,26 +114,18 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           if [ "$APP" = live ]; then ./gradlew --no-daemon assembleLiveRelease; else ./gradlew --no-daemon assemblePreviewRelease; fi
+          # Only the update test's own build may look for updates anywhere but on GitHub.
+          unzip -p app/build/outputs/apk/$APP/release/*.apk 'classes*.dex' > "$RUNNER_TEMP/app.dex"
+          if ! grep -aqF "https://github.com/1anc/shoebox/releases/download/android-" "$RUNNER_TEMP/app.dex" \
+            || ! grep -aqF "https://api.github.com/repos/1anc/shoebox/releases/tags/android-" "$RUNNER_TEMP/app.dex" \
+            || grep -aqF "10.0.2.2:8099" "$RUNNER_TEMP/app.dex"; then
+            echo "::error::This app doesn't look for updates on GitHub (build.gradle, UPDATE_DOWNLOADS and UPDATE_API)"
+            exit 1
+          fi
       - name: Start the app on an Android emulator and check it doesn't crash
         run: |
-          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image="system-images;android-35;google_apis;x86_64"
-          # Lets the emulator use the machine's hardware speed-up.
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
-          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
-          yes | "$sdk/sdkmanager" --install emulator platform-tools "$image" > /dev/null
-          # The emulator and avdmanager must look for the test phone in the same folder.
-          export ANDROID_AVD_HOME="$HOME/.android/avd"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | "$sdk/avdmanager" create avd -n check -k "$image" -d pixel_6 --force
-          # The runner's disk is nearly full: give the test phone a small storage.
-          echo "disk.dataPartition.size=2G" >> "$ANDROID_AVD_HOME/check.avd/config.ini"
-          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /usr/local/lib/node_modules/@* || true
-          df -h "$HOME"
-          "$ANDROID_HOME/emulator/emulator" -avd check -no-window -no-audio -no-boot-anim -gpu swiftshader_indirect -no-snapshot -partition-size 2048 &
+          apps/android/emulator/start.sh
           adb=$ANDROID_HOME/platform-tools/adb
-          timeout 300 $adb wait-for-device
-          timeout 600 bash -c "until [ \"\$($adb shell getprop sys.boot_completed | tr -d '\r')\" = 1 ]; do sleep 3; done"
           apk=$(ls apps/android/android/app/build/outputs/apk/$APP/release/*.apk)
           package=app.shoebox; [ "$APP" = preview ] && package=app.shoebox.preview
           $adb install -r "$apk"
