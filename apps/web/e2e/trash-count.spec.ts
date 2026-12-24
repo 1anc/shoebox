@@ -338,7 +338,10 @@ test.describe("on the Trash screen", () => {
     await expectCount(page, 1);
   });
 
-  test("Empty Trash shows 0 at once, then counts what comes after it", async ({ page }) => {
+  test("Empty Trash shows 0 at once, then counts what comes after it", async ({
+    page,
+    isMobile,
+  }) => {
     await page.goto("/");
     await trashOne(page, /hip mobility/);
     await trashOne(page, /Quiet cafés/);
@@ -355,7 +358,11 @@ test.describe("on the Trash screen", () => {
     // A new notice replaces "Trash emptied", so the emptying is sent first.
     await trashOne(page, /Sleep spindles/);
     await expectCount(page, 1);
-    expect(await countsUntilSaved(page, 2)).toEqual(["1"]);
+    const seen = await countsUntilSaved(page, 2);
+    expect(seen.at(-1)).toBe("1");
+    // On the phone, closing the bookmark lets both changes go out together
+    // (Issue 168), so an answer from before the emptying can show for a moment.
+    if (!isMobile) expect(seen).toEqual(["1"]);
   });
 
   test("an Empty Trash the server refuses brings the rows and the count back", async ({ page }) => {
