@@ -110,7 +110,7 @@ test("Select many works on the preview", async ({ page }) => {
 
   await test.step("add two to Favorites, with Undo", async () => {
     await selectTwo();
-    await bar.getByRole("button", { name: "Add to Favorites" }).click();
+    await bar.getByRole("button", { name: "Favorite", exact: true }).click();
     await expect(notice).toContainText("Added 2 bookmarks to Favorites");
     const starred = async () =>
       (await readRows(owner, "bookmarks")).filter(

@@ -88,6 +88,21 @@ for (const scheme of ["light", "dark"] as const) {
       await row(/Sleep spindles/).click();
       await checkBar(page, size, "three selected");
 
+      // Scrolled to the end, the last bookmark is wholly above the bar.
+      await page.evaluate(() => {
+        window.scrollTo(0, document.body.scrollHeight);
+        document.querySelector("main")?.scrollTo(0, 1e6);
+      });
+      await page.waitForTimeout(200);
+      const last = await box(list.getByRole("listitem").last(), "the last bookmark");
+      const barNow = await box(
+        page.getByRole("toolbar", { name: "Selected bookmarks" }),
+        "the bar",
+      );
+      expect(last.y + last.height, "the last bookmark ends above the bar").toBeLessThanOrEqual(
+        barNow.y + 0.5,
+      );
+
       // The picker fits on screen.
       const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
       await bar.getByRole("button", { name: "Add to category" }).click();
@@ -98,7 +113,7 @@ for (const scheme of ["light", "dark"] as const) {
       await page.keyboard.press("Escape");
 
       // The Undo notice never covers the bar.
-      await bar.getByRole("button", { name: "Add to Favorites" }).click();
+      await bar.getByRole("button", { name: "Favorite", exact: true }).click();
       const notice = page.getByRole("status").and(page.locator("[aria-live]"));
       await expect(notice).toContainText("Added 3 bookmarks to Favorites");
       await page.waitForTimeout(300);

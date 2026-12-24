@@ -64,6 +64,13 @@ test("Move to Trash for the selection, and × stops selecting", async ({ page },
   await expect(page.getByRole("region", { name: "Bookmark" })).toBeVisible();
 });
 
+test("Select many is offered once: in the ⋯ menu, with no separate button", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.getByRole("button", { name: /^Select/ })).toHaveCount(0);
+  await page.getByRole("button", { name: "More for the Library" }).click();
+  await expect(page.getByRole("menuitem", { name: "Select many" })).toHaveCount(1);
+});
+
 test("tag the selection", async ({ page }, info) => {
   await page.goto("/");
   await startSelecting(page, info.project.name === "phone");
@@ -82,11 +89,75 @@ test("tag the selection", async ({ page }, info) => {
   const apart =
     noticeBox!.y + noticeBox!.height <= barBox!.y || noticeBox!.y >= barBox!.y + barBox!.height;
   expect(apart, "the Undo notice doesn't cover the bar").toBe(true);
+  // The bar looks like the Undo notice (owner, 2026-12-23: it blended in).
+  // (Its own colour, or that of the first box inside it that has one.)
+  const look = (el: Element) =>
+    [el, ...el.querySelectorAll("*")]
+      .map((e) => getComputedStyle(e).backgroundColor)
+      .find((c) => c !== "rgba(0, 0, 0, 0)");
+  expect(await bar.evaluate(look)).toBe(await notice(page).evaluate(look));
   await bar.getByRole("button", { name: "Stop selecting" }).click();
   await row(page, /hip mobility/).click();
   const panel = page.getByRole("region", { name: "Bookmark" });
   await panel.getByRole("tab", { name: /Details/ }).click();
   await expect(panel.getByRole("button", { name: "Show everything tagged weekend" })).toBeVisible();
+});
+
+test("Undo of Add tag keeps the tag on a bookmark that already had it", async ({ page }, info) => {
+  await page.goto("/");
+  await startSelecting(page, info.project.name === "phone");
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  await row(page, /homelab rack/).click();
+  await row(page, /Sleep spindles/).click();
+  await bar.getByRole("button", { name: "Add tag" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add a tag" });
+  await dialog.getByRole("textbox", { name: "Tag" }).fill("power");
+  await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
+  await expect(notice(page)).toContainText("Tagged 2 bookmarks #power");
+  await notice(page).getByRole("button", { name: "Undo" }).click();
+  await bar.getByRole("button", { name: "Stop selecting" }).click();
+  const panel = page.getByRole("region", { name: "Bookmark" });
+  const tagged = panel.getByRole("button", { name: "Show everything tagged power" });
+  await row(page, /Sleep spindles/).click();
+  await panel.getByRole("tab", { name: /Details/ }).click();
+  await expect(tagged).toBeHidden();
+  // On the phone the bookmark covers the list; Back closes it.
+  if (info.project.name === "phone") await page.goBack();
+  await row(page, /homelab rack/).click();
+  await panel.getByRole("tab", { name: /Details/ }).click();
+  await expect(tagged).toBeVisible();
+});
+
+test("add the selection to a category, and Undo takes out only what it added", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await startSelecting(page, info.project.name === "phone");
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  await row(page, /homelab rack/).click();
+  await row(page, /hip mobility/).click();
+  await bar.getByRole("button", { name: "Add to category" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add to category" });
+  await expect(dialog).toContainText("To 2 bookmarks.");
+  await dialog
+    .getByRole("button", { name: /Homelab/ })
+    .first()
+    .click();
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(notice(page)).toContainText("Added 2 bookmarks to “Homelab”", AT_ONCE);
+  await expect(bar).toContainText("2 selected");
+  await notice(page).getByRole("button", { name: "Undo" }).click();
+  await bar.getByRole("button", { name: "Stop selecting" }).click();
+  // The rack was in Homelab before, so it stays there.
+  const panel = page.getByRole("region", { name: "Bookmark" });
+  await row(page, /homelab rack/).click();
+  await panel.getByRole("tab", { name: /Details/ }).click();
+  await expect(panel).toContainText("Homelab");
+  // On the phone the bookmark covers the list; Back closes it.
+  if (info.project.name === "phone") await page.goBack();
+  await row(page, /hip mobility/).click();
+  await panel.getByRole("tab", { name: /Details/ }).click();
+  await expect(panel.getByText("Homelab", { exact: true })).toBeHidden();
 });
 
 test("tapping a new tag right away shows its list once it is saved", async ({ page }, info) => {
@@ -121,7 +192,7 @@ test("add the selection to Favorites and take it out again, each with Undo, at o
   const star = (title: RegExp) => row(page, title).getByRole("img", { name: "Favorite" });
   await row(page, /hip mobility/).click();
   await row(page, /Quiet cafés/).click();
-  await bar.getByRole("button", { name: "Add to Favorites" }).click();
+  await bar.getByRole("button", { name: "Favorite", exact: true }).click();
   await expect(notice(page)).toContainText("Added 2 bookmarks to Favorites", AT_ONCE);
   await expect(star(/hip mobility/)).toBeVisible(AT_ONCE);
   await expect(star(/Quiet cafés/)).toBeVisible(AT_ONCE);
@@ -130,9 +201,9 @@ test("add the selection to Favorites and take it out again, each with Undo, at o
   await notice(page).getByRole("button", { name: "Undo" }).click();
   await expect(star(/hip mobility/)).toHaveCount(0, AT_ONCE);
   await expect(page.locator("main[aria-busy]")).toHaveCount(0, AFTER_SERVER);
-  await bar.getByRole("button", { name: "Add to Favorites" }).click();
+  await bar.getByRole("button", { name: "Favorite", exact: true }).click();
   await expect(page.locator("main[aria-busy]")).toHaveCount(0, AFTER_SERVER);
-  await bar.getByRole("button", { name: "Take out of Favorites" }).click();
+  await bar.getByRole("button", { name: "Favorite", pressed: true }).click();
   await expect(notice(page)).toContainText("Took 2 bookmarks out of Favorites", AT_ONCE);
   await expect(star(/hip mobility/)).toHaveCount(0, AT_ONCE);
   await expect(star(/hip mobility/)).toHaveCount(0, AFTER_SERVER);

@@ -17,6 +17,17 @@ type Change = { favorite?: boolean; archived?: boolean; trashed?: boolean };
 
 const refused = { ok: false as const, error: "Couldn't save that change. Try again." };
 
+/** The most bookmarks one change takes at once. */
+const MAX_IDS = 1000;
+const tooMany = { ok: false as const, error: `Select at most ${MAX_IDS} bookmarks at a time.` };
+
+/** Ids in groups small enough for one request's address (`.in(...)` goes in the URL). */
+function chunks(ids: string[], size = 100): string[][] {
+  const out: string[][] = [];
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size));
+  return out;
+}
+
 /**
  * The browser tests' categories: adds or takes out links in memory, so the
  * list shows them after the server answers, like the real database.
@@ -69,6 +80,7 @@ export async function addToCategories(
   categoryIds: string[],
 ): Promise<{ ok: true; added: AddedLink[] } | { ok: false; error: string }> {
   if (!ids.length || !categoryIds.length) return { ok: true, added: [] };
+  if (ids.length > MAX_IDS) return tooMany;
   const supabase = await createSupabase();
   if (!supabase) {
     const had = new Map((await changedTestLibrary()).map((b) => [b.id, b.categories]));
@@ -81,14 +93,18 @@ export async function addToCategories(
     return done.ok ? { ok: true, added } : done;
   }
   const failed = { ok: false as const, error: "Couldn't add them to the category. Try again." };
-  const live = await supabase
-    .from("bookmark_categories")
-    .select("bookmark_id, category_id")
-    .in("bookmark_id", ids)
-    .in("category_id", categoryIds)
-    .is("deleted_at", null);
-  if (live.error) return failed;
-  const has = new Set(live.data.map((l) => `${l.bookmark_id}/${l.category_id}`));
+  const live: AddedLink[] = [];
+  for (const part of chunks(ids)) {
+    const got = await supabase
+      .from("bookmark_categories")
+      .select("bookmark_id, category_id")
+      .in("bookmark_id", part)
+      .in("category_id", categoryIds)
+      .is("deleted_at", null);
+    if (got.error) return failed;
+    live.push(...got.data);
+  }
+  const has = new Set(live.map((l) => `${l.bookmark_id}/${l.category_id}`));
   const added = ids.flatMap((bookmark_id) =>
     categoryIds
       .filter((category_id) => !has.has(`${bookmark_id}/${category_id}`))
@@ -138,31 +154,53 @@ export async function tagMany(
   ids: string[],
   name: string,
 ): Promise<{ ok: true; tag: TagRef; added: string[] } | { ok: false; error: string }> {
+  if (!ids.length) return { ok: false, error: "Select some bookmarks first." };
+  if (ids.length > MAX_IDS) return tooMany;
   const supabase = await createSupabase();
-  const before = supabase
-    ? await supabase
-        .from("bookmark_tags")
-        .select("bookmark_id, tags!tag_id(name, deleted_at)")
-        .in("bookmark_id", ids)
-        .is("removed_at", null)
-    : null;
   const key = name.trim().replace(/^#+/, "").toLowerCase();
-  const hadIt = new Set(
-    (before?.data ?? [])
-      .filter((l) => l.tags && !l.tags.deleted_at && l.tags.name.toLowerCase() === key)
-      .map((l) => l.bookmark_id),
-  );
-  if (!supabase) {
+  // Which bookmarks already have this tag (by its name or one of its other
+  // names), so Undo takes it off only the others. If that can't be read,
+  // nothing is changed: an Undo that guessed could take off tags they had.
+  const hadIt = new Set<string>();
+  if (supabase) {
+    const all = await supabase.from("tags").select("id, name, aliases").is("deleted_at", null);
+    if (all.error) return { ok: false, error: "Couldn't add the tag. Try again." };
+    const known =
+      all.data.find((t) => t.name.toLowerCase() === key) ??
+      all.data.find((t) => t.aliases.some((a) => a.toLowerCase() === key));
+    if (known) {
+      for (const part of chunks(ids)) {
+        const before = await supabase
+          .from("bookmark_tags")
+          .select("bookmark_id")
+          .eq("tag_id", known.id)
+          .in("bookmark_id", part)
+          .is("removed_at", null);
+        if (before.error) return { ok: false, error: "Couldn't add the tag. Try again." };
+        for (const l of before.data) hadIt.add(l.bookmark_id);
+      }
+    }
+  } else {
     // The browser tests' slow or refusing server, like the other changes.
     if ((await testServerMood()).fail) return refused;
     for (const b of await changedTestLibrary())
       if (ids.includes(b.id) && b.tags.some((t) => t.name.toLowerCase() === key)) hadIt.add(b.id);
   }
   let tag: TagRef | null = null;
+  const done: string[] = [];
   for (const id of ids) {
-    const done = await addTag(id, name);
-    if (!done.ok) return done;
-    tag = done.tag;
+    const one = await addTag(id, name);
+    if (!one.ok) {
+      // All or nothing: the screen goes back for all of them, so the server does too.
+      if (tag)
+        await untagMany(
+          done.filter((d) => !hadIt.has(d)),
+          tag.id,
+        );
+      return one;
+    }
+    tag = one.tag;
+    done.push(id);
   }
   if (!tag) return { ok: false, error: "Select some bookmarks first." };
   return { ok: true, tag, added: ids.filter((id) => !hadIt.has(id)) };
@@ -170,56 +208,70 @@ export async function tagMany(
 
 /** Stars or unstars the selected bookmarks (spec 4.5: Favorites). */
 export async function favoriteMany(ids: string[], favorite: boolean): Promise<Done> {
+  if (ids.length > MAX_IDS) return tooMany;
   const supabase = await createSupabase();
   if (!supabase) return testChangeMany(ids, { favorite });
-  const { error } = await supabase
-    .from("bookmarks")
-    .update({ is_favorite: favorite })
-    .in("id", ids);
-  if (error) return { ok: false, error: "Couldn't change the stars. Try again." };
+  for (const part of chunks(ids)) {
+    const { error } = await supabase
+      .from("bookmarks")
+      .update({ is_favorite: favorite })
+      .in("id", part);
+    if (error) return { ok: false, error: "Couldn't change the stars. Try again." };
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
 /** Archives the selected bookmarks, or brings them back (spec 4.5). */
 export async function archiveMany(ids: string[], archived: boolean): Promise<Done> {
+  if (ids.length > MAX_IDS) return tooMany;
   const supabase = await createSupabase();
   if (!supabase) return testChangeMany(ids, { archived });
-  const { error } = await supabase
-    .from("bookmarks")
-    .update({ status: archived ? "archived" : "active" })
-    .in("id", ids);
-  if (error) return { ok: false, error: "Couldn't archive them. Try again." };
+  for (const part of chunks(ids)) {
+    const { error } = await supabase
+      .from("bookmarks")
+      .update({ status: archived ? "archived" : "active" })
+      .in("id", part)
+      .is("deleted_at", null);
+    if (error) return { ok: false, error: "Couldn't archive them. Try again." };
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
 /** Moves the selected bookmarks to Trash (spec 4.5), keeping everything they had. */
 export async function trashMany(ids: string[]): Promise<Done> {
+  if (ids.length > MAX_IDS) return tooMany;
   const supabase = await createSupabase();
   if (!supabase) return testChangeMany(ids, { trashed: true });
-  const { error } = await supabase
-    .from("bookmarks")
-    .update({ deleted_at: new Date().toISOString() })
-    .in("id", ids)
-    .is("deleted_at", null);
-  if (error) return { ok: false, error: "Couldn't move them to Trash. Try again." };
+  const now = new Date().toISOString();
+  for (const part of chunks(ids)) {
+    const { error } = await supabase
+      .from("bookmarks")
+      .update({ deleted_at: now })
+      .in("id", part)
+      .is("deleted_at", null);
+    if (error) return { ok: false, error: "Couldn't move them to Trash. Try again." };
+  }
   revalidatePath("/", "layout");
   return { ok: true };
 }
 
 /** Undo for trashMany. */
 export async function restoreMany(ids: string[]): Promise<Done> {
+  if (ids.length > MAX_IDS) return tooMany;
   const supabase = await createSupabase();
   if (!supabase) return testChangeMany(ids, { trashed: false });
-  const { error } = await supabase.from("bookmarks").update({ deleted_at: null }).in("id", ids);
-  if (error) {
-    if (error.code === "23505")
-      return {
-        ok: false,
-        error: "One of these links was saved again meanwhile, so they stay in Trash.",
-      };
-    return { ok: false, error: "Couldn't bring them back. Try again." };
+  for (const part of chunks(ids)) {
+    const { error } = await supabase.from("bookmarks").update({ deleted_at: null }).in("id", part);
+    if (error) {
+      if (error.code === "23505")
+        return {
+          ok: false,
+          error: "One of these links was saved again meanwhile, so they stay in Trash.",
+        };
+      return { ok: false, error: "Couldn't bring them back. Try again." };
+    }
   }
   revalidatePath("/", "layout");
   return { ok: true };

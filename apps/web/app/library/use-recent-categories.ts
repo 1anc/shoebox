@@ -16,7 +16,7 @@ function read(): string {
 
 /**
  * The categories the owner added bookmarks to lately on this device, newest first:
- * the selection bar's one-tap chips (spec 4.5, Select many).
+ * listed first in Select many's Add to category picker (spec 4.5).
  */
 export function useRecentCategories(): [string[], (id: string) => void] {
   const stored = useSyncExternalStore(
@@ -39,7 +39,7 @@ export function useRecentCategories(): [string[], (id: string) => void] {
     try {
       localStorage.setItem(KEY, JSON.stringify(next));
     } catch {
-      // Private browsing can refuse storage; the chips just stay empty.
+      // Private browsing can refuse storage; nothing is listed first.
     }
     listeners.forEach((cb) => cb());
   }, []);

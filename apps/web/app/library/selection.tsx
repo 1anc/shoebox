@@ -3,6 +3,7 @@
 import { Archive, FolderPlus, Hash, Plus, Star, Trash2, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
+import { DangerButton } from "@shoebox/ui/shoebox/danger-button";
 import {
   Dialog,
   DialogContent,
@@ -57,7 +58,7 @@ function putBack(list: LibraryBookmark[], ids: string[]): BookmarkChange {
 
 /**
  * Puts bookmarks in categories, with Undo, at once (spec 4.5, architecture
- * pattern 14). Shared by the bar, its chips and the right-click menu.
+ * pattern 14). Shared by the bar and the right-click menu.
  */
 export function useAddToCategories(act: Act, list: LibraryBookmark[]) {
   const { categories } = useFrame();
@@ -67,14 +68,9 @@ export function useAddToCategories(act: Act, list: LibraryBookmark[]) {
       .map((id) => categories.find((c) => c.id === id))
       .filter((c): c is LibraryCategory => !!c)
       .map((c) => ({ id: c.id, name: c.name, icon: c.icon }));
-    // Only links that are new are added, and only those are taken out by Undo.
-    const added: AddedLink[] = list
-      .filter((b) => ids.includes(b.id))
-      .flatMap((b) =>
-        categoryIds
-          .filter((id) => !b.categories.some((c) => c.id === id))
-          .map((category_id) => ({ bookmark_id: b.id, category_id })),
-      );
+    // Only links that are new are added, and Undo takes out exactly the ones
+    // the server says it added (not what this screen thought was new).
+    let saving: ReturnType<typeof addToCategories> | null = null;
     categoryIds.forEach(remember);
     const names = refs.map((c) => `“${c.name}”`);
     act({
@@ -92,13 +88,16 @@ export function useAddToCategories(act: Act, list: LibraryBookmark[]) {
           })),
       },
       run: async () => {
-        const done = await addToCategories(ids, categoryIds);
+        const done = await (saving = addToCategories(ids, categoryIds));
         return done.ok ? { ok: true } : done;
       },
       text: `Added ${count(ids.length)} to ${names.length === 1 ? names[0] : `${names.length} categories`}`,
       undo: {
         change: setBack(list, ids, (b) => ({ categories: b.categories })),
-        run: () => takeOutOfCategories(added),
+        run: async () => {
+          const done = await (saving ?? addToCategories(ids, categoryIds));
+          return done.ok ? takeOutOfCategories(done.added) : done;
+        },
       },
     });
   };
@@ -148,9 +147,8 @@ export function AddToCategoryDialog({
         <DialogHeader>
           <DialogTitle>Add to category</DialogTitle>
           <DialogDescription>
-            {ids
-              ? `Pick categories to add ${ids.length === 1 ? "it" : `the ${ids.length} bookmarks`} to. Categories they're in now stay.`
-              : ""}
+            {/* Short, like Add a tag; categories they're in now always stay. */}
+            {ids ? `To ${count(ids.length)}.` : ""}
           </DialogDescription>
         </DialogHeader>
         <CategoryPicker
@@ -319,10 +317,10 @@ function TagManyDialog({
 }
 
 /**
- * The selection bar (spec 4.5, Select many): how many are selected, the last
- * 3 categories used as one-tap chips, Add to category, Add tag, Archive and
- * Move to Trash, each with Undo, and × to stop selecting. It sits along the
- * bottom of the list.
+ * The selection bar (spec 4.5, Select many): how many are selected, Move to
+ * Trash (red, on its own at the left of the actions), Add to category, Add
+ * tag, Favorite and Archive, each with Undo, and × to stop selecting. It sits
+ * along the bottom of the list.
  */
 export function SelectionBar({
   ids,
@@ -431,30 +429,42 @@ export function SelectionBar({
     label: string,
     icon: React.ReactNode,
     onClick: () => void,
-    extra?: { pressed?: boolean; shown?: string; danger?: boolean },
-  ) => (
-    <Button
-      variant="ghost"
-      size="sm"
-      disabled={none}
-      aria-pressed={extra?.pressed}
-      aria-label={extra?.shown ? label : undefined}
-      className={cn(
-        onInk,
-        "max-md:size-9 max-md:px-0",
-        // Red, as the design rule asks for anything that removes; the bar is
-        // light on dark, so it uses the red made for that (--danger-on-ink).
-        extra?.danger && "text-danger-on-ink hover:text-danger-on-ink",
-      )}
-      onClick={onClick}
-    >
-      {icon}
-      {/* A label that doesn't change, so the other buttons don't shift. */}
-      <span aria-hidden={extra?.shown ? true : undefined} className="max-md:sr-only">
-        {extra?.shown ?? label}
-      </span>
-    </Button>
-  );
+    extra?: { pressed?: boolean; danger?: boolean },
+  ) => {
+    const look = cn(onInk, "max-md:size-9 max-md:px-0");
+    const inside = (
+      <>
+        {icon}
+        <span className="max-md:sr-only">{label}</span>
+      </>
+    );
+    // Anything that removes is a DangerButton (design rule), here without its
+    // outline and in the red made for light-on-dark bars (--danger-on-ink).
+    return extra?.danger ? (
+      <DangerButton
+        size="sm"
+        disabled={none}
+        className={cn(
+          look,
+          "border-transparent bg-transparent text-danger-on-ink shadow-none hover:bg-surface/15 hover:text-danger-on-ink dark:bg-transparent",
+        )}
+        onClick={onClick}
+      >
+        {inside}
+      </DangerButton>
+    ) : (
+      <Button
+        variant="ghost"
+        size="sm"
+        disabled={none}
+        aria-pressed={extra?.pressed}
+        className={look}
+        onClick={onClick}
+      >
+        {inside}
+      </Button>
+    );
+  };
 
   return (
     // On a computer: the list column's footer, always at the bottom of the
@@ -480,18 +490,16 @@ export function SelectionBar({
         <span className="type-control numbers-tabular mr-auto pl-space-1" aria-live="polite">
           {ids.length} selected
         </span>
+        {/* Taking things away sits apart from the rest, red, on the left (design rule). */}
+        {action("Move to Trash", <Trash2 />, trash, { danger: true })}
+        <span aria-hidden className="mx-space-1 h-space-6 w-px bg-surface/30" />
         {action("Add to category", <FolderPlus />, () => setPicking(true))}
         {action("Add tag", <Hash />, () => setTagging(true))}
-        {action(
-          allStarred ? "Take out of Favorites" : "Add to Favorites",
-          <Star className={cn(allStarred && "fill-current")} />,
-          favorite,
-          { pressed: allStarred, shown: "Favorite" },
-        )}
+        {/* One name that doesn't change; pressed when they all have a star. */}
+        {action("Favorite", <Star className={cn(allStarred && "fill-current")} />, favorite, {
+          pressed: allStarred,
+        })}
         {action(archived ? "Unarchive" : "Archive", <Archive />, archive)}
-        {/* Taking things away sits apart, last, after a line (design rule). */}
-        <span aria-hidden className="mx-space-1 h-space-6 w-px bg-surface/30" />
-        {action("Move to Trash", <Trash2 />, trash, { danger: true })}
         <AddToCategoryDialog
           ids={picking ? ids : null}
           act={act}

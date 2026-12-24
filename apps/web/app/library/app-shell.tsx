@@ -222,10 +222,14 @@ export function AppShell({
       <main
         aria-busy={pending || undefined}
         className={cn(
-          "overflow-y-auto pb-space-12 transition-opacity",
-          // Room for the selection bar above the tab bar, so the last row isn't
-          // under it. On a computer the bar is the column's footer (mt-auto).
-          selected !== null && "pb-[calc(var(--space-12)*2)] lg:flex lg:flex-col lg:pb-0",
+          "overflow-y-auto transition-opacity",
+          // While selecting, room for the selection bar above the tab bar, so
+          // the last row isn't under it (one class or the other: both at once
+          // would leave it to the style sheet's order). On a computer the bar
+          // is the column's footer (mt-auto), so no room is needed.
+          selected === null
+            ? "pb-space-12"
+            : "pb-[calc(var(--space-12)*2+var(--space-8))] lg:flex lg:flex-col lg:pb-0",
           pending && "opacity-50 delay-100",
         )}
       >
@@ -388,7 +392,9 @@ export function AppShell({
         )}
         {selected !== null ? (
           <SelectionBar
-            ids={selected}
+            // Only what's on screen: a search or filter can hide selected ones,
+            // and an action must never change bookmarks the owner can't see.
+            ids={selected.filter((id) => shown.some((b) => b.id === id))}
             archived={address.filters.archived}
             act={act}
             list={bookmarks}
