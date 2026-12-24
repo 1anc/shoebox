@@ -1,6 +1,12 @@
 import { join } from "node:path";
 import { expect, test, type Page } from "./diagnostics";
-import { resetTestUser, seedBookmarks, seedCategories, signInPath } from "./test-user";
+import {
+  RELOAD_RETRY_MS,
+  resetTestUser,
+  seedBookmarks,
+  seedCategories,
+  signInPath,
+} from "./test-user";
 
 /**
  * The Trash screen on a real preview (spec 4.5), against the staging
@@ -90,7 +96,7 @@ test("Trash works on the preview", async ({ page }) => {
     await expect(async () => {
       await page.reload();
       await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 15_000 });
+    }).toPass({ timeout: RELOAD_RETRY_MS });
   });
 
   await test.step("Empty Trash asks once, offers Undo, then removes everything", async () => {
@@ -120,7 +126,7 @@ test("Trash works on the preview", async ({ page }) => {
     await expect(async () => {
       await page.reload();
       await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 20_000 });
+    }).toPass({ timeout: RELOAD_RETRY_MS });
     // Issue 113: note what the menu says after moving within the app.
     await side("Library").click();
     await libraryMenu();
@@ -133,6 +139,6 @@ test("Trash works on the preview", async ({ page }) => {
       await page.goto("/");
       await libraryMenu();
       await expect(trashItem).toContainText("0", { timeout: 2000 });
-    }).toPass({ timeout: 20_000 });
+    }).toPass({ timeout: RELOAD_RETRY_MS });
   });
 });
