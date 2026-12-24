@@ -49,6 +49,11 @@ export function useUndo() {
 const PLACE =
   "bottom-[var(--notice-above-bar,calc(var(--tabbar-h)+var(--space-4)))]! lg:bottom-[var(--notice-above-bar,var(--space-4))]!";
 
+// One that stays on the phone until the owner acts also keeps clear of the
+// round "+" button, which a passing notice may cover.
+const PLACE_STAYS =
+  "bottom-[var(--notice-above-bar,calc(var(--tabbar-h)+var(--space-4)+var(--tap)+var(--space-3)))]! lg:bottom-[var(--notice-above-bar,var(--space-4))]!";
+
 export function UndoProvider({ account, children }: { account: string; children: ReactNode }) {
   const [shown, setShown] = useState<Change | null>(null);
   // The change on screen, read by the callbacks below without re-creating them.
@@ -115,7 +120,7 @@ export function UndoProvider({ account, children }: { account: string; children:
         waiting={waiting}
         seconds={shown?.seconds}
         onClose={close}
-        className={PLACE}
+        className={waiting ? PLACE_STAYS : PLACE}
         onUndo={
           back
             ? () => {
@@ -128,7 +133,7 @@ export function UndoProvider({ account, children }: { account: string; children:
             : undefined
         }
       />
-      <UnsavedChanges changes={asking} hidden={Boolean(shown || waiting)} className={PLACE} />
+      <UnsavedChanges changes={asking} hidden={Boolean(shown || waiting)} className={PLACE_STAYS} />
     </UndoContext.Provider>
   );
 }

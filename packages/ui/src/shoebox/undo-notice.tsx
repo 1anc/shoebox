@@ -48,9 +48,7 @@ export function ChoiceNotice({
   return (
     <div role="status" className={cn(PLACE, className)}>
       <div className={cn(BAR, "max-w-lg flex-wrap justify-end")}>
-        <span className="line-clamp-3 min-w-0 flex-1 basis-52 py-space-2 wrap-anywhere">
-          {text}
-        </span>
+        <span className="line-clamp-3 min-w-0 grow py-space-2 wrap-anywhere">{text}</span>
         <span className="flex">
           {actions.map((a) => (
             <NoticeButton key={a.label} onClick={a.onClick}>

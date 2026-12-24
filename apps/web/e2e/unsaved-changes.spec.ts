@@ -104,7 +104,16 @@ test("after 2 minutes it asks: Details, Don't save with Undo, and Save now", asy
   await untilAsked(page, title);
   // Not saved, so the bookmark is back.
   await expect(list(page).getByRole("button", { name: title })).toBeVisible();
+  // It doesn't open itself, though, and the notice leaves "+ New" free.
+  await expect(page.getByRole("region", { name: "Bookmark" })).toHaveCount(0);
   const notice = status(page, "Not saved: Move");
+  const plus = await page
+    .getByRole("button", { name: /^New/ })
+    .filter({ visible: true })
+    .first()
+    .boundingBox();
+  const at = (await notice.boundingBox())!;
+  expect(at.y + at.height <= plus!.y || at.x >= plus!.x + plus!.width).toBe(true);
   await notice.getByRole("button", { name: "Details" }).click();
   const dialog = page.getByRole("dialog", { name: "This change wasn't saved" });
   await dialog.getByRole("button", { name: "Don't save" }).click();

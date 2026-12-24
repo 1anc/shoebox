@@ -31,7 +31,7 @@ import { quickFilter } from "./quick-filter";
 import { AddToCategoryDialog, SelectionBar } from "./selection";
 import { CategoryMoreButton } from "./category-manager";
 import { LibraryMoreButton } from "./library-more-menu";
-import { send } from "./outbox-browser";
+import { send, useOutbox } from "./outbox-browser";
 import { sortCookieName } from "./filter-counts";
 import { FilterRow } from "./filter-row";
 import { FiltersPanel } from "./filters-panel";
@@ -149,6 +149,15 @@ export function AppShell({
   }
   const router = useRouter();
   const active = bookmarks.find((b) => b.id === activeId) ?? null;
+  // A bookmark that left the list and is back because its change wasn't saved
+  // doesn't open itself again: that can be minutes later (Issue #168).
+  const { asking } = useOutbox();
+  const away = activeId !== null && active === null;
+  const [wasAway, setWasAway] = useState(away);
+  if (wasAway !== away) {
+    setWasAway(away);
+    if (active && asking.length) setActiveId(null);
+  }
   const showPanel = panelOpen && active !== null;
   useBackCloses(showPanel, () => setActiveId(null));
   // After useBackCloses, so on the phone it writes into the bookmark's own history step.
