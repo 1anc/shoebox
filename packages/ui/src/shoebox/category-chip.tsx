@@ -38,14 +38,15 @@ export function CategoryChip({
   const body = (
     <>
       <Icon icon={shown} size="xs" />
-      <span>{label}</span>
+      <span className="min-w-0 truncate">{label}</span>
     </>
   );
   return (
     <span
       data-suggestion={suggestion}
+      title={label}
       className={cn(
-        "type-label inline-flex h-chip-xs shrink-0 items-center rounded-md border whitespace-nowrap",
+        "type-label inline-flex h-chip-xs max-w-full shrink-0 items-center rounded-md border whitespace-nowrap",
         suggestion ? "border-dashed border-ai text-ai" : "border-line bg-background text-ink",
       )}
     >
@@ -56,12 +57,12 @@ export function CategoryChip({
           aria-label={`Add ${words} (suggested)`}
           onClick={onAdd}
           disabled={disabled}
-          className={touch("flex h-full items-center gap-space-1 rounded-l-md pl-space-2")}
+          className={touch("flex h-full min-w-0 items-center gap-space-1 rounded-l-md pl-space-2")}
         >
           {body}
         </button>
       ) : (
-        <span className="flex items-center gap-space-1 pl-space-2">{body}</span>
+        <span className="flex min-w-0 items-center gap-space-1 pl-space-2">{body}</span>
       )}
       <button
         type="button"
@@ -70,7 +71,7 @@ export function CategoryChip({
         onClick={onRemove}
         disabled={disabled}
         className={touch(
-          "mx-space-1 grid size-space-4 place-items-center rounded-full opacity-70 hover:bg-surface-sunken hover:opacity-100",
+          "mx-space-1 grid size-space-4 shrink-0 place-items-center rounded-full opacity-70 hover:bg-surface-sunken hover:opacity-100",
         )}
       >
         <Icon icon={X} size="xs" />

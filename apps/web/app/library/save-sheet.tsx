@@ -349,7 +349,7 @@ export function SaveSheet({
             </Popover>
           ) : null}
         </h3>
-        <ul aria-label="Categories" className="flex flex-wrap gap-space-2">
+        <ul aria-label="Categories" className="flex flex-wrap gap-space-2 *:max-w-full">
           {current.flatMap((id) => {
             const c = byId.get(id);
             if (!c) return [];

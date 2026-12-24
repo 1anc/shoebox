@@ -65,7 +65,7 @@ export function CategoryPickerDialog({
         onClose();
       }}
     >
-      <DialogContent>
+      <DialogContent className="grid-cols-[minmax(0,1fr)]">
         <DialogHeader>
           <DialogTitle>Categories</DialogTitle>
           <DialogDescription>
