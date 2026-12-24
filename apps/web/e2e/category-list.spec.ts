@@ -164,3 +164,27 @@ test("a ticked row stands out, and a new category is scrolled to", async ({ page
     ratio: 1,
   });
 });
+
+test("Add to category, from a bookmark's menu, fits a short window too", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  await page.context().addCookies([
+    {
+      name: "shoebox-test",
+      value: `big-${info.testId}-${info.retry}`,
+      url: "http://localhost:3100",
+    },
+  ]);
+  await page.goto("/");
+  await page.getByRole("button", { name: /^My homelab rack/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to category…" }).click();
+  const dialog = page.getByRole("dialog", { name: "Add to category" });
+  await dialog.getByRole("button", { name: "Browse all" }).click();
+  await waitForAnimations(page);
+  for (const part of [
+    dialog,
+    dialog.getByRole("textbox"),
+    dialog.getByRole("button", { name: "Close" }),
+    dialog.getByRole("button", { name: "Done" }),
+  ])
+    await expect(part).toBeInViewport({ ratio: 1 });
+});
