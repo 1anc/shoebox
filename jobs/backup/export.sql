@@ -15,6 +15,11 @@
 -- owner-scoped helper, and it runs only in the backup workflow, never in the app
 -- (decisions.md, 2026-12-15).
 
+-- Stop with an error instead of waiting for good: a client that is cut off
+-- leaves its query running in the database.
+set statement_timeout = '5min';
+set lock_timeout = '1min';
+
 with recursive
 skipped(name) as (values ('jobs'), ('sent_changes')),
 tabs as (
@@ -35,10 +40,12 @@ links as (
     and con.conrelid in (select oid from tabs)
     and con.confrelid in (select oid from tabs)
 ),
--- How deep each table sits below the tables it depends on.
+-- How deep each table sits below the tables it depends on. "union" keeps each
+-- table once per depth: with "union all", tables that point at each other in
+-- more than one loop would make this walk practically endless.
 levels(oid, depth) as (
   select oid, 0 from tabs
-  union all
+  union
   select l.child, lv.depth + 1
   from levels lv
   join links l on l.parent = lv.oid
