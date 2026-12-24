@@ -4,6 +4,8 @@ import { NeedsDetails } from "./needs-details";
 import { SaveHistory } from "./save-history";
 import { TagEditor } from "./tag-editor";
 import { timeAgo } from "./time-ago";
+import type { BookmarkChange } from "./bookmark-changes";
+import type { Instant } from "./instant";
 import type { LibraryBookmark, LibraryCategory } from "./types";
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -24,10 +26,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 export function DetailsTab({
   bookmark: b,
   categories,
+  act,
   onShowTag,
 }: {
   bookmark: LibraryBookmark;
   categories: LibraryCategory[];
+  /** Changes the bookmark at once (instant.tsx); the server confirms behind it. */
+  act: (action: Instant<BookmarkChange>) => void;
   /** Shows the Library filtered by a tag. */
   onShowTag?: (id: string) => void;
 }) {
@@ -55,7 +60,7 @@ export function DetailsTab({
       </div>
       {b.needsDetails ? <NeedsDetails bookmark={b} /> : null}
       <Section title="Categories">
-        <CategoryEditor bookmark={b} categories={categories} />
+        <CategoryEditor bookmark={b} categories={categories} act={act} />
       </Section>
       <Section title="Tags">
         <TagEditor bookmark={b} onShowTag={onShowTag} />
