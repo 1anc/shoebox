@@ -225,18 +225,22 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     // suggest_tags job runs right after the category suggestions.
     let all: Record<string, unknown>[] = [];
     let links: Record<string, unknown>[] = [];
+    let savedId = "";
     await expect
       .poll(
         async () => {
           all = (await readRows(ownerId, "bookmark_tags")).filter((l) => l.added_by === "ai");
           // Only this save's tags: an earlier save's late tag job can land
           // after it, on a bookmark the Details check below doesn't open.
-          const saved = (await readRows(ownerId, "bookmarks")).find((b) =>
-            String(b.normalized_url).includes("wikipedia.org/wiki/Sourdough"),
-          );
+          if (!savedId) {
+            const saved = (await readRows(ownerId, "bookmarks")).find((b) =>
+              String(b.normalized_url).includes("wikipedia.org/wiki/Sourdough"),
+            );
+            savedId = saved ? String(saved.id) : "";
+          }
           links = all.filter(
             (l) =>
-              l.bookmark_id === saved?.id &&
+              l.bookmark_id === savedId &&
               (realAi
                 ? l.model !== "stand-in"
                 : Date.parse(String(l.created_at)) >= savedForAi - 2_000),
@@ -267,14 +271,11 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
     const tagged = links.map((l) => names.get(l.tag_id) ?? "?").join(", ");
     test.info().annotations.push({ type: "ai tags", description: tagged });
     console.log(`AI tags: ${tagged}`);
-    // They show on the Details tab with the ✨ mark, each with a ×.
-    await page.goto("/");
-    await page
-      .getByRole("list", { name: "Bookmarks" })
-      .getByRole("button", { name: /Sourdough/ })
-      .first()
-      .click();
+    // They show on the Details tab with the ✨ mark, each with a ×. Open this
+    // very bookmark by its address: other Sourdough bookmarks have AI tags too.
+    await page.goto(`/?open=${savedId}`);
     const panel = page.getByRole("region", { name: "Bookmark" });
+    await expect(panel).toContainText("Sourdough");
     const details = panel.getByRole("tab", { name: /Details/ });
     await details.click();
     await expect(details).toHaveAttribute("aria-selected", "true");
