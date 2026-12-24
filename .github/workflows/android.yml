@@ -135,13 +135,18 @@ jobs:
           # The app's "Update available" reads one fixed release per app (Updates.java), so it
           # always finds the newest build from main, however many other releases there are.
           if [ "${{ github.ref_name }}" = main ]; then
+            notes="Built from main, build ${{ github.run_number }}, talking to $talks."
+            # latest.txt: the app reads it through the plain download address, which isn't
+            # subject to the API's 60-calls-an-hour limit (Updates.java, Issue #140).
+            printf '%s\n%s\n' "$notes" "$apk" > latest.txt
             gh release delete "android-$APP-latest" --cleanup-tag --yes || true
-            gh release create "android-$APP-latest" "$apk" \
+            gh release create "android-$APP-latest" "$apk" latest.txt \
               --prerelease --target "${{ github.sha }}" \
               --title "$title, newest build from main" \
-              --notes "Built from main, build ${{ github.run_number }}, talking to $talks."
-            # latest.txt: the app reads this through the plain download address, which
-            # isn't limited to 60 checks an hour like GitHub's API (Updates.java).
-            printf '%s\n%s\n' "Built from main, build ${{ github.run_number }}, talking to $talks." "$apk" > latest.txt
-            gh release upload "android-$APP-latest" latest.txt
+              --notes "$notes"
+            # The phone must be able to read it where it looks, in the shape it expects.
+            sleep 5
+            got=$(curl -fsSL --retry 3 "https://github.com/${{ github.repository }}/releases/download/android-$APP-latest/latest.txt")
+            [ "$(printf '%s' "$got" | sed -n 1p)" = "$notes" ] && [ "$(printf '%s' "$got" | sed -n 2p)" = "$apk" ] \
+              || { echo "latest.txt can't be read back as the app reads it"; exit 1; }
           fi
