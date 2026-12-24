@@ -195,7 +195,7 @@ Migrations reach the real databases only through GitHub Actions (`.github/workfl
 | profiles | user id (from Supabase Auth), display name, role (owner, member), time_zone, ai_provider, ai_key (encrypted with Supabase Vault), usage limits |
 | invites | email, invited_by, token, expires_at, accepted_at (Phase 7) |
 | settings | owner_id, key, value |
-| sent_changes | id (made by the app), status (running, done, unsure, called_off), field, subjects, made_at, source, source_at, result: each change the web app sent, so it is made at most once (pattern 14). Not in backups |
+| sent_changes | id (made by the app), status (running, done, unsure, called_off), field, subjects, made_at, source, source_at, result: each change the web app sent, so it is made at most once (pattern 14) |
 | devices | platform, name, last_seen_at, push_token (for later, Issue #47) |
 | watchers | url, check_every, last_hash (Later) |
 

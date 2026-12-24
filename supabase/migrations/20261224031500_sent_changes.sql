@@ -6,8 +6,7 @@
 --     it off if it never arrived (one that arrives later is then refused);
 --   * a change that arrives late never overwrites a newer one to the same thing.
 --
--- Only adds a table and functions: no existing data changes. Not in the
--- backup: these rows are only about requests, not about bookmarks.
+-- Only adds a table and functions: no existing data changes.
 
 create table public.sent_changes (
   -- Made by the app. Unique per person, so nobody can take up another's id.

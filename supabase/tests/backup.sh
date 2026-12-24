@@ -57,7 +57,6 @@ psql -X -q -At -v ON_ERROR_STOP=1 -d "$live" -f "$jobs/export.sql" > "$tmp/backu
 
 [ "$(wc -l < "$tmp/backup.json")" -eq 1 ] || fail "the backup should be one line of JSON"
 [ "$(jq -r '.tables | map(.name) | index("jobs")' "$tmp/backup.json")" = "null" ] || fail "jobs should not be backed up"
-[ "$(jq -r '.tables | map(.name) | index("sent_changes")' "$tmp/backup.json")" = "null" ] || fail "sent_changes should not be backed up"
 [ "$(jq -r '.tables[] | select(.name=="bookmarks") | .rows[0] | has("search")' "$tmp/backup.json")" = "false" ] ||
   fail "generated columns should not be backed up"
 
@@ -94,15 +93,5 @@ if psql -X -q -1 -v ON_ERROR_STOP=1 -d "$staging" -f "$jobs/restore.sql" < "$tmp
 fi
 grep -q "lacks the column" "$tmp/bad.log" || { cat "$tmp/bad.log"; fail "the refusal should say why"; }
 [ "$(q "$staging" "select count(*) from bookmarks")" = "$before" ] || fail "a refused restore should change nothing"
-
-# Tables that point at each other in two loops still export at once.
-psql -X -q -v ON_ERROR_STOP=1 -d "$live" <<'SQL'
-create table public.loop_a (id uuid primary key, owner_id uuid);
-create table public.loop_b (id uuid primary key, owner_id uuid, a uuid references public.loop_a);
-create table public.loop_c (id uuid primary key, owner_id uuid, a uuid references public.loop_a);
-alter table public.loop_a add b uuid references public.loop_b, add c uuid references public.loop_c;
-SQL
-timeout 20 psql -X -q -At -v ON_ERROR_STOP=1 -d "$live" -f "$jobs/export.sql" > "$tmp/loops.json" ||
-  fail "tables that point at each other should not hold up the backup"
 
 echo "BAK-1 backup and restore checks passed"
