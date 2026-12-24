@@ -180,16 +180,25 @@ describe("the details job for a Reddit link", () => {
   function fakeOwnerDb(url: string) {
     const patches: Record<string, unknown>[] = [];
     const inserted: Record<string, unknown>[] = [];
+    let table = "";
     const chain = {
       eq: () => chain,
+      neq: () => chain,
       maybeSingle: async () => ({
-        data: { id: "bm-1", url, title: "", description: "", type: "reddit" },
+        // No captured post: these tests are about the server's own try.
+        data:
+          table === "reddit_posts"
+            ? null
+            : { id: "bm-1", url, title: "", description: "", type: "reddit" },
         error: null,
       }),
       then: (resolve: (v: unknown) => void) => resolve({ error: null }),
     };
     const db = {
-      select: () => chain,
+      select: (name: string) => {
+        table = name;
+        return chain;
+      },
       update: (_table: string, patch: Record<string, unknown>) => {
         patches.push(patch);
         return chain;
