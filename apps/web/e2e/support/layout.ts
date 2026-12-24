@@ -80,6 +80,6 @@ export async function expectNoOverlaps(area: Locator) {
 export const WIDTHS = [
   { name: "narrow phone", width: 360, height: 740 },
   { name: "unfolded foldable", width: 840, height: 700 },
-  { name: "half-width window", width: 640, height: 800 },
+  { name: "half-width window", width: 960, height: 800 },
   { name: "desktop", width: 1440, height: 900 },
 ] as const;
