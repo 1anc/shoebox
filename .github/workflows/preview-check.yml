@@ -3,15 +3,16 @@ name: Preview check
 # Real-browser tests against the branch's app, signed in as a test user
 # (apps/web/preview-check). Each run makes its own temporary Supabase database
 # from the branch's migrations and throws it away afterwards, so runs happen
-# side by side. Choose "staging" for the shared STAGING database instead, which
-# takes one run at a time. The app is built and run on GitHub's own machine, so a run uses none of Vercel's free CPU allowance
-# (4 hours per 30 days; going over it stops the live app too). Give a Vercel
-# preview address only when the change is about Vercel itself or the job clock.
-# Started by Claude or the owner from the Actions tab when a pull request is
-# ready to try; not on every push. Screenshots are attached to a pre-release named
+# side by side. Choose "staging" for the shared STAGING database instead,
+# which takes one run at a time. The app is built and run on GitHub's own
+# machine, so a run uses none of Vercel's free CPU allowance (4 hours per 30
+# days; going over it stops the live app too). Give a Vercel preview address
+# only when the change is about Vercel itself or the job clock. Started by
+# Claude or the owner from the Actions tab when a pull request is ready to
+# try; not on every push. Screenshots are attached to a pre-release named
 # preview-check-<run number> (preview-check-<run number>-attempt-<N> on a
-# re-run). The result also shows in the pull request's
-# checks list as "Preview check" (start it on the pull request's branch).
+# re-run). The result also shows in the pull request's checks list as "Preview
+# check" (start it on the pull request's branch).
 on:
   workflow_dispatch:
     inputs:
@@ -20,7 +21,7 @@ on:
         required: false
         default: ""
       database:
-        description: "temporary: this run's own database, no waiting. staging: the shared one, for a last check of changes to the database, sign-in or file storage. A Vercel address always uses staging"
+        description: "temporary: this run's own database, no waiting. staging: the shared one, for the last full run of some changes (see CLAUDE.md). A Vercel address always uses staging"
         type: choice
         options: [temporary, staging]
         default: temporary
@@ -67,9 +68,16 @@ jobs:
         id: create
         env:
           GH_TOKEN: ${{ github.token }}
+          ONLY: ${{ inputs.only }}
         run: |
+          # GitHub shows only the newest check with the same name. So a staging
+          # run or a run of only some checks gets a name of its own: its pass
+          # must never cover a failed full run.
+          name="Preview check"
+          if [ "$DATABASE" = staging ]; then name="$name (staging)"; fi
+          if [ -n "$ONLY" ]; then name="$name (only: $ONLY)"; fi
           id=$(gh api "repos/${{ github.repository }}/check-runs" \
-            -f name="Preview check" -f head_sha="${{ github.sha }}" -f status=queued \
+            -f name="$name" -f head_sha="${{ github.sha }}" -f status=queued \
             -f "output[title]=Waiting to start" \
             -f "output[summary]=Uses the $DATABASE database. Staging takes one run at a time. [Open the run](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }})" \
             --jq .id)
@@ -99,12 +107,12 @@ jobs:
             -f "output[summary]=Running against the $DATABASE database."
       - uses: actions/checkout@v4
       - name: Stop if not set up yet, or if pointed at the live site
+        if: env.DATABASE == 'staging'
         env:
           URL: ${{ inputs.url }}
           STAGING_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
           VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
         run: |
-          if [ "$DATABASE" = temporary ]; then exit 0; fi
           if [ -z "$STAGING_SECRET_KEY" ] || [ -z "$VERCEL_BYPASS_SECRET" ]; then
             echo "::error::Add the STAGING_SECRET_KEY and VERCEL_BYPASS_SECRET secrets first."
             exit 1
@@ -142,9 +150,16 @@ jobs:
       - name: Use the staging database
         if: env.DATABASE == 'staging'
         env:
+          URL: ${{ inputs.url }}
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           STAGING_SECRET_KEY: ${{ secrets.STAGING_SECRET_KEY }}
         run: |
+          {
+            echo "TEST_DATABASE_URL=https://$STAGING_PROJECT_ID.supabase.co"
+            echo "TEST_DATABASE_KEY=$STAGING_SECRET_KEY"
+          } >> "$GITHUB_ENV"
+          # A Vercel preview is already built with its own key.
+          if [ -n "$URL" ]; then exit 0; fi
           # The publishable key is meant for browsers, so it isn't a secret.
           key=$(curl -sS --fail-with-body \
             -H "Authorization: Bearer $SUPABASE_ACCESS_TOKEN" \
@@ -154,11 +169,7 @@ jobs:
             echo "::error::Couldn't read staging's publishable key from Supabase."
             exit 1
           fi
-          {
-            echo "TEST_DATABASE_URL=https://$STAGING_PROJECT_ID.supabase.co"
-            echo "TEST_DATABASE_KEY=$STAGING_SECRET_KEY"
-            echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key"
-          } >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key" >> "$GITHUB_ENV"
       - name: Build the app and start it on this machine
         if: inputs.url == ''
         working-directory: apps/web
@@ -179,7 +190,7 @@ jobs:
         working-directory: apps/web
         env:
           PREVIEW_URL: ${{ env.TARGET }}
-          VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
+          VERCEL_BYPASS_SECRET: ${{ inputs.url != '' && secrets.VERCEL_BYPASS_SECRET || '' }}
           # Saved copies (snapshots.check.ts) put a test copy in the staging bucket.
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
           R2_FILES_ACCESS_KEY_ID: ${{ secrets.R2_FILES_ACCESS_KEY_ID }}
@@ -207,7 +218,10 @@ jobs:
           R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
         run: |
           if [ -z "$TEST_DATABASE_POSTGRES" ] || [ -z "$AWS_ACCESS_KEY_ID" ]; then exit 0; fi
-          for id in $(psql "$TEST_DATABASE_POSTGRES" -XAtc "select id from auth.users where email like 'preview-check%@shoebox.invalid'"); do
+          fuser -k 3200/tcp > /dev/null 2>&1 || true # the app, so it can't store another file now
+          ids=$(psql "$TEST_DATABASE_POSTGRES" -XAtc "select id from auth.users where email like 'preview-check%@shoebox.invalid'") \
+            || { echo "::warning::Couldn't read this run's accounts, so its test files stay in the staging bucket."; exit 0; }
+          for id in $ids; do
             [[ "$id" =~ ^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$ ]] || continue
             aws s3 rm --recursive --endpoint-url "https://$R2_ACCOUNT_ID.r2.cloudflarestorage.com" \
               "s3://shoebox-files-staging/$id/" || echo "::warning::Couldn't remove this run's test files."
@@ -220,6 +234,7 @@ jobs:
         working-directory: apps/web
         env:
           GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
         run: |
           shopt -s nullglob
           files=(preview-check/results/screens/*.png preview-check/results/output/*/*.png preview-check/results/report.json)
@@ -236,7 +251,7 @@ jobs:
           gh release create "$tag" "${files[@]}" \
             --prerelease --target "${{ github.sha }}" \
             --title "$name" \
-            --notes "Screenshots from $TARGET with the $DATABASE database (branch ${{ github.ref_name }})."
+            --notes "Screenshots from $TARGET with the $DATABASE database (branch $BRANCH)."
 
   # Posts the final result on the pull request, whatever happened above:
   # passed, failed, or cancelled while waiting.

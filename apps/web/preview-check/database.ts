@@ -34,5 +34,9 @@ export function refreshStatistics(): void {
   if (process.env.TEST_DATABASE_URL !== TEMPORARY_URL) return;
   const address = process.env.TEST_DATABASE_POSTGRES;
   if (!address) throw new Error("TEST_DATABASE_POSTGRES is not set");
-  execFileSync("psql", [address, "-q", "-c", "analyze"], { stdio: "inherit" });
+  execFileSync(
+    "psql",
+    [address, "-q", "-c", "analyze public.bookmarks, public.bookmark_categories"],
+    { stdio: "inherit" },
+  );
 }
