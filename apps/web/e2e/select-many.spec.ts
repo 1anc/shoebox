@@ -23,6 +23,54 @@ async function startSelecting(page: Page, _phone?: boolean) {
   await page.getByRole("menuitem", { name: "Select many" }).click();
 }
 
+/** The bar's ⋯ menu holds the rarely used actions. */
+const more = (page: Page) =>
+  page
+    .getByRole("toolbar", { name: "Selected bookmarks" })
+    .getByRole("button", { name: "More for the selected bookmarks" });
+
+async function fromMore(page: Page, name: "Add tag" | "Move to Trash") {
+  await more(page).click();
+  await page.getByRole("menuitem", { name }).click();
+}
+
+test("the bar has the common actions; Add tag and Move to Trash are in its ⋯ menu", async ({
+  page,
+}, info) => {
+  await page.goto("/");
+  await startSelecting(page, info.project.name === "phone");
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  // Nothing selected: nothing to act on.
+  await expect(more(page)).toBeDisabled();
+  await row(page, /hip mobility/).click();
+  // Rarely used and destructive actions never get a button (the owner, 2026-12-24).
+  const names = await bar
+    .getByRole("button")
+    .evaluateAll((all) => all.map((b) => b.getAttribute("aria-label") ?? b.textContent));
+  expect(names).toEqual([
+    "Stop selecting",
+    "Add to category",
+    "Favorite",
+    "Archive",
+    "More for the selected bookmarks",
+  ]);
+  await more(page).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.locator("[role=menuitem], [role=separator]")).toHaveText([
+    "Add tag",
+    "", // the line that sets the red item apart
+    "Move to Trash",
+  ]);
+  await expect(menu.getByRole("menuitem", { name: "Move to Trash" })).toHaveAttribute(
+    "data-variant",
+    "destructive",
+  );
+  // Escape closes the menu only; the selection stays.
+  await page.keyboard.press("Escape");
+  await expect(menu).toHaveCount(0);
+  await expect(bar).toContainText("1 selected");
+});
+
 test("select two bookmarks and archive them, with Undo", async ({ page }, info) => {
   await page.goto("/");
   await startSelecting(page, info.project.name === "phone");
@@ -53,7 +101,7 @@ test("Move to Trash for the selection, and × stops selecting", async ({ page },
   await startSelecting(page, info.project.name === "phone");
   const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
   await row(page, /Gift ideas/).click();
-  await bar.getByRole("button", { name: "Move to Trash" }).click();
+  await fromMore(page, "Move to Trash");
   await expect(notice(page)).toContainText("Moved 1 bookmark to Trash");
   await expect(row(page, /Gift ideas/)).toHaveCount(0);
   await startSelecting(page, info.project.name === "phone");
@@ -77,7 +125,7 @@ test("tag the selection", async ({ page }, info) => {
   const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
   await row(page, /hip mobility/).click();
   await row(page, /Sleep spindles/).click();
-  await bar.getByRole("button", { name: "Add tag" }).click();
+  await fromMore(page, "Add tag");
   const dialog = page.getByRole("dialog", { name: "Add a tag" });
   await dialog.getByRole("textbox", { name: "Tag" }).fill("weekend");
   await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
@@ -109,7 +157,7 @@ test("Undo of Add tag keeps the tag on a bookmark that already had it", async ({
   const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
   await row(page, /homelab rack/).click();
   await row(page, /Sleep spindles/).click();
-  await bar.getByRole("button", { name: "Add tag" }).click();
+  await fromMore(page, "Add tag");
   const dialog = page.getByRole("dialog", { name: "Add a tag" });
   await dialog.getByRole("textbox", { name: "Tag" }).fill("power");
   await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
@@ -167,7 +215,7 @@ test("tapping a new tag right away shows its list once it is saved", async ({ pa
   const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
   await row(page, /hip mobility/).click();
   await row(page, /Sleep spindles/).click();
-  await bar.getByRole("button", { name: "Add tag" }).click();
+  await fromMore(page, "Add tag");
   const dialog = page.getByRole("dialog", { name: "Add a tag" });
   await dialog.getByRole("textbox", { name: "Tag" }).fill("tap-me");
   await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
@@ -233,7 +281,7 @@ test("every Select many action, and its Undo, shows at once on a slow server", a
 
   // Move to Trash: gone at once, and still gone once the server has answered.
   await pick(/Gift ideas/);
-  await bar.getByRole("button", { name: "Move to Trash" }).click();
+  await fromMore(page, "Move to Trash");
   await expect(notice(page)).toContainText("Moved 1 bookmark to Trash", AT_ONCE);
   await expect(row(page, /Gift ideas/)).toHaveCount(0, AT_ONCE);
   await notice(page).getByRole("button", { name: "Undo" }).click();
@@ -242,7 +290,7 @@ test("every Select many action, and its Undo, shows at once on a slow server", a
 
   // Add tag: the notice shows at once.
   await pick(/Sleep spindles/);
-  await bar.getByRole("button", { name: "Add tag" }).click();
+  await fromMore(page, "Add tag");
   const dialog = page.getByRole("dialog", { name: "Add a tag" });
   await dialog.getByRole("textbox", { name: "Tag" }).fill("slowtag");
   await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
@@ -257,10 +305,7 @@ test("a Select many change the server refuses goes back, with a plain-English no
   await slowServer(page, { fail: true });
   await startSelecting(page, info.project.name === "phone");
   await row(page, /Gift ideas/).click();
-  await page
-    .getByRole("toolbar", { name: "Selected bookmarks" })
-    .getByRole("button", { name: "Move to Trash" })
-    .click();
+  await fromMore(page, "Move to Trash");
   await expect(row(page, /Gift ideas/)).toHaveCount(0, AT_ONCE);
   await expect(notice(page)).toContainText("Try again", AFTER_SERVER);
   await expect(row(page, /Gift ideas/)).toBeVisible();

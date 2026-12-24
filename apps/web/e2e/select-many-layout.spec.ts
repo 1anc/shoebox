@@ -47,6 +47,11 @@ async function checkBar(page: Page, size: { width: number; height: number }, sta
     expect(b.x + b.width, `${state}: ${name} not cut off`).toBeLessThanOrEqual(
       barBox.x + barBox.width + 0.5,
     );
+    // The phone layout, also on an unfolded foldable, has targets for a thumb.
+    if (size.width < 1024) {
+      expect(b.height, `${state}: ${name} is tall enough to tap`).toBeGreaterThanOrEqual(48);
+      expect(b.width, `${state}: ${name} is wide enough to tap`).toBeGreaterThanOrEqual(48);
+    }
     // Text inside a control fits it (no clipped label).
     const clipped = await c.evaluate((el) => el.scrollWidth > el.clientWidth + 1);
     expect(clipped, `${state}: ${name}'s label fits`).toBe(false);
@@ -122,6 +127,33 @@ for (const scheme of ["light", "dark"] as const) {
       expect(meet(n, barBox), "the Undo notice covers the bar").toBe(false);
       expect(n.y).toBeGreaterThanOrEqual(0);
       expect(n.x + n.width).toBeLessThanOrEqual(size.width);
+
+      // ⋯ opens on screen, over the Undo notice: both items can be tapped.
+      await bar.getByRole("button", { name: "More for the selected bookmarks" }).click();
+      await page.waitForTimeout(300);
+      await expect(notice).toBeVisible();
+      for (const name of ["Add tag", "Move to Trash"]) {
+        const item = page.getByRole("menuitem", { name });
+        const b = await box(item, name);
+        expect(b.y, `${name} on screen`).toBeGreaterThanOrEqual(0);
+        expect(b.x + b.width, `${name} on screen`).toBeLessThanOrEqual(size.width);
+        if (size.width < 1024)
+          expect(b.height, `${name} is tall enough`).toBeGreaterThanOrEqual(48);
+        const covered = await item.evaluate((el) => {
+          const r = el.getBoundingClientRect();
+          return [0.1, 0.5, 0.9].some(
+            (f) =>
+              !el.contains(document.elementFromPoint(r.left + r.width * f, r.top + r.height / 2)),
+          );
+        });
+        expect(covered, `${name} isn't covered`).toBe(false);
+      }
+      await page.keyboard.press("Escape");
+
+      // A very long count still leaves every button whole and on the bar.
+      await bar.getByText("3 selected").evaluate((el) => (el.textContent = "1000 selected"));
+      const long = await checkBar(page, size, "1000 selected");
+      expect(long.height, "still one row").toBe(barBox.height);
     });
   }
 }

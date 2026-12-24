@@ -1,0 +1,1 @@
+- 2026-12-24 (the owner, first said on 2026-12-19 about the Vivaldi popup): Rarely used actions and destructive ones go in a ⋯ menu, never as big buttons up front when there are other actions to offer. The red item goes last, after a line. Buttons are for the actions used most.

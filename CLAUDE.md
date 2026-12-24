@@ -76,6 +76,7 @@ These rules let Shoebox be improved one piece at a time, during the phases and a
 
 ## Design rules (app-wide)
 
+- Rarely used actions and destructive ones go in a ⋯ menu, never as big buttons up front when there are other actions to offer. Only the actions used most get buttons. Check every option against these rules and `docs/design-decisions/010-general-look-and-feel/` before showing it to the owner.
 - Anything that deletes or removes (Move to Trash, Delete forever, Empty Trash, Undo an import) uses `DangerButton` and sits apart from positive buttons: red on the left, Open and Done on the right. A confirm dialog uses `DangerDialogFooter`: Cancel at the left edge, the red button at the right edge. In menus the red item goes last, after a dividing line. Details: `docs/design-decisions/010-general-look-and-feel/`.
 
 ## Decision files

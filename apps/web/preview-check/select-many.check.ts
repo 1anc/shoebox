@@ -93,7 +93,8 @@ test("Select many works on the preview", async ({ page }) => {
 
   await test.step("tag two bookmarks", async () => {
     await selectTwo();
-    await bar.getByRole("button", { name: "Add tag" }).click();
+    await bar.getByRole("button", { name: "More for the selected bookmarks" }).click();
+    await page.getByRole("menuitem", { name: "Add tag" }).click();
     const dialog = page.getByRole("dialog", { name: "Add a tag" });
     await dialog.getByRole("textbox", { name: "Tag" }).fill("check-batch");
     await dialog.getByRole("textbox", { name: "Tag" }).press("Enter");
@@ -140,7 +141,8 @@ test("Select many works on the preview", async ({ page }) => {
 
   await test.step("move two to Trash, with Undo", async () => {
     await selectTwo();
-    await bar.getByRole("button", { name: "Move to Trash" }).click();
+    await bar.getByRole("button", { name: "More for the selected bookmarks" }).click();
+    await page.getByRole("menuitem", { name: "Move to Trash" }).click();
     await expect(notice).toContainText("Moved 2 bookmarks to Trash");
     await expect(list.getByRole("listitem")).toHaveCount(1);
     const trashed = async () =>

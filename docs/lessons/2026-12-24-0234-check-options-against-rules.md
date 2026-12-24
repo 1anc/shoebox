@@ -1,0 +1,1 @@
+- **Designer, and whoever offers options:** Check every option against the design rules in `CLAUDE.md` and the owner's logged decisions before showing it. Three options for the Select many bar all broke a rule the owner had already given: rarely used and destructive actions go in the ⋯ menu (2026-12-24).
