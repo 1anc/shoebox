@@ -30,6 +30,13 @@ final class Updates {
     private Updates() {}
 
     private static final String RELEASES = "https://api.github.com/repos/1anc/shoebox/releases/tags/android-";
+    /**
+     * The same release through GitHub's plain download address. GitHub's API lets a phone
+     * that isn't signed in ask only 60 times an hour per internet address, and phone and
+     * hotel networks share one address among many people, so the app reads the small
+     * file `latest.txt` here first and asks the API only when that file is missing.
+     */
+    private static final String DOWNLOADS = "https://github.com/1anc/shoebox/releases/download/android-";
     private static final long CHECK_EVERY_MS = 60L * 60 * 1000;
     private static final long LATER_MS = 24L * 60 * 60 * 1000;
     private static final String PREFS = "updates";
@@ -73,6 +80,20 @@ final class Updates {
         return new Release(build, apkUrl);
     }
 
+    /**
+     * The build to offer from `latest.txt` (android.yml): its first line is the release
+     * notes ("Built from main, build N, ..."), its second the APK's name, which sits next to
+     * it at `folder`. Same rules as pick().
+     */
+    static Release fromLatestFile(String text, String folder, int current) {
+        if (text == null) return null;
+        String[] lines = text.trim().split("\\r?\\n");
+        if (lines.length < 2) return null;
+        String apk = lines[1].trim();
+        if (apk.isEmpty() || apk.contains("/")) return null;
+        return pick(lines[0].trim(), apk, folder + apk, current);
+    }
+
     /** Whether to ask about `build` now: not if the owner said Later to it in the last day. */
     static boolean shouldAsk(int build, int laterBuild, long laterAt, long now) {
         return build != laterBuild || now - laterAt >= LATER_MS;
@@ -102,9 +123,17 @@ final class Updates {
     }
 
     private static Release find() {
+        String folder = DOWNLOADS + BuildConfig.FLAVOR + "-latest/";
+        String latest = get(folder + "latest.txt", null);
+        if (latest != null) return fromLatestFile(latest, folder, currentBuild());
+        return findWithApi();
+    }
+
+    /** The body of `url`, or null if it isn't there or the phone is offline. */
+    private static String get(String url, String accept) {
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(RELEASES + BuildConfig.FLAVOR + "-latest").openConnection();
-            c.setRequestProperty("Accept", "application/vnd.github+json");
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            if (accept != null) c.setRequestProperty("Accept", accept);
             c.setRequestProperty("User-Agent", "Shoebox-Android");
             c.setConnectTimeout(10_000);
             c.setReadTimeout(15_000);
@@ -114,7 +143,18 @@ final class Updates {
                 byte[] buf = new byte[16_384];
                 for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n);
             }
-            JSONObject release = new JSONObject(body.toString("UTF-8"));
+            return body.toString("UTF-8");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** The older way, for a release made before latest.txt existed. */
+    private static Release findWithApi() {
+        try {
+            String body = get(RELEASES + BuildConfig.FLAVOR + "-latest", "application/vnd.github+json");
+            if (body == null) return null;
+            JSONObject release = new JSONObject(body);
             JSONArray assets = release.optJSONArray("assets");
             for (int i = 0; assets != null && i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);

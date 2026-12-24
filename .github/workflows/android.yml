@@ -140,4 +140,8 @@ jobs:
               --prerelease --target "${{ github.sha }}" \
               --title "$title, newest build from main" \
               --notes "Built from main, build ${{ github.run_number }}, talking to $talks."
+            # latest.txt: the app reads this through the plain download address, which
+            # isn't limited to 60 checks an hour like GitHub's API (Updates.java).
+            printf '%s\n%s\n' "Built from main, build ${{ github.run_number }}, talking to $talks." "$apk" > latest.txt
+            gh release upload "android-$APP-latest" latest.txt
           fi

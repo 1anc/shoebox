@@ -42,6 +42,26 @@ public class UpdatesTest {
     }
 
     @Test
+    public void readsTheLatestFileFromTheDownloadAddress() {
+        String folder = "https://github.com/1anc/shoebox/releases/download/android-live-latest/";
+        Updates.Release r = Updates.fromLatestFile(MAIN + "\nshoebox-12.apk\n", folder, 10);
+        assertEquals(12, r.build);
+        assertEquals(folder + "shoebox-12.apk", r.apkUrl);
+        assertEquals(12, Updates.fromLatestFile(MAIN + "\r\nshoebox-12.apk", folder, 10).build);
+    }
+
+    @Test
+    public void theLatestFileFollowsTheSameRules() {
+        String folder = "https://example.com/";
+        assertNull(Updates.fromLatestFile(MAIN + "\nshoebox-12.apk", folder, 12));
+        assertNull(Updates.fromLatestFile("Built from claude/x, build 12.\nshoebox-12.apk", folder, 10));
+        assertNull(Updates.fromLatestFile(MAIN + "\n../evil-12.apk/x", folder, 10));
+        assertNull(Updates.fromLatestFile(MAIN, folder, 10));
+        assertNull(Updates.fromLatestFile("", folder, 10));
+        assertNull(Updates.fromLatestFile(null, folder, 10));
+    }
+
+    @Test
     public void laterWaitsADayForThatBuildOnly() {
         long day = 24L * 60 * 60 * 1000;
         assertFalse(Updates.shouldAsk(12, 12, 1000, 1000 + day - 1));
