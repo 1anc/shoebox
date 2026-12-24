@@ -230,7 +230,13 @@ export async function seedRows(
 export async function readRows(
   ownerId: string,
   table:
-    "ai_suggestions" | "bookmark_categories" | "bookmark_tags" | "categories" | "jobs" | "tags",
+    | "ai_suggestions"
+    | "bookmark_categories"
+    | "bookmark_tags"
+    | "bookmarks"
+    | "categories"
+    | "jobs"
+    | "tags",
 ) {
   const { data, error } = await admin().from(table).select("*").eq("owner_id", ownerId);
   if (error) throw new Error(`Couldn't read ${table}: ${error.message}`);
