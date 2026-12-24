@@ -344,7 +344,13 @@ test.describe("categories in the sidebar (spec 4.1)", () => {
   });
 });
 
-test("a new category offers Choose icon, with Skip (spec 2.1)", async ({ page }) => {
+test("a new category offers Choose icon, with Skip (spec 2.1)", async ({ page }, info) => {
+  // Its own copy of the test library, which keeps the category it makes.
+  await page
+    .context()
+    .addCookies([
+      { name: "shoebox-test", value: `${info.testId}-${info.retry}`, url: "http://localhost:3100" },
+    ]);
   await page.goto("/");
   await page.getByRole("button", { name: /sourdough starter/ }).click();
   const panel = page.getByRole("region", { name: "Bookmark" });

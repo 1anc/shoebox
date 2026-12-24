@@ -37,6 +37,37 @@ export async function approveSuggestions(ids: string[]): Promise<Result & { done
   return { ok: true, done };
 }
 
+/**
+ * Marks "+ new" suggestions as approved once the category picker has made the
+ * category and put the bookmark in it (spec 2.1). Only the suggestion
+ * changes: the bookmark's categories stay as the owner last left them.
+ */
+export async function markApproved(
+  made: { suggestionId: string; categoryId: string }[],
+): Promise<Result> {
+  const supabase = await createSupabase();
+  if (!supabase) return TEST() ? { ok: true } : notSetUp;
+  let ok = true;
+  for (const { suggestionId, categoryId } of made) {
+    const { error } = await supabase
+      .from("ai_suggestions")
+      .update({
+        status: "approved",
+        decided_at: new Date().toISOString(),
+        target_category_id: categoryId,
+      })
+      .eq("id", suggestionId)
+      .eq("kind", "category")
+      .eq("status", "pending");
+    if (error) {
+      ok = false;
+      console.error("Couldn't mark a suggestion as approved", error.message);
+    }
+  }
+  revalidatePath("/", "layout");
+  return ok ? { ok } : { ok, error: "Couldn't update Review. Try again there." };
+}
+
 /** Undo for Approve: takes the bookmarks back out, and the suggestions wait again. */
 export async function undoApprovals(ids: string[]): Promise<Result> {
   const supabase = await createSupabase();

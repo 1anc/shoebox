@@ -64,7 +64,10 @@ export function CategoryPickerDialog({
     return { id: made.category.id };
   }
 
-  const parent = created?.parent_id ? all.find((c) => c.id === created.parent_id) : undefined;
+  // Only while it is ticked, and gone if the server refused it.
+  const made =
+    created && picked.includes(created.id) ? all.find((c) => c.id === created.id) : undefined;
+  const parent = made?.parent_id ? all.find((c) => c.id === made.parent_id) : undefined;
   const guesses = useCategoryGuesses(bookmarkId, title, all, open);
   const suggested = guesses.filter((id) => !offered.includes(id));
 
@@ -77,7 +80,8 @@ export function CategoryPickerDialog({
         onClose();
       }}
     >
-      <DialogContent>
+      {/* Held at the top, so it grows downwards and the chips stay under the finger. */}
+      <DialogContent className="top-space-16 translate-y-0">
         <DialogHeader>
           <DialogTitle>Categories</DialogTitle>
           <DialogDescription>
@@ -99,16 +103,12 @@ export function CategoryPickerDialog({
           onIdeaSkipped={onIdeaSkipped}
           onCreate={create}
         />
-        {created ? (
+        {made ? (
           <p className="type-small flex min-w-0 items-center gap-space-2 text-ink-2" role="status">
             <span className="min-w-0 flex-1 wrap-break-word">
-              Created “{created.name}”{parent ? ` in ${parent.name}` : ""}
+              Created “{made.name}”{parent ? ` in ${parent.name}` : ""}
             </span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => manage.chooseIconAfterCreate(created)}
-            >
+            <Button size="sm" variant="outline" onClick={() => manage.chooseIconAfterCreate(made)}>
               Choose icon
             </Button>
           </p>

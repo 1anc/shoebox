@@ -12,6 +12,7 @@ import { readRows, resetTestUser, seedCategories, seedRows, signInPath } from ".
 const FOOD = "00000000-0000-4000-8000-00000000b001";
 const BOOKMARK = "00000000-0000-4000-8000-00000000b101";
 const IDEA = "00000000-0000-4000-8000-00000000b201";
+const OTHER_IDEA = "00000000-0000-4000-8000-00000000b202";
 
 test("the picker adds a suggested new category", async ({ page }) => {
   const owner = await resetTestUser();
@@ -34,6 +35,16 @@ test("the picker adds a suggested new category", async ({ page }) => {
       proposed_name: "Check Croissants",
       proposed_parent_id: FOOD,
       confidence: 0.9,
+      reason: "Check reason",
+      model: "preview-check",
+    },
+    {
+      id: OTHER_IDEA,
+      kind: "category",
+      bookmark_id: BOOKMARK,
+      proposed_name: "Check Pastry",
+      proposed_parent_id: null,
+      confidence: 0.8,
       reason: "Check reason",
       model: "preview-check",
     },
@@ -78,9 +89,22 @@ test("the picker adds a suggested new category", async ({ page }) => {
       expect.objectContaining({
         bookmark_id: BOOKMARK,
         category_id: category!.id,
+        added_by: "ai",
         deleted_at: null,
       }),
     );
     await expect(panel.getByText("Check Croissants")).toBeVisible();
+  });
+
+  await test.step("× skips it for good", async () => {
+    await panel.getByRole("button", { name: "Change" }).click();
+    await picker.getByRole("button", { name: /Skip new category Check Pastry/ }).click();
+    await expect
+      .poll(
+        async () =>
+          (await readRows(owner, "ai_suggestions")).find((s) => s.id === OTHER_IDEA)?.status,
+        { timeout: 15_000 },
+      )
+      .toBe("rejected");
   });
 });

@@ -73,6 +73,7 @@ test("taken back before closing, the new category goes and the suggestion waits"
   const made = picker.getByRole("button", { name: "Homelab › Power backup" });
   await made.click();
   await expect(made).toHaveAttribute("aria-pressed", "false");
+  await expect(picker.getByRole("status")).toHaveCount(0);
   await picker.getByRole("button", { name: "Done" }).click();
   await expect(page.getByRole("region", { name: "Bookmark" })).not.toContainText("Power backup");
   await reopen(page);
@@ -98,6 +99,54 @@ test("× skips a suggested new category at once, and a refusal brings it back", 
   await expect(picker.getByRole("button", { name: "Browse all" })).toBeVisible();
   await page.waitForTimeout(500);
   await expect(idea).toHaveCount(0);
+});
+
+test("after the server refuses, the rest of the choices still go through", async ({ page }) => {
+  await page.goto("/");
+  const picker = await openPicker(page);
+  const idea = picker.getByRole("button", { name: IDEA });
+  await slowServer(page, { fail: true });
+  await idea.click();
+  await expect(picker.getByRole("status")).toBeVisible(AT_ONCE);
+  // The new category goes again, with its "Created" line, and can be tried again.
+  await expect(idea).toBeVisible(AFTER_SERVER);
+  await expect(picker.getByRole("status")).toHaveCount(0);
+
+  await page.context().clearCookies({ name: "shoebox-fail" });
+  await page.context().clearCookies({ name: "shoebox-slow" });
+  await idea.click();
+  await picker.getByRole("button", { name: "Travel" }).click();
+  const sent = page.waitForRequest(
+    (r) => r.method() === "POST" && (r.postData() ?? "").includes('"travel"'),
+  );
+  await picker.getByRole("button", { name: "Done" }).click();
+  // The bookmark's id, then exactly three categories: none that was refused.
+  const [, ids] = JSON.parse((await sent).postData()!) as [string, string[]];
+  expect(ids).toHaveLength(3);
+  const panel = page.getByRole("region", { name: "Bookmark" });
+  await expect(panel.getByText("Power backup")).toBeVisible();
+  await expect(panel.getByText("Travel")).toBeVisible();
+});
+
+test("long names stay inside, and nothing moves when one is added", async ({ page }) => {
+  const name = "Backup power, batteries and generators for the whole house and garden shed";
+  await page.route("**/api/category-ideas/*", (route) =>
+    route.fulfill({ json: { ideas: [{ id: "long", name, parentId: "homelab" }] } }),
+  );
+  await page.setViewportSize({ width: 320, height: 700 });
+  await page.goto("/");
+  const picker = await openPicker(page);
+  const idea = picker.getByRole("button", { name: new RegExp(`Add new category ${name}`) });
+  await expect(idea).toHaveAttribute("title", "New category in Homelab · tap to add");
+  const inside = () => picker.evaluate((el) => el.scrollWidth - el.clientWidth);
+  expect(await inside()).toBeLessThanOrEqual(0);
+  const browse = picker.getByRole("button", { name: "Browse all" });
+  await page.waitForTimeout(300);
+  const before = await browse.boundingBox();
+  await idea.click();
+  await expect(picker.getByRole("status")).toBeVisible();
+  expect(await inside()).toBeLessThanOrEqual(0);
+  expect((await browse.boundingBox())!.y).toBe(before!.y);
 });
 
 test("typing part of its name finds a suggested new category", async ({ page }) => {

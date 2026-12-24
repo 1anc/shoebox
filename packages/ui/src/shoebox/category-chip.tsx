@@ -86,7 +86,8 @@ export function CategoryChip({
         className={touch(
           cn(
             "mx-space-1 grid shrink-0 place-items-center rounded-full opacity-70 hover:bg-surface-sunken hover:opacity-100",
-            size === "md" ? "size-space-6" : "size-space-4",
+            // Two buttons in one chip: the × reaches a little further out than it looks.
+            size === "md" ? "size-chip-xs after:-inset-x-space-2" : "size-space-4",
           ),
         )}
       >

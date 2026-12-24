@@ -37,7 +37,7 @@ export function Chip({
       data-variant={variant}
       className={cn(
         // A 44px invisible touch area around the smaller visible chip.
-        "relative inline-flex shrink-0 items-center gap-space-1 rounded-md border whitespace-nowrap transition-[background-color,border-color,transform] duration-(--dur-fast) after:absolute after:-inset-x-0.5 active:scale-96",
+        "relative inline-flex max-w-full shrink-0 items-center gap-space-1 rounded-md border whitespace-nowrap transition-[background-color,border-color,transform] duration-(--dur-fast) after:absolute after:-inset-x-0.5 active:scale-96",
         "focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:outline-none",
         quiet
           ? "type-small h-chip-sm px-space-2 font-medium after:inset-y-[calc((var(--chip-h-sm)-var(--row-min))/2)]"
@@ -55,7 +55,7 @@ export function Chip({
       {...rest}
     >
       {icon ? <Icon icon={icon} size={quiet ? "sm" : "md"} /> : null}
-      <span>{label}</span>
+      <span className="truncate">{label}</span>
       {count !== undefined ? (
         <span className={cn("numbers-tabular font-normal", selected ? "opacity-80" : "text-ink-3")}>
           {count}

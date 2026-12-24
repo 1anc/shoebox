@@ -4,7 +4,7 @@ import { Inbox, Plus } from "lucide-react";
 import { useRef, useState } from "react";
 import { CategoryLabel } from "@shoebox/ui/shoebox/category-label";
 import { Chip } from "@shoebox/ui/shoebox/chip";
-import { approveSuggestions } from "../review/actions";
+import { markApproved } from "../review/actions";
 import { setBookmarkCategories } from "./category-actions";
 import { useManage } from "./category-manager";
 import { CategoryPickerDialog } from "./category-picker-dialog";
@@ -40,7 +40,7 @@ export function CategoryEditor({
   const [picked, setPicked] = useState<string[]>(current);
 
   const manage = useManage();
-  const { ideas, skip, settle } = useNewCategoryIdeas(b.id, categories, open);
+  const { ideas, skip } = useNewCategoryIdeas(b.id, categories, open);
   // The ideas added while the picker is open: which category each one made.
   const added = useRef(new Map<string, string>());
 
@@ -52,29 +52,34 @@ export function CategoryEditor({
 
   function finish() {
     setOpen(false);
-    const approved: string[] = [];
-    for (const [ideaId, categoryId] of added.current) {
-      if (picked.includes(categoryId)) approved.push(ideaId);
+    // A new category the server refused is gone again: its id must not hold up the rest.
+    const chosen = picked.flatMap((id) => categories.find((c) => c.id === id) ?? []);
+    const ids = chosen.map((c) => c.id);
+    const made: { suggestionId: string; categoryId: string }[] = [];
+    for (const [suggestionId, categoryId] of added.current) {
+      if (ids.includes(categoryId)) made.push({ suggestionId, categoryId });
       else {
-        const made = categories.find((c) => c.id === categoryId);
-        if (made && !categories.some((c) => c.parent_id === categoryId)) manage.takeBack(made);
+        const unwanted = categories.find((c) => c.id === categoryId);
+        const empty = !categories.some((c) => c.parent_id === categoryId);
+        if (unwanted && empty) manage.takeBack(unwanted);
       }
     }
-    settle(approved);
-    const same = picked.length === current.length && picked.every((id) => current.includes(id));
+    const same = ids.length === current.length && ids.every((id) => current.includes(id));
     if (same) return;
-    const ids = picked;
-    const chosen = ids.flatMap((id) => {
-      const c = categories.find((x) => x.id === id);
-      return c ? [{ id: c.id, name: c.name, icon: c.icon }] : [];
-    });
     act({
-      change: { id: b.id, set: { categories: chosen } },
+      change: {
+        id: b.id,
+        set: { categories: chosen.map((c) => ({ id: c.id, name: c.name, icon: c.icon })) },
+      },
       run: async () => {
-        const done = await setBookmarkCategories(b.id, ids);
+        const done = await setBookmarkCategories(
+          b.id,
+          ids,
+          made.map((m) => m.categoryId),
+        );
         // The bookmark is in the category by now, so a refusal here only
         // leaves the suggestion waiting in Review: nothing to put back.
-        if (done.ok && approved.length) await approveSuggestions(approved).catch(() => null);
+        if (done.ok && made.length) await markApproved(made).catch(() => null);
         return done;
       },
     });

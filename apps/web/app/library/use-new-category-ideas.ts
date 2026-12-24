@@ -22,8 +22,8 @@ export function useNewCategoryIdeas(
 ) {
   const say = useUndo();
   const [known, setKnown] = useState<{ bookmarkId: string; ideas: NewCategoryIdea[] } | null>(null);
-  // Decided here, so not offered again even if an older answer still has them.
-  const [decided, setDecided] = useState<string[]>([]);
+  // Skipped here, so not offered again even if an older answer still has them.
+  const [skipped, setSkipped] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -32,7 +32,7 @@ export function useNewCategoryIdeas(
       .then((r) => (r.ok ? (r.json() as Promise<{ ideas: NewCategoryIdea[] }>) : null))
       .catch(() => null)
       .then((answer) => {
-        if (answer && !stop) setKnown({ bookmarkId, ideas: answer.ideas });
+        if (Array.isArray(answer?.ideas) && !stop) setKnown({ bookmarkId, ideas: answer.ideas });
       });
     return () => {
       stop = true;
@@ -42,7 +42,7 @@ export function useNewCategoryIdeas(
   const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
   const ideas = (known?.bookmarkId === bookmarkId ? known.ideas : []).filter(
     (idea) =>
-      !decided.includes(idea.id) &&
+      !skipped.includes(idea.id) &&
       (idea.parentId === null || categories.some((c) => c.id === idea.parentId)) &&
       !categories.some((c) => c.parent_id === idea.parentId && same(c.name, idea.name)),
   );
@@ -51,18 +51,14 @@ export function useNewCategoryIdeas(
     ideas,
     /** Skips one: it goes at once, and comes back with a notice if the server refuses. */
     async skip(id: string) {
-      setDecided((d) => [...d, id]);
+      setSkipped((s) => [...s, id]);
       const done = await whileSaving(() => skipSuggestions([id])).catch(() => ({
         ok: false as const,
         error: unreachable,
       }));
       if (done.ok) return;
-      setDecided((d) => d.filter((x) => x !== id));
+      setSkipped((s) => s.filter((x) => x !== id));
       say({ text: done.error });
-    },
-    /** These were added to the bookmark, so they are not offered again. */
-    settle(ids: string[]) {
-      if (ids.length) setDecided((d) => [...d, ...ids]);
     },
   };
 }

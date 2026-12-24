@@ -19,17 +19,20 @@ export async function GET(_request: NextRequest, { params }: { params: Promise<{
   }
   const { data, error } = await supabase
     .from("ai_suggestions")
-    .select("id, proposed_name, proposed_parent_id")
+    .select("id, proposed_name, proposed_parent_id, target:target_category_id (deleted_at)")
     .eq("bookmark_id", id)
     .eq("kind", "category")
     .eq("status", "pending")
-    .is("target_category_id", null)
     .not("proposed_name", "is", null)
     .order("confidence", { ascending: false });
   if (error) return answer(502, null);
   return answer(
     200,
-    data.map((s) => ({ id: s.id, name: s.proposed_name ?? "", parentId: s.proposed_parent_id })),
+    // One whose category was made by now is an existing category, not a new
+    // one, unless that category went to Trash (Undo in Review does that).
+    data
+      .filter((s) => !s.target || s.target.deleted_at)
+      .map((s) => ({ id: s.id, name: s.proposed_name ?? "", parentId: s.proposed_parent_id })),
   );
 }
 

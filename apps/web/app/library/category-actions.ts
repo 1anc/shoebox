@@ -62,6 +62,8 @@ export async function createCategory(
 export async function setBookmarkCategories(
   bookmarkId: string,
   categoryIds: string[],
+  /** Those of them that came from an AI suggestion the owner added, so they are recorded as such. */
+  suggested: string[] = [],
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createSupabase();
   if (!supabase) {
@@ -97,7 +99,7 @@ export async function setBookmarkCategories(
       added.map((category_id) => ({
         bookmark_id: bookmarkId,
         category_id,
-        added_by: "user" as const,
+        added_by: suggested.includes(category_id) ? ("ai" as const) : ("user" as const),
         added_at: new Date().toISOString(),
         deleted_at: null,
       })),

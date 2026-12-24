@@ -17,7 +17,7 @@ import {
   SquareCheckBig,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
 import { cn } from "../lib/utils";
@@ -73,6 +73,7 @@ export function CategoryPicker({
   const [choosingParent, setChoosingParent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const [chipOrder, setChipOrder] = useState<string[]>(() => [
     ...new Set([...picked, ...suggested, ...ideas.map(ideaKey)]),
   ]);
@@ -113,6 +114,13 @@ export function CategoryPicker({
     onPickedChange([...picked, made.id]);
     onIdeaAdded?.(idea.id, made.id);
     setQuery("");
+    keepFocus();
+  }
+
+  // The pressed chip goes away. Focus stays in the picker, so the keyboard
+  // carries on from here, and not on the search box, which opens a phone's keyboard.
+  function keepFocus() {
+    root.current?.focus();
   }
 
   const ideaChip = (idea: NewCategoryIdea) => (
@@ -123,7 +131,10 @@ export function CategoryPicker({
       suggestion="new"
       size="md"
       onAdd={() => void addIdea(idea)}
-      onRemove={() => onIdeaSkipped?.(idea.id)}
+      onRemove={() => {
+        onIdeaSkipped?.(idea.id);
+        keepFocus();
+      }}
     />
   );
 
@@ -135,6 +146,22 @@ export function CategoryPicker({
   const canCreate = typed !== "" && !hasExactName(typed, categories);
   // A new category can go at the top or inside anything not already at the deepest level.
   const parents = all.filter((n) => n.depth < MAX_DEPTH);
+
+  // While searching, each says where it would go, next to "Create" for the top level.
+  const foundIdeas = ideasFound.length ? (
+    <ul aria-label="Suggested new categories" className="flex flex-col gap-space-2 pb-space-2">
+      {ideasFound.map((idea) => (
+        <li key={idea.id} className="flex min-w-0 items-center gap-space-2">
+          {ideaChip(idea)}
+          {idea.parentId ? (
+            <span className="type-small min-w-0 truncate text-ink-3">
+              in {byId.get(idea.parentId)?.path}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  ) : null;
 
   const problemLine = problem ? (
     <p role="alert" className="type-small text-danger">
@@ -202,8 +229,9 @@ export function CategoryPicker({
 
   if (browsing) {
     return (
-      <div className="flex flex-col gap-space-3">
+      <div ref={root} tabIndex={-1} className="flex min-w-0 flex-col gap-space-3 outline-none">
         {search}
+        {foundIdeas}
         <CategoryTree
           tree={buildTree(categories)}
           query={typed}
@@ -228,13 +256,11 @@ export function CategoryPicker({
   const chipIds = [...new Set([...chipOrder, ...joining])];
   const ideaByKey = new Map(ideas.map((idea) => [ideaKey(idea), idea]));
   return (
-    <div className="flex flex-col gap-space-3">
+    <div ref={root} tabIndex={-1} className="flex min-w-0 flex-col gap-space-3 outline-none">
       {search}
       {typed ? (
         <div className="flex flex-col">
-          {ideasFound.length ? (
-            <div className="flex flex-wrap gap-space-2 pb-space-2">{ideasFound.map(ideaChip)}</div>
-          ) : null}
+          {foundIdeas}
           {createRow}
           <ul aria-label="Matching categories" className="flex flex-col">
             {found.map((n) => (
