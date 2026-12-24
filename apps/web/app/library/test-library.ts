@@ -104,6 +104,8 @@ type TestChange = {
   tags?: LibraryBookmark["tags"];
   /** The bookmark's categories after changing them in the picker. */
   categories?: LibraryBookmark["categories"];
+  /** The bookmark's note after "+ New" added to it. */
+  note?: string;
 };
 
 /**
@@ -142,6 +144,8 @@ export async function testMadeCategories(): Promise<LibraryCategory[]> {
   const scope = (await cookies()).get("shoebox-test")?.value ?? "";
   if (!scope) return [];
   let made = testMadeScopes.get(scope);
+  // A long-running test server forgets old tests' categories rather than grow.
+  if (!made && testMadeScopes.size > 200) testMadeScopes.clear();
   if (!made)
     testMadeScopes.set(scope, (made = scope.startsWith("big-") ? bigTestCategories() : []));
   return made;

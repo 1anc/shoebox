@@ -162,12 +162,11 @@ test('"+ New" shows every field from the start, and Save moves nothing', async (
   expect(Math.round(during!.y)).toBe(Math.round(before!.y));
   expect(Math.round(during!.height)).toBe(Math.round(before!.height));
 
-  // The new row in the list shows the picked category at once.
+  await expect(dialog.getByText("Saved to library")).toBeVisible(AFTER_SERVER);
+  // The new row in the list shows the picked category the moment the save answers.
   // (The list is hidden from roles while the box is open, so CSS finds the row.)
   const row = page.locator("main li").filter({ hasText: "example.com/c-loaf" });
-  await expect(row).toContainText("Travel", AT_ONCE);
-
-  await expect(dialog.getByText("Saved to library")).toBeVisible(AFTER_SERVER);
+  await expect(row).toContainText("Travel");
   // The real title and suggestions fill in below; the box's top stays put.
   await waitForAnimations(page);
   expect(Math.round((await dialog.boundingBox())!.y)).toBe(Math.round(before!.y));
@@ -176,19 +175,60 @@ test('"+ New" shows every field from the start, and Save moves nothing', async (
   await expect.poll(() => sent.some((b) => b.includes("Try the overnight method"))).toBe(true);
 });
 
-test("a text note and a Note typed beside it are both kept", async ({ page }) => {
+// Product rule 2: saving a link that's already there only ever adds to it.
+test("saving a link again adds categories and a note, and takes nothing away", async ({
+  page,
+}, info) => {
+  await page
+    .context()
+    .addCookies([
+      { name: "shoebox-test", value: `${info.testId}-${info.retry}`, url: "http://localhost:3100" },
+    ]);
   const dialog = await openNew(page);
-  const sent: string[] = [];
-  page.on("request", (r) => {
-    if (r.method() === "POST" && r.headers()["next-action"]) sent.push(r.postData() ?? "");
-  });
-  await dialog.getByRole("textbox", { name: "Link or note" }).fill("Gift ideas: a bread knife");
-  await dialog.getByRole("textbox", { name: "Note", exact: true }).fill("Ask at the market");
+  await dialog
+    .getByRole("textbox", { name: "Link or note" })
+    .fill("https://www.theperfectloaf.com/keeping-a-starter/");
+  await dialog.getByRole("button", { name: "Choose" }).click();
+  const picker = page.getByRole("dialog", { name: /categor/i });
+  await picker.getByRole("button", { name: "Homelab", exact: true }).first().click();
+  await picker.getByRole("button", { name: "Done" }).click();
+  await dialog.getByRole("textbox", { name: "Note", exact: true }).fill("Bake on Sunday");
+  await slowServer(page);
   await dialog.getByRole("button", { name: "Save" }).click();
-  await expect(dialog.getByText("Saved to library")).toBeVisible();
-  await expect
-    .poll(() => sent.some((b) => b.includes("Gift ideas: a bread knife\\n\\nAsk at the market")))
-    .toBe(true);
+  await expect(dialog.getByText("Already in your library")).toBeVisible(AFTER_SERVER);
+  // The sheet shows what it had and what was added.
+  await expect(dialog.getByRole("button", { name: /Remove .*Bread/ })).toBeVisible(AFTER_SERVER);
+  await expect(dialog.getByRole("button", { name: "Remove Homelab" })).toBeVisible();
+  await expect(dialog.getByRole("textbox", { name: "Note", exact: true })).toHaveValue(
+    "Try the fridge method in January.\n\nBake on Sunday",
+  );
+  await dialog.getByRole("button", { name: "Done" }).click();
+  const row = page.locator("main li").filter({ hasText: "keep a sourdough starter" });
+  await expect(row).toContainText("Bread", AFTER_SERVER);
+  await expect(row).toContainText("Homelab", AFTER_SERVER);
+});
+
+test("a save that fails after the box was closed says so and keeps the text", async ({ page }) => {
+  const dialog = await openNew(page);
+  await dialog.getByRole("textbox", { name: "Link or note" }).fill("https://example.com/lost");
+  await slowServer(page, { fail: true });
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/What you typed is back in "\+ New"/)).toBeVisible(AFTER_SERVER);
+  await page.context().clearCookies({ name: "shoebox-fail" });
+  const again = await openNew(page, { load: false });
+  await expect(again.getByRole("textbox", { name: "Link or note" })).toHaveValue(
+    "https://example.com/lost",
+  );
+});
+
+test("Save turns into Done without losing keyboard focus", async ({ page }) => {
+  const dialog = await openNew(page);
+  await dialog.getByRole("textbox", { name: "Link or note" }).fill("https://example.com/focus");
+  await dialog.getByRole("button", { name: "Save" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("button", { name: "Done" })).toBeFocused();
 });
 
 test("a save that fails keeps the link, the categories and the note", async ({ page }) => {

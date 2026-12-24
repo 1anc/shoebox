@@ -14,6 +14,7 @@ import { BookmarkPanel } from "./bookmark-panel";
 import { BookmarkRow } from "./bookmark-row";
 import { LibrarySearch } from "./library-search";
 import { NewDialog } from "./new-dialog";
+import { useUndo } from "./undo";
 import { narrowOnScreen } from "./narrow-on-screen";
 import { quickFilter } from "./quick-filter";
 import { CategoryMoreButton } from "./category-manager";
@@ -45,6 +46,9 @@ function onlySwitch(filters: Filters): "favorite" | "archived" | null {
  * The app's frame (spec 1b): sidebar on the left, the library in the middle,
  * the bookmark on the right. On a narrow screen the bookmark covers the list.
  */
+/** How long a just-saved row is kept at most, waiting for the server's list. */
+const JUST_SAVED_MS = 60_000;
+
 export function AppShell({
   bookmarks: fromServer,
   place = null,
@@ -109,7 +113,13 @@ export function AppShell({
   const [newOpen, setNewOpen] = useState(false);
   // A new key per opening gives "+ New" a fresh, empty box (Issue #69).
   const [newKey, setNewKey] = useState(0);
+  // What was typed in a box closed before its save failed, to start the next one with.
+  const [lostDraft, setLostDraft] = useState("");
+  const [boxDraft, setBoxDraft] = useState("");
+  const say = useUndo();
   function openNew() {
+    setBoxDraft(lostDraft);
+    setLostDraft("");
     setNewKey((k) => k + 1);
     setNewOpen(true);
   }
@@ -330,8 +340,17 @@ export function AppShell({
         open={newOpen}
         onOpenChange={setNewOpen}
         onSaved={saved}
-        onShown={(row) => setJustSaved((now) => [row, ...now.filter((j) => j.id !== row.id)])}
+        onShown={(row) => {
+          setJustSaved((now) => [row, ...now.filter((j) => j.id !== row.id)]);
+          // The server's list has it well before this; never keep one for good.
+          setTimeout(() => setJustSaved((now) => now.filter((j) => j !== row)), JUST_SAVED_MS);
+        }}
         onGone={(id) => setJustSaved((now) => now.filter((j) => j.id !== id))}
+        draft={boxDraft}
+        onLost={(text, error) => {
+          setLostDraft(text);
+          say({ text: `${error} What you typed is back in "+ New".` });
+        }}
       />
       {showPanel && active ? (
         <BookmarkPanel

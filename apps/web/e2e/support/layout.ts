@@ -16,7 +16,7 @@ export async function expectNoOverlaps(area: Locator) {
     };
     const controls = [
       ...root.querySelectorAll(
-        "button, a[href], input, textarea, select, [role=button], [role=status], [role=alert], h2, h3, label > span",
+        "button, a[href], input, textarea, select, [role=button], [role=menuitem], [role=status], [role=alert], h2, h3, p, label > span",
       ),
     ].filter(seen);
     const named = (el: Element) =>
@@ -30,7 +30,11 @@ export async function expectNoOverlaps(area: Locator) {
       if (texty(el)) {
         const range = document.createRange();
         range.selectNodeContents(el);
-        r = range.getBoundingClientRect();
+        // Words cut off with "…" count only as far as they show.
+        const words = range.getBoundingClientRect();
+        const x = Math.max(words.x, r.x);
+        const right = Math.min(words.right, r.right);
+        r = new DOMRect(x, words.y, Math.max(0, right - x), words.height);
       }
       return { x: r.x, y: r.y, width: r.width, height: r.height };
     };
@@ -40,8 +44,10 @@ export async function expectNoOverlaps(area: Locator) {
       controls: controls.map((el) => ({
         name: named(el),
         box: rect(el),
-        // Nested controls (a × inside a chip) may overlap their own parent.
-        inside: controls.filter((o) => o !== el && o.contains(el)).map(named),
+        // Nested ones (a × inside a chip) may overlap their own parent.
+        nest: controls.flatMap((o, i) =>
+          o !== el && (o.contains(el) || el.contains(o)) ? [i] : [],
+        ),
       })),
     };
   });
@@ -60,9 +66,10 @@ export async function expectNoOverlaps(area: Locator) {
     if (!within(c.box, found.area)) problems.push(`"${c.name}" sticks out of its box`);
     if (!within(c.box, found.screen)) problems.push(`"${c.name}" is cut off by the screen`);
   }
+  if (!found.controls.length) problems.push("nothing to check: no controls found");
   found.controls.forEach((a, i) => {
-    for (const b of found.controls.slice(i + 1)) {
-      if (a.inside.includes(b.name) || b.inside.includes(a.name)) continue;
+    for (const [j, b] of found.controls.entries()) {
+      if (j <= i || a.nest.includes(j)) continue;
       if (overlap(a.box, b.box)) problems.push(`"${a.name}" overlaps "${b.name}"`);
     }
   });

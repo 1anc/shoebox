@@ -17,9 +17,9 @@ import {
   DialogTitle,
 } from "@shoebox/ui/components/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@shoebox/ui/components/popover";
-import { findFirstLink } from "@shoebox/core/url";
 import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
+import { cn } from "@shoebox/ui/lib/utils";
 import { CategoryAddChip, CategoryChip } from "@shoebox/ui/shoebox/category-chip";
 import { approveSuggestions, skipSuggestions, undoApprovals } from "../review/actions";
 import { restoreBookmark, trashBookmark } from "./bookmark-actions";
@@ -27,7 +27,9 @@ import { setBookmarkCategories } from "./category-actions";
 import { categoryIcon } from "./category-icon";
 import { CategoryPickerDialog } from "./category-picker-dialog";
 import { useFrame } from "./frame";
+import { whileSaving } from "./saving";
 import {
+  addToBookmark,
   loadSaveSheet,
   setNote,
   type SheetState,
@@ -58,7 +60,10 @@ export function SaveSheet({
   onLeftWhileSaving,
   editing,
   onPicked,
+  onTrashed,
 }: {
+  /** The bookmark went to Trash from the ⋯ menu. */
+  onTrashed?: (id: string) => void;
   /** The categories ticked by hand, each time they change, so the list row can show them. */
   onPicked?: (ids: string[]) => void;
   /** Before Save: the top is the box to type in, and the button saves (all fields show from the start). */
@@ -77,7 +82,7 @@ export function SaveSheet({
   onOpenIt: () => void;
   onClose: () => void;
   /** The sheet closed before the save answered: what was picked, to send once it has. */
-  onLeftWhileSaving?: (picks: { note: string | null; categoryIds: string[] | null }) => void;
+  onLeftWhileSaving?: (picks: { note: string | null; categoryIds: string[] }) => void;
 }) {
   const { categories } = useFrame();
   const say = useUndo();
@@ -90,12 +95,17 @@ export function SaveSheet({
   const [made, setMade] = useState<SheetSuggestion[]>([]);
   // Once the owner changes categories by hand, this list is what they want.
   const [own, setOwn] = useState<string[] | null>(null);
+  // Ticked before the bookmark and its categories are known: only ever added
+  // to what it has (a link saved before keeps its categories, product rule 2).
+  const [queued, setQueued] = useState<string[]>([]);
   const [note, setNoteText] = useState<string | null>(null);
   const [picking, setPicking] = useState<string[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const savedNoteRef = useRef("");
   const typedNoteRef = useRef<string | null>(null);
   const keepRef = useRef<() => Promise<void>>(async () => {});
+  // Set once what was picked before the bookmark was known has been sent.
+  const flushedRef = useRef(false);
 
   useEffect(() => {
     if (!bookmarkId) return;
@@ -119,7 +129,7 @@ export function SaveSheet({
   }, [bookmarkId]);
 
   const server = sheet?.categoryIds ?? [];
-  const current = own ?? [...new Set([...server, ...approved])];
+  const current = own ?? [...new Set([...server, ...approved, ...queued])];
   const byId = new Map(categories.map((c) => [c.id, c]));
   // A new category made from a suggestion shows by its name until it is in the list.
   const madeShown = made.filter(
@@ -162,11 +172,12 @@ export function SaveSheet({
 
   async function change(ids: string[], before: string[] | null = own) {
     setProblem(null);
-    setOwn(ids);
     onPicked?.(ids);
-    // Still saving: the picks are sent the moment the bookmark exists.
+    // Still saving, or its categories not known yet: kept to add once they are.
+    if (!flushedRef.current) return setQueued(ids);
+    setOwn(ids);
     if (!bookmarkId) return;
-    const done = await setBookmarkCategories(bookmarkId, ids);
+    const done = await whileSaving(() => setBookmarkCategories(bookmarkId, ids));
     if (!done.ok) failed(done.error, () => setOwn(before));
   }
 
@@ -181,9 +192,10 @@ export function SaveSheet({
   useEffect(() => {
     keepRef.current = async () => {
       const text = typedNoteRef.current;
-      if (!bookmarkId || text === null || text === savedNoteRef.current) return;
+      if (!bookmarkId || !flushedRef.current) return;
+      if (text === null || text === savedNoteRef.current) return;
       savedNoteRef.current = text;
-      const done = await setNote(bookmarkId, text);
+      const done = await whileSaving(() => setNote(bookmarkId, text));
       if (!done.ok) say({ text: done.error });
     };
   }, [bookmarkId, say]);
@@ -193,35 +205,38 @@ export function SaveSheet({
     const wait = setTimeout(() => void keepRef.current(), NOTE_AFTER_MS);
     return () => clearTimeout(wait);
   }, [note]);
-  // Picked while the save was on its way: sent as soon as it has answered.
-  const ownRef = useRef(own);
+  // Picked or typed before the bookmark and its categories were known: added
+  // (never replacing anything) once they are, so what shows is what it has.
+  const queuedRef = useRef(queued);
   const leftRef = useRef(onLeftWhileSaving);
-  const idRef = useRef(bookmarkId);
-  const typedRef = useRef(typed);
   useEffect(() => {
-    ownRef.current = own;
+    queuedRef.current = queued;
     leftRef.current = onLeftWhileSaving;
-    idRef.current = bookmarkId;
-    typedRef.current = typed;
   });
   useEffect(() => {
-    if (!bookmarkId) return;
-    // A note typed before the save answered joins any text that was in the
-    // box beside the link, which the save already kept as the note.
-    const typedNote = typedNoteRef.current;
-    if (typedNote !== null) {
-      const joined = withBoxText(typedRef.current, typedNote);
-      typedNoteRef.current = joined;
+    if (!bookmarkId || !sheet || flushedRef.current) return;
+    flushedRef.current = true;
+    const id = bookmarkId;
+    const picked = queuedRef.current;
+    const typedNote = typedNoteRef.current?.trim() ? typedNoteRef.current : "";
+    const before = sheet.note;
+    if (!picked.length && !typedNote) return;
+    // Shown as its own until the server's list has them.
+    setApproved((a) => [...new Set([...a, ...picked])]);
+    setQueued([]);
+    if (typedNote) {
+      const joined = joinNotes(before, typedNote);
+      savedNoteRef.current = joined;
       setNoteText(joined);
     }
-    void keepRef.current();
-    const picked = ownRef.current;
-    if (picked) void setBookmarkCategories(bookmarkId, picked);
-  }, [bookmarkId]);
+    void whileSaving(() => addToBookmark(id, picked, typedNote)).then((done) => {
+      if (!done.ok) say({ text: done.error });
+    });
+  }, [bookmarkId, sheet, say]);
   useEffect(
     () => () => {
-      if (idRef.current) void keepRef.current();
-      else leftRef.current?.({ note: typedNoteRef.current, categoryIds: ownRef.current });
+      if (flushedRef.current) void keepRef.current();
+      else leftRef.current?.({ note: typedNoteRef.current, categoryIds: queuedRef.current });
     },
     [],
   );
@@ -229,6 +244,7 @@ export function SaveSheet({
   async function toTrash() {
     if (!bookmarkId) return;
     onClose();
+    onTrashed?.(bookmarkId);
     const done = await trashBookmark(bookmarkId);
     if (!done.ok) return say({ text: done.error });
     say({ text: "Moved to Trash", back: () => restoreBookmark(bookmarkId) });
@@ -238,33 +254,42 @@ export function SaveSheet({
   return (
     <div className="flex flex-col gap-space-4">
       <DialogHeader className="text-left">
-        <DialogTitle>New</DialogTitle>
-        {editing ? (
-          <DialogDescription className="flex items-start gap-space-2">
-            <Icon icon={Info} size="sm" className="mt-0.5 flex-none" />A link becomes a bookmark.
-            Text becomes a note.
-          </DialogDescription>
-        ) : bookmarkId === null ? (
-          <DialogDescription role="status" className="font-medium text-ink-2">
-            Saving…
-          </DialogDescription>
-        ) : already ? (
-          <DialogDescription
-            role="status"
-            className="flex items-center gap-space-1 font-medium text-ink-2"
-          >
-            <Icon icon={Check} size="sm" />
-            Already in your library
-          </DialogDescription>
-        ) : (
-          <DialogDescription
-            role="status"
-            className="flex items-center gap-space-1 font-medium text-success"
-          >
-            <Icon icon={Check} size="sm" />
-            Saved to library
-          </DialogDescription>
-        )}
+        <DialogTitle className="flex items-center gap-space-2">
+          New
+          {/* Help sits behind an ⓘ (the owner's rule), so the box doesn't
+              change height when Save swaps the line below for a status. */}
+          <Popover>
+            <PopoverTrigger
+              aria-label="About this box"
+              className="relative text-ink-3 after:absolute after:-inset-space-3"
+            >
+              <Icon icon={Info} size="sm" />
+            </PopoverTrigger>
+            <PopoverContent className="type-small font-normal">
+              A link becomes a bookmark. Text becomes a note. Both: the link is saved and the text
+              is its note. Categories and the note can be filled in before or after Save.
+            </PopoverContent>
+          </Popover>
+        </DialogTitle>
+        {/* One line, the same height in every state. */}
+        <DialogDescription
+          role="status"
+          className={cn(
+            "flex h-lh items-center gap-space-1 font-medium",
+            bookmarkId && !already ? "text-success" : "text-ink-2",
+          )}
+        >
+          {editing ? (
+            <span className="sr-only">Not saved yet</span>
+          ) : bookmarkId === null ? (
+            "Saving…"
+          ) : (
+            <>
+              <Icon icon={Check} size="sm" />
+              {already ? "Already in your library" : "Saved to library"}
+            </>
+          )}
+        </DialogDescription>
       </DialogHeader>
       {/* Less-used actions stay out of the way, left of the dialog's ×
           (the owner: no big buttons for something just saved). */}
@@ -303,7 +328,7 @@ export function SaveSheet({
           <Textarea
             aria-label="Link or note"
             placeholder="Paste a link or start writing"
-            className="min-h-16"
+            className="h-16 resize-none"
             rows={2}
             value={editing.text}
             onChange={(e) => editing.onText(e.target.value)}
@@ -320,7 +345,7 @@ export function SaveSheet({
           ) : null}
         </div>
       ) : (
-        <div className="flex min-h-16 flex-col justify-center rounded-md border border-line px-space-3 py-space-2">
+        <div className="flex h-16 flex-col justify-center overflow-hidden rounded-md border border-line px-space-3 py-space-2">
           <p className="type-title truncate">{title}</p>
           {sheet?.siteName || hostOf(typed) ? (
             <p className="type-small truncate text-ink-2">{sheet?.siteName || hostOf(typed)}</p>
@@ -405,20 +430,17 @@ export function SaveSheet({
       </label>
 
       <DialogFooter className="flex-row justify-end">
-        {editing ? (
-          <Button disabled={!editing.text.trim()} onClick={editing.onSave}>
-            Save
-          </Button>
-        ) : (
-          <Button
-            onClick={() => {
-              void keepRef.current();
-              onClose();
-            }}
-          >
-            Done
-          </Button>
-        )}
+        {/* One button that turns from Save into Done, so keyboard focus stays on it. */}
+        <Button
+          disabled={editing ? !editing.text.trim() : false}
+          onClick={() => {
+            if (editing) return editing.onSave();
+            void keepRef.current();
+            onClose();
+          }}
+        >
+          {editing ? "Save" : "Done"}
+        </Button>
       </DialogFooter>
 
       <CategoryPickerDialog
@@ -468,16 +490,7 @@ function hostOf(text: string) {
   }
 }
 
-/**
- * The note to keep when a Note was typed before the save answered. The save
- * already kept the box's own text as the note (all of it for a text note, the
- * words beside the link otherwise), so that comes first and neither is lost.
- */
-export function withBoxText(boxText: string, note: string): string {
-  const found = findFirstLink(boxText);
-  const beside = found
-    ? (boxText.slice(0, found.start) + boxText.slice(found.end)).trim()
-    : boxText.trim();
-  if (!beside || !note.trim()) return note.trim() ? note : beside;
-  return `${beside}\n\n${note}`;
+/** A note with more added after it, a blank line between, as the server keeps it. */
+function joinNotes(before: string, more: string): string {
+  return before.trim() ? `${before.trimEnd()}\n\n${more.trim()}` : more.trim();
 }

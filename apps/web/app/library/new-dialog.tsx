@@ -1,12 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog, DialogContent } from "@shoebox/ui/components/dialog";
 import { saveNew } from "./actions";
-import { setBookmarkCategories } from "./category-actions";
-import { setNote } from "./save-sheet-actions";
+import { addToBookmark } from "./save-sheet-actions";
 import { whileSaving } from "./saving";
-import { SaveSheet, withBoxText } from "./save-sheet";
+import { SaveSheet } from "./save-sheet";
 import { justSavedRow } from "./just-saved";
 import { useFrame } from "./frame";
 import type { LibraryBookmark } from "./types";
@@ -21,21 +20,33 @@ type NewDialogProps = {
    * which counts as opening it (spec 6.2); a new save showing itself doesn't.
    */
   onSaved: (id: string, openedExisting?: boolean) => void;
-  /** Called with the new bookmark's row the moment Save is pressed (Issue #114, pattern 14). */
+  /** Called with the new bookmark's row the moment the save answers (Issue #114, pattern 14). */
   onShown?: (row: LibraryBookmark) => void;
-  /** Takes a row shown by `onShown` back out: replaced by the saved one, or the save failed. */
+  /** Takes a row shown by `onShown` back out: it went to Trash. */
   onGone?: (id: string) => void;
+  /** What was typed when the box last closed on a save that then failed, to start with. */
+  draft?: string;
+  /** The box was closed and then its save failed: keep the text and say so (pattern 14). */
+  onLost?: (text: string, error: string) => void;
 };
 
 /**
- * "+ New" (spec 1b, NAV-1): one box for a link, a note, or both. The app
- * works out which (prototype: the "New" sheet).
+ * "+ New" (spec 1b, NAV-1, NAV-3): one box for a link, a note, or both. The
+ * app works out which. Categories and a Note can be filled in before Save,
+ * and Save changes only the status line (the owner: nothing jumps).
  */
-export function NewDialog({ open, onOpenChange, onSaved, onShown, onGone }: NewDialogProps) {
-  const [text, setText] = useState("");
+export function NewDialog({
+  open,
+  onOpenChange,
+  onSaved,
+  onShown,
+  onGone,
+  draft = "",
+  onLost,
+}: NewDialogProps) {
+  const [text, setText] = useState(draft);
   const [error, setError] = useState<string | null>(null);
-  // The box turns into the save sheet the moment Save is pressed (spec 2.1,
-  // pattern 14): `saving` until the server answers, then the saved id.
+  // `saving` until the server answers, then the saved id (pattern 14).
   const [saved, setSaved] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [wasThere, setWasThere] = useState(false);
@@ -43,10 +54,17 @@ export function NewDialog({ open, onOpenChange, onSaved, onShown, onGone }: NewD
   // The shell gives the box a new key each time it opens, so it starts empty
   // with a new id (Issue #69).
   const [clientSaveId] = useState(() => crypto.randomUUID());
-  // Picked on the sheet, then closed before the save answered: sent after it.
   const { categories } = useFrame();
   // Ticked on the sheet: the list row shows them as soon as it is there.
   const pickedRef = useRef<string[]>([]);
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  });
+  // The box closed before the bookmark was known: what to add once it is.
+  const leftRef = useRef<{ note: string | null; categoryIds: string[] } | null>(null);
+  const savedRef = useRef<string | null>(null);
+
   function rowFor(id: string) {
     const row = justSavedRow(text, id);
     if (!row) return null;
@@ -56,25 +74,27 @@ export function NewDialog({ open, onOpenChange, onSaved, onShown, onGone }: NewD
     });
     return { ...row, categories: picked };
   }
-  const leftRef = useRef<{ note: string | null; categoryIds: string[] | null } | null>(null);
 
-  async function save(event?: React.FormEvent) {
-    event?.preventDefault();
+  function addLeft(id: string) {
+    const left = leftRef.current;
+    leftRef.current = null;
+    if (!left || (!left.categoryIds.length && !left.note?.trim())) return;
+    void whileSaving(() => addToBookmark(id, left.categoryIds, left.note ?? ""));
+  }
+
+  async function save() {
     if (!text.trim() || saving) return;
-    const waitingId = `saving-${clientSaveId}`;
-    const waitingRow = rowFor(waitingId);
     setError(null);
     setSaving(true);
-    if (waitingRow) onShown?.(waitingRow);
     const result = await whileSaving(() => saveNew(text, clientSaveId)).catch(() => ({
       ok: false as const,
       error: "Couldn't save. Check your connection and try again.",
     }));
-    onGone?.(waitingId);
     setSaving(false);
     if (!result.ok) {
-      // Back to the box with the text as typed, so nothing is lost.
-      setSaved(null);
+      // Back to the box with everything as it was, so nothing is lost; or,
+      // if the box was closed meanwhile, say so and keep the text for next time.
+      if (!openRef.current) onLost?.(text, result.error);
       setError(result.error);
       return;
     }
@@ -83,16 +103,16 @@ export function NewDialog({ open, onOpenChange, onSaved, onShown, onGone }: NewD
       const row = rowFor(result.id);
       if (row) onShown?.(row);
     }
+    savedRef.current = result.id;
     setSaved(result.id);
-    const left = leftRef.current;
-    if (left?.note) void setNote(result.id, withBoxText(text, left.note));
-    if (left?.categoryIds) void setBookmarkCategories(result.id, left.categoryIds);
+    addLeft(result.id);
   }
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* Held at the top, not centred, so text filling in below never moves it. */}
-      <DialogContent className="top-space-16 grid-cols-[minmax(0,1fr)] translate-y-0">
+      {/* Held near the top, not centred, so text filling in below never moves
+          it; it scrolls inside when it is taller than a small screen. */}
+      <DialogContent className="top-(--dialog-top) max-h-(--dialog-max-h) grid-cols-[minmax(0,1fr)] translate-y-0 overflow-y-auto">
         <SaveSheet
           bookmarkId={saved}
           typed={text}
@@ -112,14 +132,15 @@ export function NewDialog({ open, onOpenChange, onSaved, onShown, onGone }: NewD
             if (saved) onSaved(saved, wasThere);
           }}
           onClose={() => onOpenChange(false)}
+          onTrashed={(id) => onGone?.(id)}
           onPicked={(ids) => {
             pickedRef.current = ids;
-            const id = saved ?? (saving ? `saving-${clientSaveId}` : null);
-            const row = id && !wasThere ? rowFor(id) : null;
+            const row = saved && !wasThere ? rowFor(saved) : null;
             if (row) onShown?.(row);
           }}
           onLeftWhileSaving={(picks) => {
             leftRef.current = picks;
+            if (savedRef.current) addLeft(savedRef.current);
           }}
         />
       </DialogContent>
