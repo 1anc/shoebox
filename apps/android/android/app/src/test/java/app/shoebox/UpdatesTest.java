@@ -13,6 +13,13 @@ public class UpdatesTest {
     private static final String URL = "https://example.com/shoebox-12.apk";
 
     @Test
+    public void looksForUpdatesOnGitHub() {
+        // Only the emulator's update test build may look elsewhere (build.gradle, updateCheck).
+        assertEquals("https://github.com/1anc/shoebox/releases/download/android-", BuildConfig.UPDATE_DOWNLOADS);
+        assertEquals("https://api.github.com/repos/1anc/shoebox/releases/tags/android-", BuildConfig.UPDATE_API);
+    }
+
+    @Test
     public void readsTheBuildNumberFromTheApkName() {
         assertEquals(12, Updates.buildOfApk("shoebox-12.apk"));
         assertEquals(12, Updates.buildOfApk("shoebox-test-12.apk"));

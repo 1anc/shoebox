@@ -46,7 +46,9 @@ export function UndoNotice({
       role="status"
       aria-live="polite"
       className={cn(
-        "fixed bottom-space-4 left-1/2 z-(--z-toast) -translate-x-1/2",
+        // Centred between both edges and as wide as its text, so a short
+        // message doesn't wrap onto three lines on a narrow phone.
+        "fixed inset-x-space-4 bottom-space-4 z-(--z-toast) mx-auto w-fit",
         !text && "sr-only",
         className,
       )}
