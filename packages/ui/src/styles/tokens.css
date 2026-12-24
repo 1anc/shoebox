@@ -25,12 +25,12 @@
   color-scheme: light dark;
 
   /* ---------- 1. Knobs ---------- */
-  --brand-hue: 165; /* 0-360: the accent colour family (165 = the logo lid's deep green) */
-  --brand-chroma: 0.11; /* 0-0.3: how vivid the accent is */
-  --roundness: 1; /* 0.5 = sharper, 1.5 = rounder */
-  --density: 0.8; /* spacing dial: 0.7 = tight, 1 = roomy */
-  --neutral-hue: 85; /* tint of the greys: 85 = warm, 255 = cool */
-  --neutral-tint: 0; /* 0 = pure grey, 1 = slight tint, 2 = more */
+  --brand-hue: 165;          /* 0-360: the accent colour family (165 = the logo lid's deep green) */
+  --brand-chroma: 0.11;      /* 0-0.3: how vivid the accent is */
+  --roundness: 1;            /* 0.5 = sharper, 1.5 = rounder */
+  --density: 0.8;            /* spacing dial: 0.7 = tight, 1 = roomy */
+  --neutral-hue: 85;         /* tint of the greys: 85 = warm, 255 = cool */
+  --neutral-tint: 0;         /* 0 = pure grey, 1 = slight tint, 2 = more */
 
   /* ---------- 2. Primitives ---------- */
   /* Neutrals: very slightly warm, so white never feels clinical */
@@ -68,26 +68,26 @@
      has its own steps). Series keep this order, a category keeps its
      colour when the range changes, and anything past the named series is
      grey "Other". The owner chose this set over a brighter one (13 Dec 2026). */
-  --series-1: light-dark(#4576b4, #5788c7); /* slate blue */
-  --series-2: light-dark(#d1ac5a, #b7933f); /* sand */
-  --series-3: light-dark(#8c5087, #9b5896); /* plum */
-  --series-4: light-dark(#60ba8d, #50b584); /* sage */
-  --series-5: light-dark(#bc634d, #be563d); /* clay */
-  --series-6: light-dark(#2ba9c2, #21a3bc); /* teal */
-  --series-7: light-dark(#685e9e, #857bbe); /* violet */
-  --series-8: light-dark(#bb5757, #cf6968); /* brick: only as the "archived" side of a split */
+  --series-1: light-dark(#4576b4, #5788c7);  /* slate blue */
+  --series-2: light-dark(#d1ac5a, #b7933f);  /* sand */
+  --series-3: light-dark(#8c5087, #9b5896);  /* plum */
+  --series-4: light-dark(#60ba8d, #50b584);  /* sage */
+  --series-5: light-dark(#bc634d, #be563d);  /* clay */
+  --series-6: light-dark(#2ba9c2, #21a3bc);  /* teal */
+  --series-7: light-dark(#685e9e, #857bbe);  /* violet */
+  --series-8: light-dark(#bb5757, #cf6968);  /* brick: only as the "archived" side of a split */
   --series-other: light-dark(var(--n-300), var(--n-600));
-  --on-series: var(--n-0); /* text on a filled chart mark */
+  --on-series: var(--n-0);                   /* text on a filled chart mark */
   /* Chart geometry (Insights). Marks are thin, with a 2px gap between fills. */
-  --chart-h: 160px; /* plot height of bar charts */
-  --chart-gap: 2px; /* gap between bars and between stacked pieces */
-  --chart-bar: 12px; /* thickness of horizontal bars */
-  --chart-key: 10px; /* legend colour square */
-  --chart-mark-r: 3px; /* rounded data ends */
-  --chart-line: 2px; /* line chart stroke */
-  --chart-dot: 8px; /* marker on a line at the tapped time */
+  --chart-h: 160px;        /* plot height of bar charts */
+  --chart-gap: 2px;        /* gap between bars and between stacked pieces */
+  --chart-bar: 12px;       /* thickness of horizontal bars */
+  --chart-key: 10px;       /* legend colour square */
+  --chart-mark-r: 3px;     /* rounded data ends */
+  --chart-line: 2px;       /* line chart stroke */
+  --chart-dot: 8px;        /* marker on a line at the tapped time */
   --heading-icon-nudge: 2px; /* Literata's lowercase sits low: an icon beside a heading moves down this much to look centred */
-  --chart-spark-w: 64px; /* small trend line in a row */
+  --chart-spark-w: 64px;   /* small trend line in a row */
   --chart-spark-h: 18px;
   /* Sequential blue for heat maps: 0 = nothing, 6 = most */
   --seq-0: light-dark(var(--n-100), var(--n-800));
@@ -109,27 +109,15 @@
 
   /* Logo colour sets (design-decisions.md, Logo). Same in light and dark mode.
      Each set: tile, box, lid, and the overlap where the lid crosses the box. */
-  --logo-mint-tile: #bff0dc;
-  --logo-mint-box: #ff4d3a;
-  --logo-mint-lid: #127a5f;
-  --logo-mint-overlap: #5a2a1c; /* Tomato on mint (default) */
-  --logo-violet-tile: #4b2fb3;
-  --logo-violet-box: #ff6b5b;
-  --logo-violet-lid: #ffb0c8;
-  --logo-violet-overlap: #e8436f; /* Coral on violet */
-  --logo-teal-tile: #0f4c52;
-  --logo-teal-box: #ff8a3d;
-  --logo-teal-lid: #ffd65c;
-  --logo-teal-overlap: #ff5a1f; /* Tangerine on teal */
-  --logo-pink-tile: #ff7eb3;
-  --logo-pink-box: #211c5c;
-  --logo-pink-lid: #ffffff;
-  --logo-pink-overlap: #8d7bff; /* Ink on pink */
+  --logo-mint-tile: #bff0dc;   --logo-mint-box: #ff4d3a;   --logo-mint-lid: #127a5f;   --logo-mint-overlap: #5a2a1c;   /* Tomato on mint (default) */
+  --logo-violet-tile: #4b2fb3; --logo-violet-box: #ff6b5b; --logo-violet-lid: #ffb0c8; --logo-violet-overlap: #e8436f; /* Coral on violet */
+  --logo-teal-tile: #0f4c52;   --logo-teal-box: #ff8a3d;   --logo-teal-lid: #ffd65c;   --logo-teal-overlap: #ff5a1f;   /* Tangerine on teal */
+  --logo-pink-tile: #ff7eb3;   --logo-pink-box: #211c5c;   --logo-pink-lid: #ffffff;   --logo-pink-overlap: #8d7bff;   /* Ink on pink */
 
   /* ---------- 3. Semantic: colour (shadcn name in brackets) ---------- */
-  --bg: light-dark(var(--n-0), var(--n-950)); /* background */
-  --surface: light-dark(var(--n-0), var(--n-850)); /* card */
-  --surface-2: light-dark(var(--n-50), var(--n-800)); /* muted / secondary */
+  --bg: light-dark(var(--n-0), var(--n-950));                 /* background */
+  --surface: light-dark(var(--n-0), var(--n-850));            /* card */
+  --surface-2: light-dark(var(--n-50), var(--n-800));         /* muted / secondary */
   /* Empty-state illustrations: grey line drawings with one muted accent */
   --ill-line: var(--ink-3);
   --ill-soft: color-mix(in oklch, var(--ink-3) 45%, var(--bg));
@@ -141,34 +129,28 @@
   --logo-lid: var(--logo-mint-lid);
   --logo-overlap: var(--logo-mint-overlap);
   --surface-sunken: light-dark(var(--n-50), var(--n-950));
-  --surface-raised: light-dark(var(--n-0), var(--n-850)); /* popover */
+  --surface-raised: light-dark(var(--n-0), var(--n-850));     /* popover */
 
-  --ink: light-dark(var(--n-950), var(--n-25)); /* foreground */
+  --ink: light-dark(var(--n-950), var(--n-25));               /* foreground */
   --ink-2: light-dark(var(--n-700), var(--n-200));
-  --ink-3: light-dark(
-    oklch(52% 0 0),
-    oklch(70.8% 0 0)
-  ); /* muted-foreground; light is a touch darker than shadcn (55.6%) so grey text passes 4.5:1 on grey surfaces */
+  --ink-3: light-dark(oklch(52% 0 0), oklch(70.8% 0 0));     /* muted-foreground; light is a touch darker than shadcn (55.6%) so grey text passes 4.5:1 on grey surfaces */
   --ink-disabled: light-dark(var(--n-300), var(--n-700));
 
-  --line: light-dark(var(--n-200), oklch(100% 0 0 / 10%)); /* border */
+  --line: light-dark(var(--n-200), oklch(100% 0 0 / 10%));   /* border */
   --line-strong: light-dark(var(--n-200), oklch(100% 0 0 / 15%)); /* input */
 
   /* Primary: the logo's deep green (design-decisions.md, 2026-12-14; it
      replaced near-black). Light mode: dark green with white text (6.3:1,
      still 4.6:1 for the 80% counts in selected chips). Dark mode: light green
      with near-black text (7:1). */
-  --accent: light-dark(var(--brand-600), var(--brand-400)); /* primary */
+  --accent: light-dark(var(--brand-600), var(--brand-400));    /* primary */
   --accent-hover: light-dark(color-mix(in oklch, var(--brand-600), black 15%), var(--brand-450));
-  --on-accent: light-dark(var(--n-0), var(--n-950)); /* primary-foreground */
+  --on-accent: light-dark(var(--n-0), var(--n-950));           /* primary-foreground */
   --accent-soft: color-mix(in srgb, var(--accent) 10%, var(--surface)); /* accent */
   --accent-ink: light-dark(var(--brand-600), var(--brand-300)); /* accent-foreground */
 
   /* AI: anything Claude/Gemini suggested looks like this */
-  --ai: light-dark(
-    oklch(52% 0.13 60),
-    var(--amber-500)
-  ); /* darker than --amber-600 in light, so AI text passes the 4.5:1 contrast check */
+  --ai: light-dark(oklch(52% 0.13 60), var(--amber-500)); /* darker than --amber-600 in light, so AI text passes the 4.5:1 contrast check */
   --ai-soft: color-mix(in oklch, var(--amber-500) 16%, var(--surface));
 
   --success: light-dark(var(--green-600), var(--green-400));
@@ -185,8 +167,8 @@
   --field-bg: light-dark(transparent, oklch(100% 0 0 / 4.5%));
   --field-line: var(--line-strong);
 
-  --white: var(--n-0); /* text on a red (danger) button */
-  --black: var(--n-950); /* behind dialogs, see-through */
+  --white: var(--n-0);   /* text on a red (danger) button */
+  --black: var(--n-950);  /* behind dialogs, see-through */
   --scrim: light-dark(oklch(20% 0.01 85 / 0.38), oklch(5% 0 0 / 0.6));
   --focus-ring: light-dark(oklch(70.8% 0 0), oklch(55.6% 0 0)); /* ring */
 
@@ -194,29 +176,26 @@
   /* Fonts. The main font is used everywhere; the display font only for
      page titles and headings, the reader font only for the Reader tab.
      Final choice (2026-12-13): Hanken Grotesk + Literata. */
-  --font-sans:
-    "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto,
-    sans-serif;
-  --font-display: "Literata Variable", "Literata", Georgia, serif; /* page titles and headings */
-  --font-reader: var(--font-display); /* Reader tab text */
-  --font-mono:
-    "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font-sans: "Hanken Grotesk Variable", "Hanken Grotesk", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-display: "Literata Variable", "Literata", Georgia, serif;   /* page titles and headings */
+  --font-reader: var(--font-display);           /* Reader tab text */
+  --font-mono: "Geist Mono Variable", "Geist Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
   /* Size scale: whole pixels only (shadcn / Tailwind steps) */
-  --text-xs: 0.75rem; /* 12: the smallest allowed */
-  --text-sm: 0.8125rem; /* 13 */
-  --text-md: 0.875rem; /* 14 */
-  --text-base: 0.9375rem; /* 15 */
-  --text-lg: 1rem; /* 16 */
-  --text-xl: 1.125rem; /* 18 */
-  --text-2xl: 1.25rem; /* 20 */
-  --text-3xl: 1.5rem; /* 24 */
-  --text-4xl: 2rem; /* 32 */
-  --text-body: var(--text-base); /* 15 on phone, 14 on desktop (see bottom) */
+  --text-xs: 0.75rem;      /* 12: the smallest allowed */
+  --text-sm: 0.8125rem;    /* 13 */
+  --text-md: 0.875rem;     /* 14 */
+  --text-base: 0.9375rem;  /* 15 */
+  --text-lg: 1rem;         /* 16 */
+  --text-xl: 1.125rem;     /* 18 */
+  --text-2xl: 1.25rem;     /* 20 */
+  --text-3xl: 1.5rem;      /* 24 */
+  --text-4xl: 2rem;        /* 32 */
+  --text-body: var(--text-base);  /* 15 on phone, 14 on desktop (see bottom) */
   /* Reader tab only: the three Aa sizes */
-  --text-reader-s: var(--text-base); /* 15 */
-  --text-reader: 1.0625rem; /* 17 */
-  --text-reader-l: 1.1875rem; /* 19 */
+  --text-reader-s: var(--text-base);  /* 15 */
+  --text-reader: 1.0625rem;           /* 17 */
+  --text-reader-l: 1.1875rem;         /* 19 */
 
   /* Three weights only. No bold. */
   --weight-regular: 400;
@@ -229,8 +208,8 @@
   --leading-normal: 1.5;
   --leading-reader: 1.65;
 
-  --tracking-display: -0.01em; /* big titles sit a little tighter */
-  --tracking-title: -0.005em; /* item titles */
+  --tracking-display: -0.01em;   /* big titles sit a little tighter */
+  --tracking-title: -0.005em;    /* item titles */
 
   /* Small text sits on whole-pixel line heights so icons centre exactly. */
   /* Type roles. Screens use ONLY these, never a raw size or line height.
@@ -252,43 +231,41 @@
   --type-title: var(--weight-medium) var(--text-body)/var(--leading-snug) var(--font-sans);
   --type-body: var(--weight-regular) var(--text-body)/var(--leading-normal) var(--font-sans);
   --type-control: var(--weight-medium) var(--text-md)/var(--leading-tight) var(--font-sans);
-  --type-small: var(--weight-regular) var(--text-sm)/1.125rem var(--font-sans); /* 13 on an 18px line */
+  --type-small: var(--weight-regular) var(--text-sm)/1.125rem var(--font-sans);   /* 13 on an 18px line */
   --type-section: var(--weight-semibold) var(--text-sm)/var(--leading-snug) var(--font-sans);
-  --type-meta: var(--weight-regular) var(--text-xs)/1rem var(--font-sans); /* 12 on a 16px line */
+  --type-meta: var(--weight-regular) var(--text-xs)/1rem var(--font-sans);    /* 12 on a 16px line */
   --type-label: var(--weight-medium) var(--text-xs)/1rem var(--font-sans);
   --type-reader: var(--weight-regular) var(--text-reader)/var(--leading-reader) var(--font-reader);
   /* The Reader tab's Aa sizes: smaller and larger than reader */
-  --type-reader-s: var(--weight-regular) var(--text-reader-s)/var(--leading-reader)
-    var(--font-reader);
-  --type-reader-l: var(--weight-regular) var(--text-reader-l)/var(--leading-reader)
-    var(--font-reader);
+  --type-reader-s: var(--weight-regular) var(--text-reader-s)/var(--leading-reader) var(--font-reader);
+  --type-reader-l: var(--weight-regular) var(--text-reader-l)/var(--leading-reader) var(--font-reader);
 
   /* ---------- Space (4px grid, scaled by --density; comments show density 1) ---------- */
   --space-0: 0;
-  --space-1: round(calc(0.25rem * var(--density)), 2px); /* 4 */
-  --space-2: round(calc(0.5rem * var(--density)), 2px); /* 8 */
-  --space-3: round(calc(0.75rem * var(--density)), 2px); /* 12 */
-  --space-4: round(calc(1rem * var(--density)), 2px); /* 16 */
-  --space-5: round(calc(1.25rem * var(--density)), 2px); /* 20 */
-  --space-6: round(calc(1.5rem * var(--density)), 2px); /* 24 */
-  --space-8: round(calc(2rem * var(--density)), 2px); /* 32 */
-  --space-10: round(calc(2.5rem * var(--density)), 2px); /* 40 */
-  --space-12: round(calc(3rem * var(--density)), 2px); /* 48 */
-  --space-16: round(calc(4rem * var(--density)), 2px); /* 64 */
+  --space-1: round(calc(0.25rem * var(--density)), 2px);  /* 4 */
+  --space-2: round(calc(0.5rem * var(--density)), 2px);   /* 8 */
+  --space-3: round(calc(0.75rem * var(--density)), 2px);  /* 12 */
+  --space-4: round(calc(1rem * var(--density)), 2px);     /* 16 */
+  --space-5: round(calc(1.25rem * var(--density)), 2px);  /* 20 */
+  --space-6: round(calc(1.5rem * var(--density)), 2px);   /* 24 */
+  --space-8: round(calc(2rem * var(--density)), 2px);     /* 32 */
+  --space-10: round(calc(2.5rem * var(--density)), 2px);  /* 40 */
+  --space-12: round(calc(3rem * var(--density)), 2px);    /* 48 */
+  --space-16: round(calc(4rem * var(--density)), 2px);    /* 64 */
   --row-pad: var(--space-3);
-  --gutter: 16px; /* ONE left/right page edge for every screen */
+  --gutter: 16px;          /* ONE left/right page edge for every screen */
 
   /* ---------- Sizes ---------- */
-  --tap: 48px; /* minimum TOUCH area (spec: 48 dp); visuals can be smaller */
-  --control: 36px; /* visible height of buttons, inputs, search (shadcn h-9) */
-  --control-sm: 32px; /* small buttons, segmented options */
-  --chip-h: 32px; /* choice chips = shadcn small toggle (h-8) */
-  --chip-h-sm: 28px; /* the library's filter row: quieter, smaller */
-  --chip-h-xs: 24px; /* a bookmark's category chips in the save sheet: quiet, many in a row */
-  --row-min: 44px; /* menu and option rows */
-  --bar-h: 48px; /* top bar */
-  --tab-h: 52px; /* bottom tab bar item */
-  --tab-w: 120px; /* widest a bottom tab bar item gets */
+  --tap: 48px;            /* minimum TOUCH area (spec: 48 dp); visuals can be smaller */
+  --control: 36px;        /* visible height of buttons, inputs, search (shadcn h-9) */
+  --control-sm: 32px;     /* small buttons, segmented options */
+  --chip-h: 32px;         /* choice chips = shadcn small toggle (h-8) */
+  --chip-h-sm: 28px;      /* the library's filter row: quieter, smaller */
+  --chip-h-xs: 24px;      /* a bookmark's category chips in the save sheet: quiet, many in a row */
+  --row-min: 44px;        /* menu and option rows */
+  --bar-h: 48px;          /* top bar */
+  --tab-h: 52px;          /* bottom tab bar item */
+  --tab-w: 120px;         /* widest a bottom tab bar item gets */
   /* The whole phone tab bar: a tab, a little room above and below, and the
      phone's gesture area. Lists keep this much space free at the bottom. */
   --tabbar-h: calc(var(--tab-h) + 2 * var(--space-1) + env(safe-area-inset-bottom, 0px));
@@ -297,49 +274,47 @@
   --dialog-top: var(--space-8);
   --dialog-max-h: calc(100dvh - 2 * var(--space-8));
   /* Icon sizes: the only five allowed. Never set an icon size by hand. */
-  --icon-xs: 12px; /* inside tags */
-  --icon-sm: 14px; /* grey meta lines, status labels, tiny buttons */
-  --icon-md: 16px; /* default: buttons, menus, chips, sidebar, lists (shadcn size-4) */
-  --icon-lg: 20px; /* top bar, phone tab bar, floating button, thumbnails */
-  --icon-xl: 40px; /* empty states, big covers */
-  --ill-w: 120px; /* empty-state illustrations (120 x 96 drawings) */
-  --icon-stroke: 1.5px; /* same line thickness at every size... */
+  --icon-xs: 12px;        /* inside tags */
+  --icon-sm: 14px;        /* grey meta lines, status labels, tiny buttons */
+  --icon-md: 16px;        /* default: buttons, menus, chips, sidebar, lists (shadcn size-4) */
+  --icon-lg: 20px;        /* top bar, phone tab bar, floating button, thumbnails */
+  --icon-xl: 40px;        /* empty states, big covers */
+  --ill-w: 120px;         /* empty-state illustrations (120 x 96 drawings) */
+  --icon-stroke: 1.5px;   /* same line thickness at every size... */
   --icon-stroke-thin: 1.25px; /* ...except 12px icons beside 12px text (category labels) */
   --thumb: calc(55px * var(--density));
   --content-max: 760px;
-  --reader-max: 38rem; /* Reader text column: about 70 characters a line */
-  --popup-width: 360px; /* the Vivaldi extension's toolbar popup */
+  --reader-max: 38rem;    /* Reader text column: about 70 characters a line */
+  --popup-width: 360px;       /* the Vivaldi extension's toolbar popup */
   --sidebar-w: 264px;
   --detail-w: 460px;
 
   /* ---------- Radii ---------- */
   /* shadcn: --radius 10px; sm 6, md 8 (buttons, inputs), lg 10, xl 14 (cards) */
-  --radius-2xs: calc(2px * var(--roundness)); /* tiny: shadcn's close buttons */
+  --radius-2xs: calc(2px * var(--roundness));  /* tiny: shadcn's close buttons */
   --radius-xs: calc(6px * var(--roundness));
   --radius-sm: calc(8px * var(--roundness));
   --radius-md: calc(8px * var(--roundness));
   --radius-lg: calc(14px * var(--roundness));
   --radius-xl: calc(18px * var(--roundness));
-  --radius: calc(10px * var(--roundness)); /* shadcn's base radius: dialogs, menus */
+  --radius: calc(10px * var(--roundness));    /* shadcn's base radius: dialogs, menus */
   --radius-pill: 999px;
-  --radius-chip: var(--radius-md); /* filter chips are toggles: rounded-md */
-  --radius-badge: var(--radius-pill); /* tags and counts: shadcn Badge */
+  --radius-chip: var(--radius-md);     /* filter chips are toggles: rounded-md */
+  --radius-badge: var(--radius-pill);  /* tags and counts: shadcn Badge */
 
   /* ---------- Borders ---------- */
   --border-w: 1px;
   --border-w-strong: 1.5px;
 
   /* ---------- Shadows ---------- */
-  --shadow-1: 0 1px 2px 0 oklch(0% 0 0 / 0.05); /* shadow-xs */
-  --shadow-2: 0 1px 3px 0 oklch(0% 0 0 / 0.1), 0 1px 2px -1px oklch(0% 0 0 / 0.1); /* shadow-sm */
-  --shadow-4:
-    0 4px 6px -1px oklch(0% 0 0 / 0.1), 0 2px 4px -2px oklch(0% 0 0 / 0.1); /* shadow-md: menus */
-  --shadow-5:
-    0 10px 15px -3px oklch(0% 0 0 / 0.1), 0 4px 6px -4px oklch(0% 0 0 / 0.1); /* shadow-lg: dialogs */
-  --shadow-3: 0 -10px 30px oklch(0% 0 0 / 0.12), 0 -1px 3px oklch(0% 0 0 / 0.06); /* sheets */
+  --shadow-1: 0 1px 2px 0 oklch(0% 0 0 / 0.05);                                      /* shadow-xs */
+  --shadow-2: 0 1px 3px 0 oklch(0% 0 0 / 0.1), 0 1px 2px -1px oklch(0% 0 0 / 0.1);   /* shadow-sm */
+  --shadow-4: 0 4px 6px -1px oklch(0% 0 0 / 0.1), 0 2px 4px -2px oklch(0% 0 0 / 0.1);  /* shadow-md: menus */
+  --shadow-5: 0 10px 15px -3px oklch(0% 0 0 / 0.1), 0 4px 6px -4px oklch(0% 0 0 / 0.1); /* shadow-lg: dialogs */
+  --shadow-3: 0 -10px 30px oklch(0% 0 0 / 0.12), 0 -1px 3px oklch(0% 0 0 / 0.06);    /* sheets */
 
   /* ---------- Motion ---------- */
-  --dur-instant: 80ms; /* tap feedback: spec says under 100 ms */
+  --dur-instant: 80ms;   /* tap feedback: spec says under 100 ms */
   --dur-fast: 140ms;
   --dur-base: 220ms;
   --dur-slow: 320ms;
@@ -357,17 +332,11 @@
 
 /* Desktop: denser body text (shadcn's own default size) */
 @media (min-width: 1024px) {
-  :root {
-    --text-body: var(--text-md);
-  }
+  :root { --text-body: var(--text-md); }
 }
 
-:root[data-theme="light"] {
-  color-scheme: light;
-}
-:root[data-theme="dark"] {
-  color-scheme: dark;
-}
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 @media (prefers-reduced-motion: reduce) {
   :root {
