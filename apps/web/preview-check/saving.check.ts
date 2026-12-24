@@ -229,10 +229,17 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
       .poll(
         async () => {
           all = (await readRows(ownerId, "bookmark_tags")).filter((l) => l.added_by === "ai");
-          links = all.filter((l) =>
-            realAi
-              ? l.model !== "stand-in"
-              : Date.parse(String(l.created_at)) >= savedForAi - 2_000,
+          // Only this save's tags: an earlier save's late tag job can land
+          // after it, on a bookmark the Details check below doesn't open.
+          const saved = (await readRows(ownerId, "bookmarks")).find((b) =>
+            String(b.normalized_url).includes("wikipedia.org/wiki/Sourdough"),
+          );
+          links = all.filter(
+            (l) =>
+              l.bookmark_id === saved?.id &&
+              (realAi
+                ? l.model !== "stand-in"
+                : Date.parse(String(l.created_at)) >= savedForAi - 2_000),
           );
           return links.length;
         },
