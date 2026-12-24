@@ -74,7 +74,7 @@ test("the extension's categories: list, create, add to a save, ticked when saved
     const copy = await call(page.request, "/api/extension/categories", accessToken);
     expect(copy.body.habits).toEqual({
       sites: { "example.com": { [categoryId]: 2.5 } },
-      names: { [categoryId]: [["popup", "check"]] },
+      names: { [categoryId]: [["check", "popup"]] },
     });
     const next = await call(page.request, "/api/extension/save", accessToken, {
       url: `${url}-next`,
