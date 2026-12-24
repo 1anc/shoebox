@@ -69,7 +69,8 @@ export function CategoryEditor({
       </div>
       <CategoryPickerDialog
         open={open}
-        link={b.url}
+        bookmarkId={b.id}
+        title={b.title}
         categories={categories}
         picked={picked}
         onPickedChange={setPicked}

@@ -8,8 +8,7 @@ import {
   nameProblem,
   pruneTree,
   sortTree,
-  guessCategories,
-  readHabits,
+  offerCategories,
 } from "../src/organize";
 
 const cat = (
@@ -119,48 +118,27 @@ describe("pruneTree", () => {
   });
 });
 
-describe("guesses for a page (spec 2.1, Issue #137)", () => {
-  const ids = ["big1", "big2", "big3", "big4", "bread", "rye", "oven", "soup", "news", "trip"];
-  const habits = {
-    recent: ["news", "trip", "bread", "big1"],
-    biggest: ["big1", "big2", "big3", "big4"],
-    sites: { "loaf.example": ["bread", "rye", "oven", "soup"], "r/homelab": ["big4"] },
-  };
+describe("the categories offered for a page (spec 2.1, Issue #137)", () => {
+  const big = ["shopping", "apps", "berlin", "reads", "bread", "rye", "travel"];
 
-  it("offers the site's own categories, then recent ones, then the biggest, never twice", () => {
-    expect(guessCategories("https://www.loaf.example/levain", habits, ids)).toEqual([
+  it("offers only the ones that fit, best first", () => {
+    expect(offerCategories(["rye", "bread"], big)).toEqual(["rye", "bread"]);
+  });
+
+  it("offers nothing rather than unrelated ones when nothing fits", () => {
+    expect(offerCategories([], big)).toEqual([]);
+  });
+
+  it("shows a small library whole, with the ones that fit first", () => {
+    expect(offerCategories(["travel"], ["food", "bread", "travel"])).toEqual([
+      "travel",
+      "food",
       "bread",
-      "rye",
-      "oven",
-      "news",
-      "trip",
-      "big1",
     ]);
   });
 
-  it("tells subreddits apart", () => {
-    const first = (link: string) => guessCategories(link, habits, ids)[0];
-    expect(first("https://www.reddit.com/r/homelab/comments/1abc23/x/")).toBe("big4");
-    expect(first("https://www.reddit.com/r/bread/comments/1abc23/x/")).toBe("news");
-  });
-
-  it("uses recent and biggest for a new site and for a note", () => {
-    const usual = ["news", "trip", "bread", "big1", "big2", "big3"];
-    expect(guessCategories("https://new.example/a", habits, ids)).toEqual(usual);
-    expect(guessCategories("", habits, ids)).toEqual(usual);
-  });
-
-  it("never offers a category that is gone, and falls back to the biggest", () => {
-    const left = ids.filter((id) => id !== "bread" && id !== "news");
-    const guesses = guessCategories("https://loaf.example/a", habits, left);
-    expect(guesses.slice(0, 3)).toEqual(["rye", "oven", "soup"]);
-    expect(guesses).not.toContain("news");
-    expect(guessCategories("https://loaf.example/a", null, ids)).toEqual(ids.slice(0, 6));
-  });
-
-  it("refuses a broken copy", () => {
-    expect(readHabits(habits)).toEqual(habits);
-    expect(readHabits(null)).toBeNull();
-    expect(readHabits({ recent: [], biggest: [] })).toBeNull();
+  it("never offers a category that is gone, or more than 6", () => {
+    expect(offerCategories(["gone", "rye"], big)).toEqual(["rye"]);
+    expect(offerCategories(big, big)).toHaveLength(6);
   });
 });

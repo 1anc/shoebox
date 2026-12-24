@@ -1168,6 +1168,7 @@ export type Database = {
           category_id: string;
         }[];
       };
+      category_guesses: { Args: { bookmark: string }; Returns: string[] };
       category_habits: { Args: Record<PropertyKey, never>; Returns: Json };
       category_last_used: {
         Args: Record<PropertyKey, never>;
@@ -1414,10 +1415,12 @@ export type Database = {
           tag_id: string;
         }[];
       };
+      telling_words: { Args: { words: string[] }; Returns: string[] };
       trash_category: { Args: { category: string }; Returns: number };
       undo_category_suggestion: { Args: { suggestion: string }; Returns: undefined };
       undo_import: { Args: { target_import: string }; Returns: undefined };
       unmerge_tags: { Args: { source: string; target: string }; Returns: number };
+      word_key: { Args: { word: string }; Returns: string };
     };
     Enums: {
       activity_event: "saved" | "opened" | "opened_copy" | "shared";

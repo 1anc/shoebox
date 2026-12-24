@@ -4,8 +4,6 @@
  * these only decide what to offer, never what is allowed.
  */
 
-import { linkPlace } from "./url";
-
 /** Categories nest at most this many levels (spec 4.1). */
 export const MAX_DEPTH = 3;
 
@@ -164,52 +162,16 @@ export function pruneTree<C extends CategoryLike>(
 
 /** How many categories the picker offers before anything is typed. */
 export const GUESSES = 6;
-/** How many guesses may come from the page's own site, and then from recent use. */
-const FROM_SITE = 3;
-const FROM_RECENT = 3;
-
-/** How the owner has used their categories, as the database's category_habits() gives it. */
-export type CategoryHabits = {
-  /** Last used first. */
-  recent: string[];
-  /** Most bookmarks first. */
-  biggest: string[];
-  /** Per site or subreddit (`linkPlace`), its most used categories. */
-  sites: Record<string, string[]>;
-};
-
-/** Habits read from the database or a stored copy; null when they can't be used. */
-export function readHabits(value: unknown): CategoryHabits | null {
-  if (!value || typeof value !== "object") return null;
-  const v = value as Partial<CategoryHabits>;
-  if (!Array.isArray(v.recent) || !Array.isArray(v.biggest)) return null;
-  if (!v.sites || typeof v.sites !== "object") return null;
-  return { recent: v.recent, biggest: v.biggest, sites: v.sites };
-}
 
 /**
- * The categories to offer for a page (spec 2.1): the ones used most for the
- * same site or subreddit, then the last used ones, then the biggest. `ids`
- * are the live categories, biggest first; they fill what's left, so a new
- * library still gets guesses and a category in Trash is never offered.
+ * The categories to offer for a page (spec 2.1): the ones that fit it
+ * (`fits`, best first, from the database's category_guesses()), and nothing
+ * else, so an unrelated category is never offered just because it is big or
+ * was used last. A library small enough to show whole gets all its categories,
+ * with the ones that fit first. `ids` are the live categories.
  */
-export function guessCategories(
-  link: string,
-  habits: CategoryHabits | null,
-  ids: string[],
-  max = GUESSES,
-): string[] {
-  const place = linkPlace(link);
+export function offerCategories(fits: string[], ids: string[], max = GUESSES): string[] {
   const live = new Set(ids);
-  const known = (list: string[] = []) => list.filter((id) => live.has(id));
-  const site = place && habits && Object.hasOwn(habits.sites, place) ? habits.sites[place] : [];
-  const recent = known(habits?.recent);
-  return [
-    ...new Set([
-      ...known(site).slice(0, FROM_SITE),
-      ...recent.slice(0, FROM_RECENT),
-      ...known(habits?.biggest),
-      ...ids,
-    ]),
-  ].slice(0, max);
+  const known = fits.filter((id) => live.has(id));
+  return [...new Set(ids.length <= max ? [...known, ...ids] : known)].slice(0, max);
 }

@@ -1,30 +1,36 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
-import { guessCategories, type CategoryHabits } from "@shoebox/core/organize";
-import { loadCategoryHabits } from "./category-actions";
+import { useEffect, useSyncExternalStore } from "react";
+import { offerCategories } from "@shoebox/core/organize";
 import type { LibraryCategory } from "./types";
 
 /**
- * The owner's category habits, kept in the browser once loaded, so the picker
- * opens with its guesses already there. Fetched again when something that can
- * open the picker appears and the copy is over a minute old.
+ * The categories that fit each bookmark, kept in the browser once known. They
+ * are asked for when something that can open the picker appears (the Details
+ * tab, the save sheet), so they are there before the picker opens, and asked
+ * again only for another title or after a while.
  */
-const FRESH_MS = 60_000;
-let habits: CategoryHabits | null = null;
-let asked = 0;
+const FRESH_MS = 10 * 60_000;
+const fits = new Map<string, string[]>();
+const asked = new Map<string, { title: string; at: number }>();
 const listeners = new Set<() => void>();
 
-function refresh() {
-  if (Date.now() - asked < FRESH_MS) return;
-  asked = Date.now();
-  loadCategoryHabits()
-    .catch(() => null)
-    .then((next) => {
-      if (!next) return;
-      habits = next;
-      listeners.forEach((tell) => tell());
-    });
+async function ask(bookmarkId: string, title: string) {
+  const last = asked.get(bookmarkId);
+  if (last && last.title === title && Date.now() - last.at < FRESH_MS) return;
+  const mine = { title, at: Date.now() };
+  asked.set(bookmarkId, mine);
+  const answer = await fetch(`/api/category-guesses/${encodeURIComponent(bookmarkId)}`)
+    .then((r) => (r.ok ? (r.json() as Promise<{ categories: string[] }>) : null))
+    .catch(() => null);
+  // A newer question's answer counts, not this one.
+  if (asked.get(bookmarkId) !== mine) return;
+  if (!answer) {
+    asked.delete(bookmarkId); // So opening the picker asks again.
+    return;
+  }
+  fits.set(bookmarkId, answer.categories);
+  listeners.forEach((tell) => tell());
 }
 
 function subscribe(tell: () => void) {
@@ -35,24 +41,28 @@ function subscribe(tell: () => void) {
 }
 
 /**
- * The categories to offer for a link (spec 2.1). What the picker opened with
- * stays while it is open, so no chip moves under the owner's finger.
+ * The categories to offer for a bookmark (spec 2.1). Until they are known it
+ * offers nothing, rather than chips that would be wrong; the picker keeps the
+ * chips it shows in place and adds later ones after them.
  */
 export function useCategoryGuesses(
-  link: string,
+  bookmarkId: string,
+  /** Null while its details are still coming: then only an open picker asks. */
+  title: string | null,
   categories: LibraryCategory[],
   open: boolean,
 ): string[] {
   const known = useSyncExternalStore(
     subscribe,
-    () => habits,
-    () => null,
+    () => fits.get(bookmarkId),
+    () => undefined,
   );
-  useEffect(refresh, [link]);
-  const biggest = [...categories].sort((x, y) => y.count - x.count).map((c) => c.id);
-  const now = guessCategories(link, known, biggest);
-  const [held, setHeld] = useState<string[] | null>(null);
-  if (open && !held) setHeld(now);
-  if (!open && held) setHeld(null);
-  return held ?? now;
+  useEffect(() => {
+    if (title !== null || open) void ask(bookmarkId, title ?? "");
+  }, [bookmarkId, title, open]);
+  if (!known) return [];
+  return offerCategories(
+    known,
+    [...categories].sort((x, y) => y.count - x.count).map((c) => c.id),
+  );
 }

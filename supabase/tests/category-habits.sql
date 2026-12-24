@@ -1,7 +1,6 @@
 -- What the category picker guesses from (spec 2.1, Issue #137).
 
--- link_place gives the same place as linkPlace in packages/core/src/url.ts
--- (same examples as packages/core/tests/url.test.ts).
+-- The place a link is from.
 do $$
 declare
   example text[];

@@ -105,8 +105,8 @@ test.describe("bookmark page tabs", () => {
     expect(scan.violations.map((v) => v.id)).toEqual([]);
   });
 
-  // Spec 2.1, Issue #137: this page's subreddit was filed in Homelab before, so
-  // it comes first; the last used category (Travel) is next, then the biggest.
+  // Spec 2.1, Issue #137: the made-up answer for this page is Homelab, then
+  // Travel. The test library is small, so its other categories follow.
   test("the category picker's guesses come from the page", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: /homelab rack/ }).click();
@@ -115,11 +115,11 @@ test.describe("bookmark page tabs", () => {
     await panel.getByRole("button", { name: "Change" }).click();
     const picker = page.getByRole("dialog", { name: "Categories" });
     await expect(picker.locator("button[aria-pressed]")).toHaveText([
+      "Browse all",
       "Homelab",
       "Travel",
       "Food",
       "Food › Bread",
-      "Browse all",
     ]);
   });
 

@@ -114,23 +114,6 @@ export function siteName(input: string): string {
   return url ? url.hostname.toLowerCase().replace(/^www\./, "") : "";
 }
 
-/**
- * The place a link is from, for guessing its categories (spec 2.1): the
- * subreddit for Reddit ("r/homelab"), otherwise the site without "www." and
- * the like. The database's link_place() follows the same rules (checked in
- * supabase/tests/category-habits.sql against the same examples).
- */
-export function linkPlace(input: string): string {
-  const url = parseLink(input);
-  if (!url) return "";
-  const host = bareHost(url.hostname);
-  const subreddit = /^\/r\/([a-z0-9_]+)/i.exec(url.pathname)?.[1];
-  if (subreddit && (host === "reddit.com" || host.endsWith(".reddit.com"))) {
-    return `r/${subreddit.toLowerCase()}`;
-  }
-  return host;
-}
-
 /** The first web link in a piece of text, with where it starts and ends. */
 export function findFirstLink(text: string): { link: string; start: number; end: number } | null {
   const match =

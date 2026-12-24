@@ -23,15 +23,21 @@ import { useCategoryGuesses } from "./use-category-guesses";
  */
 export function CategoryPickerDialog({
   open,
-  link,
+  bookmarkId,
+  title,
+  offered = [],
   categories,
   picked,
   onPickedChange,
   onClose,
 }: {
   open: boolean;
-  /** The bookmark's link, which the guesses come from (spec 2.1). Empty for a note. */
-  link: string;
+  /** The bookmark the categories are for, which the guesses come from (spec 2.1). */
+  bookmarkId: string;
+  /** Its title, or null while its details are still coming (after a save). */
+  title: string | null;
+  /** Categories already offered where the picker was opened from, so not again here. */
+  offered?: string[];
   categories: LibraryCategory[];
   picked: string[];
   onPickedChange: (ids: string[]) => void;
@@ -51,7 +57,8 @@ export function CategoryPickerDialog({
     return { id: made.category.id };
   }
 
-  const suggested = useCategoryGuesses(link, all, open);
+  const guesses = useCategoryGuesses(bookmarkId, title, all, open);
+  const suggested = guesses.filter((id) => !offered.includes(id));
 
   return (
     <Dialog
