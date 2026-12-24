@@ -114,10 +114,118 @@ test("the popup's categories are ticked and added with Done; a saved page's star
 
   // Saved before: the categories it's already in start ticked (SAVE-4).
   const again = await openPopup(context, extensionId, background, tab);
-  await expect(again.getByRole("button", { name: "Recipes" })).toHaveAttribute(
+  await expect(again.getByRole("button", { name: "Recipes", exact: true })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
+});
+
+/** Eight categories, so only the ones that fit are offered; the stand-in site is known for Bread. */
+const MANY = {
+  categories: ["Bread", "Travel", "Homelab", "Garden", "Money", "Music", "Films", "Bikes"].map(
+    (name) => ({ id: `cat-${name.toLowerCase()}`, name, parent_id: null, icon: "" }),
+  ),
+  suggested: ["cat-travel", "cat-homelab", "cat-garden", "cat-money", "cat-music", "cat-films"],
+};
+const KNOWN_SITE = { sites: { "127.0.0.1": { "cat-bread": 3 } }, names: {} };
+
+/** The names on the chips, without "Browse all". */
+const chips = (popup: Page) =>
+  popup.locator("button[aria-pressed]").filter({ hasNotText: "Browse all" }).allTextContents();
+
+const placesOf = async (popup: Page) => ({
+  done: await popup.getByRole("button", { name: "Done" }).boundingBox(),
+  note: await popup.getByLabel("What caught your eye?").boundingBox(),
+});
+
+/** Connects, waits for the extension's copy of the categories, and saves a page. */
+async function openWith(context: BrowserContext, background: Worker, extensionId: string) {
+  await connect(context, extensionId, background);
+  await expect
+    .poll(() =>
+      background.evaluate(async () => !!(await chrome.storage.local.get("categories")).categories),
+    )
+    .toBe(true);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  return openPopup(context, extensionId, background, tab);
+}
+
+// Spec 2.1 and 2.2 (Issue #137): only categories that fit, and nothing moves or waits.
+test("SAVE-12: what the site is known for shows at once; the rest joins without moving anything", async ({
+  shoebox,
+  context,
+  background,
+  extensionId,
+}) => {
+  shoebox.setCategories({ ...MANY, habits: KNOWN_SITE });
+  shoebox.setGuesses({ categories: ["cat-garden", "cat-bread"], settled: true }, 1500);
+  const popup = await openWith(context, background, extensionId);
+  await expect.poll(() => chips(popup)).toEqual(["Bread"]);
+  const before = await placesOf(popup);
+  const bread = await popup.getByRole("button", { name: "Bread" }).boundingBox();
+  await expect.poll(() => chips(popup)).toEqual(["Bread", "Garden"]);
+  expect(await placesOf(popup)).toEqual(before);
+  expect(await popup.getByRole("button", { name: "Bread" }).boundingBox()).toEqual(bread);
+});
+
+test("SAVE-12: a new site says it's looking, then that nothing fits; Done works meanwhile", async ({
+  shoebox,
+  context,
+  background,
+  extensionId,
+}) => {
+  shoebox.setCategories(MANY);
+  shoebox.setGuesses({ categories: [], settled: true }, 1500);
+  const popup = await openWith(context, background, extensionId);
+  await expect(popup.getByText("Looking for suggestions…")).toBeVisible();
+  expect(await chips(popup)).toEqual([]);
+  const before = await placesOf(popup);
+  await expect(popup.getByText("No category fits this page")).toBeVisible();
+  expect(await placesOf(popup)).toEqual(before);
+
+  shoebox.setGuesses({ categories: [], settled: true }, 20_000);
+  const again = await context.newPage();
+  await again.goto(popup.url());
+  await expect(again.getByText("Looking for suggestions…")).toBeVisible();
+  const pressed = Date.now();
+  await clickClosing(again, "Done");
+  expect(Date.now() - pressed).toBeLessThan(1000);
+});
+
+test("SAVE-12: a late suggestion that needs another row is left out", async ({
+  shoebox,
+  context,
+  background,
+  extensionId,
+}) => {
+  const long = ["one", "two", "three", "four"].map((n) => ({
+    id: `cat-long-${n}`,
+    name: `A category with a rather long name ${n}`,
+    parent_id: null,
+    icon: "",
+  }));
+  shoebox.setCategories({ ...MANY, categories: [...MANY.categories, ...long] });
+  shoebox.setGuesses({ categories: long.map((c) => c.id), settled: true }, 1000);
+  const popup = await openWith(context, background, extensionId);
+  await expect(popup.getByText("Looking for suggestions…")).toBeVisible();
+  const before = await placesOf(popup);
+  await expect.poll(async () => (await chips(popup)).length).toBeGreaterThan(0);
+  expect((await chips(popup)).length).toBeLessThan(4);
+  expect(await placesOf(popup)).toEqual(before);
+});
+
+test("SAVE-12: suggestions Shoebox can't give never look like an error with the save", async ({
+  shoebox,
+  context,
+  background,
+  extensionId,
+}) => {
+  shoebox.setCategories(MANY);
+  shoebox.setGuesses(null);
+  const popup = await openWith(context, background, extensionId);
+  await expect(popup.getByRole("status")).toHaveText("Saved to library");
+  await expect(popup.getByText("No suggestions right now")).toBeVisible({ timeout: 15_000 });
 });
 
 // Bug #132: the note box and Done waited for Shoebox's answer.

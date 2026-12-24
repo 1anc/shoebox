@@ -59,6 +59,20 @@ export function startFakeShoebox(port: number) {
   let offline = false;
   /** How long the save call takes, like a slow cold start on a preview. */
   let saveDelay = 0;
+  /** How long Shoebox takes to say which categories fit a page, and its answer. */
+  let guessDelay = 0;
+  let guessAnswer: { categories: string[]; settled: boolean } | null = {
+    categories: [],
+    settled: true,
+  };
+  let categoryList: { categories: object[]; suggested: string[]; habits?: object } = {
+    categories: [
+      { id: "cat-recipes", name: "Recipes", parent_id: null, icon: "" },
+      { id: "cat-bread", name: "Bread", parent_id: "cat-recipes", icon: "" },
+      { id: "cat-travel", name: "Travel", parent_id: null, icon: "" },
+    ],
+    suggested: ["cat-recipes", "cat-travel"],
+  };
   let nextId = 1;
   const ids = new Map<string, string>();
 
@@ -84,6 +98,12 @@ export function startFakeShoebox(port: number) {
       if (request.headers.authorization !== `Bearer ${SESSION.accessToken}`) {
         return send(401, { error: "signed-out" });
       }
+    }
+    if (url.pathname.startsWith("/api/extension/category-guesses/")) {
+      await new Promise((resolve) => setTimeout(resolve, guessDelay));
+      return guessAnswer
+        ? send(200, { ok: true, ...guessAnswer })
+        : send(500, { error: "No answer" });
     }
     switch (url.pathname) {
       case "/":
@@ -135,15 +155,7 @@ export function startFakeShoebox(port: number) {
       }
       case "/api/extension/categories":
         if (request.method === "POST") return send(200, { ok: true, id: `cat-${nextId++}` });
-        return send(200, {
-          ok: true,
-          categories: [
-            { id: "cat-recipes", name: "Recipes", parent_id: null, icon: "" },
-            { id: "cat-bread", name: "Bread", parent_id: "cat-recipes", icon: "" },
-            { id: "cat-travel", name: "Travel", parent_id: null, icon: "" },
-          ],
-          suggested: ["cat-recipes", "cat-travel"],
-        });
+        return send(200, { ok: true, ...categoryList });
       case "/api/extension/bookmark-categories":
         return send(200, { ok: true });
       case "/api/extension/note":
@@ -166,6 +178,12 @@ export function startFakeShoebox(port: number) {
     links,
     setOffline: (value: boolean) => (offline = value),
     setSaveDelay: (ms: number) => (saveDelay = ms),
+    setCategories: (list: typeof categoryList) => (categoryList = list),
+    /** What fits a page, after this long; null when Shoebox can't say. */
+    setGuesses: (answer: typeof guessAnswer, delay = 0) => {
+      guessAnswer = answer;
+      guessDelay = delay;
+    },
     close: () =>
       new Promise<void>((resolve) => {
         server.close(() => resolve());

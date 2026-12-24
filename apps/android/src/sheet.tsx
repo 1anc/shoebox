@@ -5,7 +5,8 @@ import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { CategoryPicker, type PickerCategory } from "@shoebox/ui/shoebox/category-picker";
 import { iconByName } from "@shoebox/ui/shoebox/icon-search";
-import { bannerText, shareKey, todayText, waitingMatch } from "./already-saved";
+import { useDeviceGuesses } from "@shoebox/ui/shoebox/use-device-guesses";
+import { bannerText, sharedPage, shareKey, todayText, waitingMatch } from "./already-saved";
 import { sheet, type SheetStart } from "./sheet-bridge";
 
 /**
@@ -28,6 +29,14 @@ export function SaveSheet() {
   const [picked, setPicked] = useState<string[]>(() => saved?.categories ?? []);
   const [note, setNote] = useState("");
   const [moreNote, setMoreNote] = useState(false);
+
+  const [page] = useState(() => start && sharedPage(start.text ?? "", start.subject ?? ""));
+  const { suggested, hint } = useDeviceGuesses({
+    page,
+    copy: start,
+    ask: start?.connected ? sheet.guesses : null,
+    offline: start?.online === false,
+  });
 
   useEffect(() => {
     sheet.update({
@@ -126,7 +135,9 @@ export function SaveSheet() {
             categories={categories}
             picked={picked}
             onPickedChange={setPicked}
-            suggested={start.suggested}
+            suggested={suggested}
+            steady
+            hint={hint}
             onCreate={create}
           />
         </div>
