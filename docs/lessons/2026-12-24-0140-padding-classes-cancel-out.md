@@ -1,0 +1,1 @@
+- **Designer, web:** Two padding classes on one element can cancel each other out. Measure the spacing on the finished screen instead of trusting the class names (a bar covered the end of the list when several bookmarks were selected, 2026-12-24).
