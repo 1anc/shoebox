@@ -29,7 +29,22 @@ import { useFrame } from "./frame";
 import { timeAgo } from "./time-ago";
 import { deleteBookmarkForever, deleteCategoryForever, emptyTrash } from "./trash-actions";
 import type { TrashItem } from "./types";
+import { useInstant, type Result } from "./instant";
+import { useTrash, type Leaving } from "./trash-now";
 import { useUndo } from "./undo";
+
+/** One stay in Trash: an item restored and trashed again is a new row. */
+const rowKey = (t: TrashItem) => `${t.id} ${t.deletedAt}`;
+
+/** A row leaves or comes back; null when only `useTrash` changes. */
+type RowChange = { hide: string } | { put: TrashItem } | null;
+
+function applyRowChange(items: TrashItem[], change: RowChange): TrashItem[] {
+  if (!change) return items;
+  if ("hide" in change) return items.filter((t) => t.id !== change.hide);
+  if (items.some((t) => t.id === change.put.id)) return items;
+  return [...items, change.put].sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
+}
 
 /**
  * The Trash screen (spec 4.5, design-decisions.md "Trash and first run"):
@@ -38,71 +53,63 @@ import { useUndo } from "./undo";
  * is only removed once the notice has gone. Empty Trash asks first, then
  * works the same way, with its own Undo notice. Nothing leaves Trash on its own.
  */
-export function TrashView({ items }: { items: TrashItem[] }) {
+export function TrashView({ items: fromServer }: { items: TrashItem[] }) {
   const say = useUndo();
+  // Restore takes a row out at once; the server confirms behind it.
+  const [items, act] = useInstant(fromServer, applyRowChange);
   const { pending } = useFrame();
-  // Rows hidden while their Delete forever can still be undone.
-  const [leaving, setLeaving] = useState<Set<string>>(new Set());
+  // Rows hidden while their Delete forever can still be undone, or is being saved.
+  const { gone, setLeaving } = useTrash();
   const [asking, setAsking] = useState(false);
-  const shown = items.filter((t) => !leaving.has(t.id));
+  const shown = items.filter((t) => !gone.includes(rowKey(t)));
 
-  const hide = (id: string, on: boolean) =>
-    setLeaving((now) => {
-      const next = new Set(now);
-      if (on) next.add(id);
-      else next.delete(id);
-      return next;
-    });
-
-  async function restore(t: TrashItem) {
-    const done = t.kind === "bookmark" ? await restoreBookmark(t.id) : await restoreCategory(t.id);
-    if (!done.ok) return say({ text: done.error });
-    say({
+  function restore(t: TrashItem) {
+    act({
+      change: { hide: t.id },
+      run: () => (t.kind === "bookmark" ? restoreBookmark(t.id) : restoreCategory(t.id)),
       text:
         t.kind === "category" && t.subcategories
           ? `Restored “${t.title}” and its subcategories`
           : `Restored “${t.title}”`,
-      back: () => (t.kind === "bookmark" ? trashBookmark(t.id) : trashCategory(t.id)),
+      trash: { by: -1 },
+      undo: {
+        change: { put: t },
+        run: () => (t.kind === "bookmark" ? trashBookmark(t.id) : trashCategory(t.id)),
+        trash: { by: 1 },
+      },
+    });
+  }
+
+  // The rows go at once, but the server deletes only when the notice has gone
+  // without Undo. From then on it is an action like any other: a refusal
+  // brings the rows back and says why.
+  function deleteAfterNotice(text: string, leaving: Leaving, run: () => Promise<Result>) {
+    const keep = () => setLeaving((now) => (now === leaving ? null : now));
+    setLeaving(leaving);
+    say({
+      text,
+      back: async () => {
+        keep();
+        return { ok: true };
+      },
+      commit: async () => {
+        keep();
+        act({ change: null, run, trash: leaving });
+        return { ok: true };
+      },
     });
   }
 
   function deleteForever(t: TrashItem) {
-    hide(t.id, true);
-    say({
-      text: "Deleted forever",
-      back: async () => {
-        hide(t.id, false);
-        return { ok: true };
-      },
-      commit: async () => {
-        const done =
-          t.kind === "bookmark"
-            ? await deleteBookmarkForever(t.id)
-            : await deleteCategoryForever(t.id);
-        if (!done.ok) hide(t.id, false);
-        return done;
-      },
-    });
+    deleteAfterNotice("Deleted forever", { gone: [rowKey(t)] }, () =>
+      t.kind === "bookmark" ? deleteBookmarkForever(t.id) : deleteCategoryForever(t.id),
+    );
   }
 
-  // Asked once, then the same as Delete forever: the rows go at once and the
-  // database is emptied only when the Undo notice goes without Undo.
+  // Asked once, then the same as Delete forever.
   function empty() {
-    const ids = shown.map((t) => t.id);
     setAsking(false);
-    setLeaving((now) => new Set([...now, ...ids]));
-    say({
-      text: "Trash emptied",
-      back: async () => {
-        setLeaving((now) => new Set([...now].filter((id) => !ids.includes(id))));
-        return { ok: true };
-      },
-      commit: async () => {
-        const done = await emptyTrash();
-        if (!done.ok) setLeaving((now) => new Set([...now].filter((id) => !ids.includes(id))));
-        return done;
-      },
-    });
+    deleteAfterNotice("Trash emptied", { gone: shown.map(rowKey), all: true }, emptyTrash);
   }
 
   return (
@@ -169,7 +176,7 @@ export function TrashView({ items }: { items: TrashItem[] }) {
                     <span suppressHydrationWarning>deleted {timeAgo(t.deletedAt)}</span>
                   </span>
                 </span>
-                <Button size="sm" variant="outline" onClick={() => void restore(t)}>
+                <Button size="sm" variant="outline" onClick={() => restore(t)}>
                   <Undo2 />
                   Restore
                 </Button>

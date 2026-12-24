@@ -219,7 +219,9 @@ export function CategoryManager({
       change: { hide: [...gone] },
       run: () => trashCategory(id),
       text: `“${target.name}” moved to Trash`,
-      undo: { change: { put: branch }, run: () => restoreCategory(id) },
+      // One item in Trash, with everything inside it.
+      trash: { by: 1 },
+      undo: { change: { put: branch }, run: () => restoreCategory(id), trash: { by: -1 } },
     });
   }
 

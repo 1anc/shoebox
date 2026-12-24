@@ -2,6 +2,8 @@
 
 import { useCallback, useOptimistic, useTransition } from "react";
 import { whileSaving } from "./saving";
+import type { TrashChange } from "./trash-changes";
+import { useTrash } from "./trash-now";
 import { useUndo, type Change } from "./undo";
 
 /** What every server action that changes something answers. */
@@ -22,7 +24,9 @@ export type Instant<C> = {
   /** The notice shown at once, such as "Archived". */
   text?: string;
   /** How Undo puts it back. Undo is instant too. */
-  undo?: { change: C; run: () => Promise<Result> };
+  undo?: { change: C; run: () => Promise<Result>; trash?: TrashChange };
+  /** What it does to Trash, for anything that moves there, comes back or is deleted. */
+  trash?: TrashChange;
 };
 
 /**
@@ -39,14 +43,16 @@ export function useInstant<T, C>(serverState: T, apply: (state: T, change: C) =>
   const [shown, show] = useOptimistic(serverState, apply);
   const [, start] = useTransition();
   const say = useUndo();
+  const { show: showTrash } = useTrash();
 
   // Applies `change` at once and runs `run`. The change stays on screen until
   // the server's answer, with its new data, has arrived.
   const go = useCallback(
-    (change: C, run: () => Promise<Result>) =>
+    (change: C, run: () => Promise<Result>, trash?: TrashChange) =>
       new Promise<Result>((resolve) => {
         start(async () => {
           show(change);
+          if (trash) showTrash(trash);
           // Until the server answers, closing the page asks first.
           const done = await whileSaving(run).catch((): Result => ({
             ok: false,
@@ -55,7 +61,7 @@ export function useInstant<T, C>(serverState: T, apply: (state: T, change: C) =>
           resolve(done);
         });
       }),
-    [show],
+    [show, showTrash],
   );
 
   const act = useCallback(
@@ -65,11 +71,11 @@ export function useInstant<T, C>(serverState: T, apply: (state: T, change: C) =>
         ? {
             text: action.text,
             // The notice reports a failed Undo itself.
-            back: undo ? () => go(undo.change, undo.run) : undefined,
+            back: undo ? () => go(undo.change, undo.run, undo.trash) : undefined,
           }
         : null;
       if (notice) say(notice);
-      void go(action.change, action.run).then((done) => {
+      void go(action.change, action.run, action.trash).then((done) => {
         if (!done.ok) say({ text: done.error });
       });
     },

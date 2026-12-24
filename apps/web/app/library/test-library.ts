@@ -87,12 +87,20 @@ export const testLibrary: LibraryBookmark[] = [
   },
 ];
 
+const testTrashedScopes = new Map<string, Set<string>>();
+
 /**
- * Test categories moved to Trash while the browser tests run, so the screens
- * react the way they do with a real database. Kept only in the server's
- * memory; empty again after a restart.
+ * Test categories moved to Trash by the test that sent this request (its
+ * `shoebox-test` cookie), so the screens react the way they do with a real
+ * database. Kept only in the server's memory; empty again after a restart.
  */
-export const testTrashed = new Set<string>();
+export async function testTrashed(): Promise<Set<string>> {
+  const { cookies } = await import("next/headers");
+  const scope = (await cookies()).get("shoebox-test")?.value ?? "";
+  let trashed = testTrashedScopes.get(scope);
+  if (!trashed) testTrashedScopes.set(scope, (trashed = new Set()));
+  return trashed;
+}
 
 type TestChange = {
   favorite?: boolean;

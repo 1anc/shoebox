@@ -19,6 +19,7 @@ import { Sidebar } from "./sidebar";
 import { TabBar, tabOf } from "./tab-bar";
 import type { LibraryCategory, LibraryTag, PlaceCounts } from "./types";
 import { useInstant } from "./instant";
+import { TrashProvider } from "./trash-now";
 import { UndoProvider } from "./undo";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
 
@@ -38,8 +39,6 @@ type FrameValue = {
   go: (place: string | null) => void;
   /** The Categories page's search, sort and "Show empty", kept while the owner opens a category. */
   categoriesView: CategoriesView;
-  /** How many items are in Trash, for the Library's ⋯ menu. */
-  trashCount: number;
   setCategoriesView: Dispatch<SetStateAction<CategoriesView>>;
 };
 
@@ -55,7 +54,6 @@ const FrameContext = createContext<FrameValue>({
   go: () => {},
   categoriesView: FIRST_VIEW,
   setCategoriesView: () => {},
-  trashCount: 0,
 });
 
 /** What the list screens share with the frame around them. */
@@ -90,11 +88,13 @@ type FrameProps = {
  * nothing else.
  */
 export function Frame(props: FrameProps) {
-  // The Undo notice is shared by the whole frame, so it sits around it.
+  // The Undo notice and the Trash count are shared by the whole frame, so they sit around it.
   return (
-    <UndoProvider>
-      <FrameBody {...props} />
-    </UndoProvider>
+    <TrashProvider count={props.counts.trash}>
+      <UndoProvider>
+        <FrameBody {...props} />
+      </UndoProvider>
+    </TrashProvider>
   );
 }
 
@@ -146,7 +146,6 @@ function FrameBody({
         go: setGoing,
         categoriesView,
         setCategoriesView,
-        trashCount: counts.trash,
       }}
     >
       <>

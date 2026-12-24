@@ -341,9 +341,10 @@ export async function loadCategories(): Promise<{
   const supabase = await createSupabase();
   if (!supabase) {
     const on = process.env.SHOEBOX_TEST_LIBRARY === "1";
+    const trashed = await testTrashed();
     return {
       categories: on
-        ? [...testCategories, ...(await testMadeCategories())].filter((c) => !testTrashed.has(c.id))
+        ? [...testCategories, ...(await testMadeCategories())].filter((c) => !trashed.has(c.id))
         : [],
       counts: {
         library: on ? (await live()).length : 0,
@@ -398,7 +399,8 @@ export async function loadCategoryInfo(
 ): Promise<{ name: string; sort: Sort | null } | null> {
   const supabase = await createSupabase();
   if (!supabase) {
-    const c = testCategories.find((c) => c.id === id && !testTrashed.has(id));
+    const trashed = await testTrashed();
+    const c = testCategories.find((c) => c.id === id && !trashed.has(id));
     return c ? { name: c.name, sort: null } : null;
   }
   if (!UUID.test(id)) return null;

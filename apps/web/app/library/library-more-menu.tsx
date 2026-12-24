@@ -11,6 +11,7 @@ import {
   DropdownMenuTrigger,
 } from "@shoebox/ui/components/dropdown-menu";
 import { useFrame } from "./frame";
+import { useTrash } from "./trash-now";
 
 /**
  * The ⋯ menu in the Library's top bar, on the phone and on desktop (spec 1b).
@@ -18,7 +19,8 @@ import { useFrame } from "./frame";
  * joins it with its feature.
  */
 export function LibraryMoreButton({ onSelectMany }: { onSelectMany?: () => void }) {
-  const { go, trashCount } = useFrame();
+  const { go } = useFrame();
+  const { count } = useTrash();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -37,7 +39,7 @@ export function LibraryMoreButton({ onSelectMany }: { onSelectMany?: () => void 
           <Link href="/trash" onClick={() => go("trash")}>
             <Trash2 />
             Trash
-            <DropdownMenuShortcut className="numbers-tabular">{trashCount}</DropdownMenuShortcut>
+            <DropdownMenuShortcut className="numbers-tabular">{count}</DropdownMenuShortcut>
           </Link>
         </DropdownMenuItem>
       </DropdownMenuContent>

@@ -37,8 +37,8 @@ export async function deleteCategoryForever(id: string): Promise<Done> {
   const supabase = await createSupabase();
   if (!supabase) {
     if (process.env.SHOEBOX_TEST_LIBRARY !== "1") return notSetUp;
-    // The test categories are shared by all tests: they only leave Trash here.
-    testTrashed.delete(id);
+    // The test categories only leave Trash here.
+    (await testTrashed()).delete(id);
     revalidatePath("/", "layout");
     return { ok: true };
   }

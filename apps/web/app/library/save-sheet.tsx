@@ -33,6 +33,7 @@ import {
   type SheetSuggestion,
 } from "./save-sheet-actions";
 import type { LibraryCategory } from "./types";
+import { useInstant } from "./instant";
 import { useUndo } from "./undo";
 
 /** How often, and for how long, the sheet looks for details and suggestions. */
@@ -62,6 +63,8 @@ export function SaveSheet({
 }) {
   const { categories } = useFrame();
   const say = useUndo();
+  // For actions that change nothing on the sheet itself.
+  const [, act] = useInstant(null, () => null);
   const [sheet, setSheet] = useState<SheetState | null>(null);
   // Suggestions decided here, hidden at once while the server catches up.
   const [decided, setDecided] = useState<Set<string>>(new Set());
@@ -171,11 +174,16 @@ export function SaveSheet({
   }, [note]);
   useEffect(() => () => void keepRef.current(), []);
 
-  async function toTrash() {
+  // Shows at once, like everywhere else (architecture pattern 14).
+  function toTrash() {
     onClose();
-    const done = await trashBookmark(bookmarkId);
-    if (!done.ok) return say({ text: done.error });
-    say({ text: "Moved to Trash", back: () => restoreBookmark(bookmarkId) });
+    act({
+      change: null,
+      run: () => trashBookmark(bookmarkId),
+      text: "Moved to Trash",
+      trash: { by: 1 },
+      undo: { change: null, run: () => restoreBookmark(bookmarkId), trash: { by: -1 } },
+    });
   }
 
   const title = sheet?.title || firstLine(typed);
@@ -208,7 +216,7 @@ export function SaveSheet({
               Open it
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={() => void toTrash()}>
+            <DropdownMenuItem variant="destructive" onSelect={toTrash}>
               <Trash2 />
               Move to Trash
             </DropdownMenuItem>
