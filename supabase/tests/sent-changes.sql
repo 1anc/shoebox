@@ -47,6 +47,23 @@ begin
   end if;
 end $$;
 
+-- A newer change that was refused changed nothing, so the older one may still be made.
+do $$ begin
+  perform public.begin_change(pg_temp.i(20), 'pin', '{c1}', 0);
+  perform public.finish_change(pg_temp.i(20), '{"ok": false, "error": "No"}');
+  perform pg_temp.is('older than a refused one', (select state from public.begin_change(pg_temp.i(21), 'pin', '{c1}', 60000)), 'go');
+end $$;
+
+-- Rows are cleared after 90 days.
+reset role;
+update public.sent_changes set created_at = now() - interval '91 days', made_at = now() - interval '91 days'
+  where id = pg_temp.i(20);
+set role authenticated;
+do $$ begin
+  perform public.begin_change(pg_temp.i(22), 'pin', '{c2}', 0);
+  perform pg_temp.is('old rows', (select count(*)::text from public.sent_changes where id = pg_temp.i(20)), '0');
+end $$;
+
 -- Started long ago and never finished: nobody can say whether it was made.
 reset role;
 update public.sent_changes set created_at = now() - interval '6 minutes' where id = pg_temp.i(5);

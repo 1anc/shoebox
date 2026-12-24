@@ -108,6 +108,7 @@ export function memoryLedger(now: () => number = Date.now): Ledger {
       const newer = [...rows.values()].some(
         (r) =>
           r.status !== "called_off" &&
+          (r.result as { ok?: boolean } | null)?.ok !== false &&
           r.madeAt > madeAt &&
           r.field === about.field &&
           r.subjects.some((s) => about.subjects.includes(s)),

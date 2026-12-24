@@ -147,11 +147,16 @@ test("changes left behind when the app was closed are asked about when it opens"
   test.slow();
   const title = mine(info.project.name);
   await page.goto("/");
-  await noConnection(page);
+  const cut = (route: Route) => route.abort();
+  await context.route(`${CHANGES}**`, cut);
   await fromMenu(page, title, "Archive");
   await expect(status(page, "Archived")).toBeVisible();
-  // Swiped away: no question, no time to finish.
-  await page.close();
+  // Swiped away: ended on the spot, with no question and no time to finish.
+  // (A page that is closed normally often still gets a last try out.)
+  const ended = page.waitForEvent("crash");
+  await page.goto("chrome://crash").catch(() => {});
+  await ended;
+  await context.unroute(`${CHANGES}**`, cut);
   const again = await context.newPage();
   await again.goto("/");
   await expect(list(again).getByRole("button", { name: title })).toBeVisible();

@@ -40,6 +40,8 @@ create policy "Owners add their sent changes" on public.sent_changes
 create policy "Owners update their sent changes" on public.sent_changes
   for update to authenticated
   using (owner_id = (select auth.uid())) with check (owner_id = (select auth.uid()));
+create policy "Owners clear their old sent changes" on public.sent_changes
+  for delete to authenticated using (owner_id = (select auth.uid()));
 
 -- Asks to make a change. Answers with a state:
 --   'go'          nobody has made it yet: make it, then call finish_change;
@@ -49,8 +51,10 @@ create policy "Owners update their sent changes" on public.sent_changes
 --   'done'        it was made: `result` is the answer the first copy gave;
 --   'called_off'  the app gave up on it: don't make it;
 --   'newer'       the same thing was changed again since: don't make it.
+--                 (A newer change that was refused doesn't count.)
 -- `age_ms` is how long ago the owner made the change, so clocks that differ
--- between a phone and the server don't matter.
+-- between a phone and the server don't matter. Also clears this person's rows
+-- after 90 days, long after any copy of a request could still arrive.
 create function public.begin_change(
   change uuid, change_field text, change_subjects text[], age_ms bigint
 )
@@ -65,10 +69,15 @@ declare
   had public.sent_changes;
   newer boolean;
 begin
+  delete from public.sent_changes s
+  where s.owner_id = me and s.made_at < now() - interval '90 days'
+    and s.created_at < now() - interval '90 days';
+
   select exists (
     select 1 from public.sent_changes s
     where s.owner_id = me and s.made_at > made and s.id <> change
-      and s.status <> 'called_off' and s.field = change_field
+      and s.status <> 'called_off' and coalesce(s.result ->> 'ok', '') <> 'false'
+      and s.field = change_field
       and s.subjects && change_subjects
   ) into newer;
 
