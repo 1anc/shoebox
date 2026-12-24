@@ -36,7 +36,7 @@ type CategoryPickerProps = {
   /** Ids of the ticked categories. */
   picked: string[];
   onPickedChange: (ids: string[]) => void;
-  /** Recent and frequent categories, shown as chips before anything is typed. */
+  /** Guesses for this page (`offerCategories`), shown as chips before anything is typed. */
   suggested: string[];
   /** Creates a category and returns its id, or a plain-English problem. */
   onCreate: (name: string, parentId: string | null) => Promise<{ id: string } | { error: string }>;
@@ -197,6 +197,8 @@ export function CategoryPicker({
         </div>
       ) : (
         <div className="flex flex-wrap gap-space-2">
+          {/* First, so guesses that arrive late never push it from under a finger. */}
+          <Chip label="Browse all" icon={ListTree} onClick={() => setBrowsing(true)} />
           {chipIds.map((id) => {
             const n = byId.get(id)!;
             return (
@@ -209,7 +211,6 @@ export function CategoryPicker({
               />
             );
           })}
-          <Chip label="Browse all" icon={ListTree} onClick={() => setBrowsing(true)} />
         </div>
       )}
     </div>

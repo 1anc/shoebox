@@ -311,6 +311,9 @@ export function SaveSheet({
 
       <CategoryPickerDialog
         open={picking !== null}
+        bookmarkId={bookmarkId}
+        title={sheet && !sheet.waiting ? title : null}
+        offered={waiting.flatMap((s) => s.categoryId ?? [])}
         categories={categories}
         picked={picking ?? []}
         onPickedChange={setPicking}

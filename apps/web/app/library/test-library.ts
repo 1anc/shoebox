@@ -160,3 +160,9 @@ export async function changedTestLibrary(): Promise<(LibraryBookmark & TestChang
   const changes = await testChanges();
   return testLibrary.map((b) => ({ ...b, ...changes.get(b.id) })).filter((b) => !b.gone);
 }
+
+/** Made-up category guesses, per bookmark (api/category-guesses). */
+export const testGuesses: Record<string, string[]> = {
+  homelab: ["homelab", "travel"],
+  "note-gift": [],
+};
