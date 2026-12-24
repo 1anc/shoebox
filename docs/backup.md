@@ -65,4 +65,3 @@ It asks for the backup passphrase. `backup.json` can be opened in any text edito
 ## Restoring for real
 
 `jobs/backup/run.sh restore <folder>` restores the newest backup in a folder into the database in `DB_URL`, matching each person by email. It changes nothing unless every table's row count matches. Restoring into live is a rare, manual step: ask Claude, and check the restore on staging first.
-
