@@ -38,8 +38,11 @@ export async function fetchDetailsJob(
       return;
     }
     await storeRedditDetails(db, bookmark, found);
-    // Even a title made from the address is enough for suggestions.
-    await queueSuggestions(db, bookmarkId);
+    // Even a title made from the address is enough for suggestions. With no
+    // title at all (a share link Reddit refused), they wait for the post the
+    // phone or Vivaldi reads, which asks for them once it fills the title.
+    if (found.complete || bookmark.title || found.details?.title)
+      await queueSuggestions(db, bookmarkId);
     return;
   }
 

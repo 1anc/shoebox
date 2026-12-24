@@ -247,7 +247,12 @@ export async function storeRedditCapture(
   // A bookmark the server couldn't get details for takes them from the post
   // (Issue #142). The comments are kept either way, so a failure only logs.
   try {
-    await fillFromCapturedPost(db, bookmarkId);
+    if (await fillFromCapturedPost(db, bookmarkId)) {
+      // Now with its real title, the AI can suggest categories (spec 4.4); it
+      // asks only once per bookmark, so a second request is harmless.
+      const next = await db.insert("jobs", { type: "suggest_categories", bookmark_id: bookmarkId });
+      if (next.error) console.error(`Couldn't queue suggest_categories: ${next.error.message}`);
+    }
   } catch (error) {
     console.error(
       `Couldn't fill the details from the post: ${error instanceof Error ? error.message : "unknown"}`,
