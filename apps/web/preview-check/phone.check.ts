@@ -1,6 +1,7 @@
 import { join } from "node:path";
 import { expect, test, type APIRequestContext, type Page } from "./diagnostics";
-import { resetTestUser, signInPath } from "./test-user";
+import { normalizeLink } from "@shoebox/core/url";
+import { admin, resetTestUser, signInPath } from "./test-user";
 
 /**
  * The Android app's calls on a real preview (Issues #17 and #18, spec 2.1
@@ -28,7 +29,7 @@ async function call(request: APIRequestContext, path: string, body: object, toke
 const rows = (page: Page) => page.getByRole("list", { name: "Bookmarks" }).getByRole("listitem");
 
 test("the phone app connects, saves, undoes and stays signed in", async ({ page, browser }) => {
-  await resetTestUser();
+  const ownerId = await resetTestUser();
   let session: Session | undefined;
 
   await test.step("the connect page hands out a one-time link for the test app", async () => {
@@ -322,5 +323,48 @@ test("the phone app connects, saves, undoes and stays signed in", async ({ page,
       s().accessToken,
     );
     expect(plain.body.redditUrl).toBeUndefined();
+
+    // A share link Reddit wouldn't show the server takes its title, subreddit
+    // and post key from the post the phone read (Issue #142). The id can't be
+    // a real post's, and nothing here asks Reddit.
+    const share = "https://www.reddit.com/r/Sourdough/s/PhoneCheck142";
+    const made = await admin()
+      .from("bookmarks")
+      .insert({
+        owner_id: ownerId,
+        url: share,
+        normalized_url: normalizeLink(share),
+        site_name: "reddit.com",
+        saved_via: "android",
+        type: "reddit",
+        processing_state: "needs_details",
+      })
+      .select("id")
+      .single();
+    expect(made.error?.message ?? null).toBeNull();
+    const filled = await call(
+      page.request,
+      "/api/phone/reddit",
+      {
+        id: made.data!.id,
+        capture: {
+          ...capture,
+          post: { ...capture.post, redditId: "zzzzzzzzz142", title: "My shared loaf" },
+        },
+      },
+      s().accessToken,
+    );
+    expect(filled.status).toBe(200);
+    const after = await admin()
+      .from("bookmarks")
+      .select("title, site_name, normalized_url, processing_state")
+      .eq("id", made.data!.id)
+      .single();
+    expect(after.data).toEqual({
+      title: "My shared loaf",
+      site_name: "r/Sourdough",
+      normalized_url: "reddit.com/comments/zzzzzzzzz142",
+      processing_state: "done",
+    });
   });
 });
