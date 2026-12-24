@@ -14,6 +14,7 @@ The owner is a first-time builder, so explain things in plain English. When some
 - `docs/architecture.md` describes where code goes and which shared patterns to reuse.
 - `docs/decisions.md` records why things are the way they are.
 - `docs/design-decisions.md` lists every UI and UX decision the owner has made. Read it before any UI work, and add every new decision the owner makes in the same change, as a new file (see "Decision files" below).
+- `docs/lessons/` holds things our checks missed before, one short file each. Run `cat docs/lessons/*.md` before you build or review anything.
 
 ## Product rules (never break these)
 
@@ -27,7 +28,7 @@ The owner is a first-time builder, so explain things in plain English. When some
 ## How work is done
 
 - Work only on what the current GitHub Issue and the matching spec section describe. Put new ideas in a new GitHub Issue labelled `idea`, never in the current change.
-- Use one branch and one pull request per Issue. Keep changes small, ideally under about 400 changed lines.
+- Give each change its own thread (one Claude session), branch, Issue and pull request. When a second change comes up, file an Issue for it and finish the first. If the owner wants it now, it gets its own thread. Keep changes small, ideally under about 400 changed lines.
 - Spec in the same PR: if a change alters behaviour, update `docs/spec.md` in the same pull request. If code and spec disagree, stop and ask the owner which one is right.
 - If a change alters structure or shared patterns, update `docs/architecture.md` in the same pull request.
 - Record big choices as a new file in `docs/decisions/`, and never edit old entries (see "Decision files" below).
@@ -38,6 +39,28 @@ The owner is a first-time builder, so explain things in plain English. When some
 - Ask the owner before adding a new library, service or paid plan.
 - No secrets in code. Use environment variables, and keep `.env.example` up to date.
 - Never merge a pull request yourself. The owner merges after trying the preview.
+
+## From request to hand-over (every thread)
+
+Reviewers only review and report: they change nothing and start no reviewers of their own. A fix to a few words that keeps their meaning skips steps 1 and 4 and needs one screenshot.
+
+**1. Agree what "done" means before building.** Anything the owner will see on screen starts with a clickable mock-up (an artifact with made-up data, at phone and computer sizes) and a short list of what it must do. Build only once the owner says yes to both. Save the list in the Issue: it is what gets tested and reviewed. A fix that restores what the spec, a design decision or an agreed mock-up says needs no new mock-up. For everything else, including a change only to which results appear or their order, write the list in the Issue and carry on.
+
+**2. Use it the way the owner would.** Passing tests is not enough. Before asking the owner to try a screen, go through real tasks on a local copy and attach screenshots:
+
+- Do two or three things in a row (stack filters, search and then sort), and act while the screen is still loading or saving.
+- Undo, press Back, reload, and open the page from a link, signed out too.
+- See the empty, no-results and error states, and a big library: a list that scrolls, over 100 nested categories, long names.
+- Look at every state at 360, 840, 960 and 1440 px wide, in light and dark. Nothing may overlap or be cut off.
+- Look at the whole screen: nothing is offered twice, new parts match similar ones, every action you'd expect is there, and the owner keeps their place and selection after an action.
+
+**3. Read the real results.** For anything that suggests, ranks, searches or guesses, read the results one by one, as the owner would. A good average is not enough. Test the hard cases separately, such as a site never saved from before, and tell the owner the weakest number too. This repository is public: never put the owner's real bookmarks or searches in it, or in an Issue, pull request or screenshot attached there.
+
+**4. Have others check it.** Fresh reviewers (subagents that didn't build it) check every change before hand-over: always a tech lead and QA, a designer for anything on screen, a security reviewer for data, sign-in, keys or app updates, and an AI and search reviewer for step 3. Give them the owner's request, the "done" list, the work and `docs/lessons/`, not your own conclusions.
+
+**5. Fix and hand over.** Fix what is clearly wrong, give the owner the judgement calls to pick from (as a clickable mock-up of the options when it's about the screen), and say in a line or two what the reviewers found.
+
+**When the owner reports something we should have caught,** find out why our checks missed it and add a test that would have caught it, in the same pull request as the fix. If a test can't fully cover it yet, add a lesson too (`docs/lessons/README.md`). If another thread has the fix, pass this on to it. If the fix is already merged, this gets its own Issue and pull request.
 
 ## Changing things safely (firm rules)
 
