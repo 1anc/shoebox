@@ -1,3 +1,4 @@
+import { waitForAnimations } from "./support/settled";
 import { expect, test, type Page } from "@playwright/test";
 import { AFTER_SERVER, AT_ONCE, SLOW, slowServer } from "./support/instant";
 
@@ -190,5 +191,78 @@ test.describe("categories (desktop sidebar)", () => {
     await page.getByRole("button", { name: "Rename" }).click();
     await expect(page.getByRole("dialog", { name: "Rename category" })).toBeVisible();
     await expect(page.getByRole("alert")).toContainText("already a category called “food”");
+  });
+});
+
+test.describe("the category picker on the Details tab", () => {
+  async function openPicker(page: Page) {
+    await page.goto("/");
+    await page.getByRole("button", { name: /sourdough starter/ }).click();
+    const panel = page.getByRole("region", { name: "Bookmark" });
+    await panel.getByRole("tab", { name: /Details/ }).click();
+    await slowServer(page);
+    await panel.getByRole("button", { name: "Change" }).click();
+    return { panel, picker: page.getByRole("dialog", { name: "Categories" }) };
+  }
+
+  test("ticking and creating categories show at once on a slow server", async ({ page }) => {
+    const { panel, picker } = await openPicker(page);
+    const search = picker.getByPlaceholder("Search or create a category");
+    await search.fill("Travel");
+    await picker.getByRole("button", { name: "Travel" }).click();
+    // A new category is made and ticked at once, without waiting for the server.
+    await search.fill("Pottery");
+    await picker.getByRole("button", { name: /Create “Pottery”/ }).click();
+    await expect(picker.getByRole("status")).toContainText("Created “Pottery”", AT_ONCE);
+    await search.fill("Pottery");
+    await expect(picker.getByRole("button", { name: "Pottery" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+      AT_ONCE,
+    );
+    await picker.getByRole("button", { name: "Done" }).click();
+    // The Details tab shows them at once.
+    await expect(panel.getByText("Pottery", { exact: true })).toBeVisible(AT_ONCE);
+    await expect(panel.getByText("Travel", { exact: true })).toBeVisible(AT_ONCE);
+    await expect(panel.getByText("Bread", { exact: true })).toBeVisible();
+    // Once the server has answered, they are still there.
+    await page.waitForTimeout(SLOW * 2 + 500);
+    await expect(panel.getByText("Pottery", { exact: true })).toBeVisible();
+    await expect(panel.getByText("Travel", { exact: true })).toBeVisible();
+  });
+
+  // Found trying it as a user would: each tick moved the chip to the front,
+  // so the next chip jumped from under the finger while picking several.
+  test("ticking several chips in a row keeps every chip in its place", async ({ page }) => {
+    const { picker } = await openPicker(page);
+    await waitForAnimations(page);
+    const chips = picker.locator("[aria-pressed]");
+    const before = await chips.allInnerTexts();
+    const place = async (name: string) => {
+      const box = (await picker.getByRole("button", { name, exact: true }).boundingBox())!;
+      return [Math.round(box.x), Math.round(box.y)];
+    };
+    for (const name of ["Travel", "Homelab", "Food › Bread"]) {
+      const at = await place(name);
+      await picker.getByRole("button", { name, exact: true }).click();
+      expect(await place(name)).toEqual(at);
+      expect(await chips.allInnerTexts()).toEqual(before);
+    }
+  });
+
+  test("a category change the server refuses goes back, with a notice", async ({ page }) => {
+    const { panel, picker } = await openPicker(page);
+    await slowServer(page, { fail: true });
+    const search = picker.getByPlaceholder("Search or create a category");
+    await search.fill("Travel");
+    await picker.getByRole("button", { name: "Travel" }).click();
+    await picker.getByRole("button", { name: "Done" }).click();
+    await expect(panel.getByText("Travel", { exact: true })).toBeVisible(AT_ONCE);
+    await expect(page.getByRole("status").last()).toContainText(
+      "Couldn't save that change",
+      AFTER_SERVER,
+    );
+    await expect(panel.getByText("Travel", { exact: true })).toHaveCount(0);
+    await expect(panel.getByText("Bread", { exact: true })).toBeVisible();
   });
 });

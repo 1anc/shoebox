@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { nameProblem, readHabits, type CategoryHabits } from "@shoebox/core/organize";
 import { createSupabase } from "@/lib/supabase/server";
 import { ICONS } from "@shoebox/ui/shoebox/icon-catalog";
-import { testServerMood, testTrashed } from "./test-library";
+import { testCategories } from "./load";
+import { testChanges, testMadeCategories, testServerMood, testTrashed } from "./test-library";
 
 /**
  * Creates a category (spec 2.1: "+ Create" in the picker). The database
@@ -13,12 +14,25 @@ import { testServerMood, testTrashed } from "./test-library";
 export async function createCategory(
   name: string,
   parentId: string | null,
+  /** Made by the screen, so it can show the category before the server answers (pattern 14). */
+  id?: string,
 ): Promise<{ id: string } | { error: string }> {
   const supabase = await createSupabase();
-  if (!supabase)
-    return process.env.SHOEBOX_TEST_LIBRARY === "1"
-      ? { id: `test-${name.trim().toLowerCase()}` }
-      : { error: "Categories aren't set up on this copy of Shoebox yet." };
+  if (!supabase) {
+    if (process.env.SHOEBOX_TEST_LIBRARY !== "1")
+      return { error: "Categories aren't set up on this copy of Shoebox yet." };
+    if ((await testServerMood()).fail) return { error: "Couldn't save that change. Try again." };
+    const made = { id: id ?? `test-${name.trim().toLowerCase()}`, name: name.trim() };
+    (await testMadeCategories()).push({
+      ...made,
+      parent_id: parentId,
+      icon: "",
+      pinned: false,
+      count: 0,
+    });
+    revalidatePath("/", "layout");
+    return { id: made.id };
+  }
   const siblings = await supabase
     .from("categories")
     .select("id, name, parent_id")
@@ -27,7 +41,7 @@ export async function createCategory(
   if (problem) return { error: problem };
   const { data, error } = await supabase
     .from("categories")
-    .insert({ name: name.trim(), parent_id: parentId })
+    .insert({ ...(id ? { id } : {}), name: name.trim(), parent_id: parentId })
     .select("id")
     .single();
   if (error) {
@@ -50,7 +64,21 @@ export async function setBookmarkCategories(
   categoryIds: string[],
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const supabase = await createSupabase();
-  if (!supabase) return notSetUp();
+  if (!supabase) {
+    const done = await notSetUp();
+    if (done.ok) {
+      // The browser tests keep the new categories, as a database would.
+      const all = [...testCategories, ...(await testMadeCategories())];
+      const changes = await testChanges();
+      const categories = categoryIds.flatMap((id) => {
+        const c = all.find((x) => x.id === id);
+        return c ? [{ id: c.id, name: c.name, icon: c.icon }] : [];
+      });
+      changes.set(bookmarkId, { ...changes.get(bookmarkId), categories });
+      revalidatePath("/", "layout");
+    }
+    return done;
+  }
   const failed = { ok: false as const, error: "Couldn't change the categories. Try again." };
 
   const now = await supabase

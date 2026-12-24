@@ -61,6 +61,9 @@ export function CategoryPicker({
   const [choosingParent, setChoosingParent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [chipOrder, setChipOrder] = useState<string[]>(() => [
+    ...new Set([...picked, ...suggested]),
+  ]);
   const all = flatten(buildTree(categories));
   const byId = new Map(all.map((n) => [n.category.id, n]));
   const ticked = new Set(picked);
@@ -172,7 +175,12 @@ export function CategoryPicker({
     );
   }
 
-  const chipIds = [...new Set([...picked, ...suggested])].filter((id) => byId.has(id));
+  // The chips keep their places while the picker is open, so ticking several
+  // in a row never moves the next one from under the finger. Ticked ones lead
+  // when it opens; anything new (made here, or ticked from search) joins the end.
+  const joining = [...picked, ...suggested].filter((id) => !chipOrder.includes(id));
+  if (joining.length) setChipOrder([...new Set([...chipOrder, ...joining])]);
+  const chipIds = [...new Set([...chipOrder, ...joining])].filter((id) => byId.has(id));
   return (
     <div className="flex flex-col gap-space-3">
       {search}
