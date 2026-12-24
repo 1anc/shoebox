@@ -58,6 +58,22 @@ export function TagEditor({
     window.addEventListener("beforeunload", stay);
     return () => window.removeEventListener("beforeunload", stay);
   }, [busy]);
+  const show = (id: string) =>
+    onShowTag ? onShowTag(id) : router.push(`/?tag=${encodeURIComponent(id)}`);
+  // A tag tapped while it was still being saved: shown once it has its real id.
+  const openWhenSaved = useRef<string | null>(null);
+  useEffect(() => {
+    const name = openWhenSaved.current;
+    if (!name) return;
+    const t = shown.find(
+      (x) => x.name.toLowerCase() === name && !saving.has(x.id) && !x.id.startsWith("new:"),
+    );
+    if (!t) return;
+    openWhenSaved.current = null;
+    show(t.id);
+    // show() is a fresh function each time; the tags are what matter.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, saving]);
   const now = useRef(shown);
   useEffect(() => {
     now.current = shown;
@@ -168,9 +184,11 @@ export function TagEditor({
               name={t.name}
               ai={t.ai}
               onOpen={() => {
-                if (saving.has(t.id)) return;
-                if (onShowTag) onShowTag(t.id);
-                else router.push(`/?tag=${encodeURIComponent(t.id)}`);
+                // A tag still being saved has no id to filter by yet: the tap
+                // waits for the save, then shows the list (no dead tap).
+                if (saving.has(t.id) || t.id.startsWith("new:"))
+                  return void (openWhenSaved.current = t.name.toLowerCase());
+                show(t.id);
               }}
               openLabel={`Show everything tagged ${t.name}`}
               onRemove={() => {

@@ -157,6 +157,9 @@
   --warning: light-dark(var(--amber-600), var(--amber-500));
   --danger: light-dark(oklch(57.7% 0.245 27.3), oklch(70.4% 0.191 22.2)); /* destructive */
   --danger-soft: color-mix(in oklch, var(--red-500) 12%, var(--surface));
+  /* Red on the ink-coloured bars (Select many), which are light on dark in
+     both themes: the other theme's red, so it stays readable. */
+  --danger-on-ink: light-dark(oklch(70.4% 0.191 22.2), oklch(57.7% 0.245 27.3));
   --source-reddit: var(--reddit);
   --highlight: color-mix(in oklch, var(--amber-500) 38%, transparent);
 
