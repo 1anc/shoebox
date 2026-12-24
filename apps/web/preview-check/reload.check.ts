@@ -44,6 +44,34 @@ test("desktop: a reload keeps the open bookmark on its tab", async ({ page }) =>
   await shot(page, "reload-desktop");
 });
 
+test("desktop: Back closes the open bookmark, keeps the filter, then leaves", async ({ page }) => {
+  await resetTestUser();
+  await page.goto(await signInPath());
+  const nav = page.getByRole("navigation", { name: "Main" });
+  await nav.getByRole("link", { name: /^Inbox/ }).click();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await nav.getByRole("link", { name: /^Library/ }).click();
+  await expect(page).toHaveURL(/\/$/);
+  const panel = await saveAndOpen(page);
+
+  // A real change, which refreshes the page behind it (Issue #148), then a filter.
+  await panel.getByRole("button", { name: "Favorite" }).click();
+  await page
+    .getByRole("toolbar", { name: "Filters" })
+    .getByRole("button", { name: "Favorites" })
+    .click();
+  await expect(page).toHaveURL(/favorite=1.*open=/);
+  await expect(panel).toBeVisible();
+  await page.waitForLoadState("networkidle");
+
+  await page.goBack();
+  await expect(panel).toHaveCount(0);
+  await expect(page).toHaveURL(/favorite=1$/);
+  await shot(page, "back-desktop");
+  await page.goBack();
+  await expect(page).toHaveURL(/\/inbox$/);
+});
+
 test.describe("phone", () => {
   const { viewport, userAgent, deviceScaleFactor, isMobile, hasTouch } = devices["Pixel 7"];
   test.use({ viewport, userAgent, deviceScaleFactor, isMobile, hasTouch });

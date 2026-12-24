@@ -55,20 +55,19 @@ test("closing the bookmark takes it out of the address", async ({ page }) => {
   await expect(panel).toHaveCount(0);
 });
 
-test.describe("on the phone", () => {
-  test.skip(({ isMobile }) => !isMobile, "On desktop Back keeps its usual meaning");
-
+test.describe("Back", () => {
   test("after a reload, Back still closes the bookmark and stays in the app", async ({ page }) => {
     await page.goto("/");
     await page.getByRole("button", { name: /sourdough starter/ }).click();
     await expect(page).toHaveURL(/[?&]open=/);
-    await page.reload();
+    // Back is pressed while the page is shown but its code is still loading (Issue #129).
+    await page.route(/_next\/static\/.*\.js/, async (route) => {
+      await new Promise((r) => setTimeout(r, 1000));
+      await route.continue().catch(() => {});
+    });
+    await page.reload({ waitUntil: "commit" });
     const panel = panelOf(page);
     await expect(panel).toBeVisible();
-    // The bookmark's own Back step is added once the page has started up
-    // (use-back-closes.ts). Pressing Back before that leaves the app's page,
-    // as on any web page that hasn't loaded yet (Issue #129).
-    await page.waitForFunction(() => "shoeboxBookmark" in ((history.state as object) ?? {}));
     await page.goBack();
     await expect(panel).toHaveCount(0);
     await expect(page).toHaveURL("/");

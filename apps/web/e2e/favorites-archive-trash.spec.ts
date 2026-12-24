@@ -62,9 +62,7 @@ test("the star makes a bookmark a favorite, shown with the Favorites filter", as
   // that step would land on the page before.
   await expect(list.getByRole("button", { name: title })).toHaveCount(0);
   await expect(again).toHaveCount(0);
-  await expect
-    .poll(() => page.evaluate(() => JSON.stringify(history.state ?? {})))
-    .not.toContain("shoeboxBookmark");
+  await expect(page).not.toHaveURL(/open=/);
   // The star is saved in the background, so a reload straight away can come
   // before the save: reload until it shows.
   await expect(async () => {

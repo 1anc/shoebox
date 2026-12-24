@@ -165,7 +165,11 @@ test("tapping a tag shows the Library filtered by it, with a chip", async ({ pag
   await expect(page.getByText("6 bookmarks")).toBeVisible();
 });
 
-test("Back from a tag's filtered Library goes back to the whole Library", async ({ page }) => {
+test("on the phone, Back from a tag's filtered Library goes back to the whole Library", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "On a wide screen the tag is a filter: back-closes-bookmark.spec.ts");
   const tags = await openDetails(page, /sourdough starter/);
   await tags.getByRole("button", { name: "Show everything tagged sourdough" }).click();
   await expect(page).toHaveURL(/[?&]tag=tag-sourdough/);

@@ -1,7 +1,7 @@
 "use client";
 
 import { PullToRefresh } from "@shoebox/ui/shoebox/pull-to-refresh";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   createContext,
   useContext,
@@ -20,6 +20,8 @@ import { TabBar, tabOf } from "./tab-bar";
 import type { LibraryCategory, LibraryTag, PlaceCounts } from "./types";
 import { useInstant } from "./instant";
 import { UndoProvider } from "./undo";
+import { openAddress } from "./use-open-address";
+import { closeOutOfSight, onBookmarkStep } from "./use-back-closes";
 import { useRefreshOnReturn } from "./use-refresh-on-return";
 
 type FrameValue = {
@@ -34,6 +36,10 @@ type FrameValue = {
   tabTaps: number;
   /** The place on screen before this one, or undefined on the first page. */
   previous: string | null | undefined;
+  /** The place whose page is on screen, whatever was clicked since. */
+  here: string | null;
+  /** Stays here: calls off a page that was clicked and is still on its way. */
+  callOff: () => void;
   /** Marks a place as clicked, until its page arrives (as the sidebar does). */
   go: (place: string | null) => void;
   /** The Categories page's search, sort and "Show empty", kept while the owner opens a category. */
@@ -52,6 +58,8 @@ const FrameContext = createContext<FrameValue>({
   newRequests: 0,
   tabTaps: 0,
   previous: undefined,
+  here: null,
+  callOff: () => {},
   go: () => {},
   categoriesView: FIRST_VIEW,
   setCategoriesView: () => {},
@@ -65,6 +73,12 @@ export function useFrame() {
 
 /** Places with their own address, besides categories (spec 1b: Inbox, Trash, the Categories page, Review). */
 const PLACES = ["inbox", "trash", "categories", "review"];
+
+/** The address of a place, as the sidebar links to it. */
+export function hrefOf(place: string | null): string {
+  if (place === null) return "/";
+  return PLACES.includes(place) ? `/${place}` : `/c/${place}`;
+}
 
 /** The place an address shows: a category id, "inbox", "trash", "categories", "review", or null for the Library. */
 function placeOf(path: string): string | null {
@@ -122,9 +136,23 @@ function FrameBody({
   }
   const pending = going !== undefined && going !== here;
   const activeId = pending ? (going ?? null) : here;
+  const router = useRouter();
+  function callOff() {
+    if (!pending) return;
+    setGoing(undefined);
+    // Going to where we already are is what makes the router drop the other page.
+    router.replace(openAddress(window.location.href, null, "page"), { scroll: false });
+  }
   const [newRequests, setNewRequests] = useState(0);
   const [tabTaps, setTabTaps] = useState(0);
   const [categoriesView, setCategoriesView] = useState(FIRST_VIEW);
+  // Back or Forward calls off a page that was still on its way. When it lands
+  // on the same place, the address alone doesn't show that.
+  useEffect(() => {
+    const calledOff = () => setGoing(undefined);
+    window.addEventListener("popstate", calledOff);
+    return () => window.removeEventListener("popstate", calledOff);
+  }, []);
   // New saves from the phone or the extension show up without a restart.
   const { refresh, refreshing } = useRefreshOnReturn();
   // Date filters count days where the owner is ("Today" starts at their midnight),
@@ -143,6 +171,8 @@ function FrameBody({
         newRequests,
         tabTaps,
         previous,
+        here,
+        callOff,
         go: setGoing,
         categoriesView,
         setCategoriesView,
@@ -177,7 +207,13 @@ function FrameBody({
           <TabBar
             current={tabOf(activeId)}
             reviewCount={reviewCount}
-            onGo={(place) => {
+            onGo={(place, e) => {
+              // The tab of the list under an open bookmark only closes the bookmark.
+              if (place === here && onBookmarkStep()) {
+                e.preventDefault();
+                closeOutOfSight();
+                callOff();
+              }
               setTabTaps((n) => n + 1);
               setGoing(place);
             }}
