@@ -177,6 +177,14 @@ final class SaveQueue extends SQLiteOpenHelper {
         update(id, row, SENT, WAITING);
     }
 
+    /** The bookmark's id once Shoebox has the save, or null while it's still waiting. */
+    String bookmarkId(String id) {
+        try (Cursor c = getReadableDatabase().query("saves", new String[] {"bookmark_id"},
+                "client_save_id = ? AND state = ?", new String[] {id, SENT}, null, null, null)) {
+            return c.moveToFirst() && !c.isNull(0) && !c.getString(0).isEmpty() ? c.getString(0) : null;
+        }
+    }
+
     void markDone(String id) {
         update(id, new ContentValues(), DONE, null);
     }

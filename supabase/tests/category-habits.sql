@@ -1,4 +1,4 @@
--- What the category picker guesses from (spec 2.1, Issue #137).
+-- The copy the phone and the Vivaldi popup guess from (spec 2.1, Issue #137).
 
 -- The place a link is from.
 do $$
@@ -26,12 +26,11 @@ begin;
 insert into auth.users (id) values
   ('00000000-0000-0000-0000-0000000000e1'), ('00000000-0000-0000-0000-0000000000e2');
 insert into public.categories (id, owner_id, name, deleted_at) values
-  ('00000000-0000-0000-0000-00000000ca01', '00000000-0000-0000-0000-0000000000e1', 'Bread', null),
-  ('00000000-0000-0000-0000-00000000ca02', '00000000-0000-0000-0000-0000000000e1', 'Rye', null),
+  ('00000000-0000-0000-0000-00000000ca01', '00000000-0000-0000-0000-0000000000e1', 'Bread & the bakers', null),
+  ('00000000-0000-0000-0000-00000000ca02', '00000000-0000-0000-0000-0000000000e1', 'To the', null),
   ('00000000-0000-0000-0000-00000000ca03', '00000000-0000-0000-0000-0000000000e1', 'Gone', now()),
   ('00000000-0000-0000-0000-00000000ca09', '00000000-0000-0000-0000-0000000000e2', 'Private', null);
--- Two in Bread and one in Rye from one site; the Rye one was used last. One
--- old import in Bread, one bookmark in Trash, one in a category in Trash.
+-- Two in Bread and one in another category from one site. One import in Bread, one bookmark in Trash, one in a category in Trash.
 insert into public.bookmarks (id, owner_id, url, saved_via, saved_at, deleted_at) values
   ('00000000-0000-0000-0000-00000000bb01', '00000000-0000-0000-0000-0000000000e1', 'https://www.loaf.example/1', 'web', now(), null),
   ('00000000-0000-0000-0000-00000000bb02', '00000000-0000-0000-0000-0000000000e1', 'https://loaf.example/2', 'web', now(), null),
@@ -44,7 +43,6 @@ insert into public.bookmark_categories (owner_id, bookmark_id, category_id, adde
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000bb01', '00000000-0000-0000-0000-00000000ca01', 'user', now() - interval '3 days'),
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000bb02', '00000000-0000-0000-0000-00000000ca01', 'user', now() - interval '2 days'),
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000bb03', '00000000-0000-0000-0000-00000000ca02', 'user', now() - interval '1 day'),
-  -- Imported just now, but saved long ago: it must not make Bread the last used.
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000bb04', '00000000-0000-0000-0000-00000000ca01', 'import', now()),
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000bb05', '00000000-0000-0000-0000-00000000ca01', 'user', now()),
   ('00000000-0000-0000-0000-0000000000e1', '00000000-0000-0000-0000-00000000bb06', '00000000-0000-0000-0000-00000000ca03', 'user', now()),
@@ -55,12 +53,14 @@ set local role authenticated;
 do $$
 declare
   bread constant text := '00000000-0000-0000-0000-00000000ca01';
-  rye constant text := '00000000-0000-0000-0000-00000000ca02';
+  other constant text := '00000000-0000-0000-0000-00000000ca02';
+  -- Points as in category_guesses(): 10 x bookmarks here / (bookmarks from the place + 3).
   want jsonb := jsonb_build_object(
-    'recent', jsonb_build_array(rye, bread),
-    'biggest', jsonb_build_array(bread, rye),
     'sites', jsonb_build_object(
-      'loaf.example', jsonb_build_array(bread, rye), 'r/bread', jsonb_build_array(bread)));
+      'loaf.example', jsonb_build_object(bread, 3.33, other, 1.67),
+      'r/bread', jsonb_build_object(bread, 2.5)),
+    -- A name with only words like 'to' and 'the' can't be recognised in a title.
+    'names', jsonb_build_object(bread, '[["bread"], ["baker"]]'::jsonb));
 begin
   -- Also MU-1: nothing of the other person's.
   if public.category_habits() <> want then

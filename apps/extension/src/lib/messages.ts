@@ -21,6 +21,8 @@ export type PopupAction =
   | { type: "popup-categories"; clientSaveId: string; categoryIds: string[] }
   /** "+ Create" in the picker; answered with `{ id }` or `{ error }`. */
   | { type: "popup-create-category"; clientSaveId: string; name: string; parentId: string | null }
+  /** One try at the categories that fit this save; answered with a `GuessTry`. */
+  | { type: "popup-guesses"; clientSaveId: string }
   | { type: "popup-cancel"; clientSaveId: string };
 
 /** What the popup shows (spec 2.1 and 2.2). */

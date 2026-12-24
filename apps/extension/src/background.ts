@@ -313,7 +313,8 @@ chrome.runtime.onMessage.addListener((message: PopupAction, _sender, respond) =>
   }
   void (async () => {
     const save = await popupSave(message.clientSaveId);
-    if (!save) return respond({ ok: false });
+    if (!save) return respond(message.type === "popup-guesses" ? "failed" : { ok: false });
+    if (message.type === "popup-guesses") return respond(await save.guesses());
     if (message.type === "popup-note") save.setNote(message.text);
     if (message.type === "popup-categories") save.setCategories(message.categoryIds);
     if (message.type === "popup-done") {

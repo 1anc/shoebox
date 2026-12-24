@@ -1,3 +1,4 @@
+import type { GuessTry } from "@shoebox/core/organize/guesses";
 import type { SavedLink, WaitingSave } from "./already-saved";
 
 /**
@@ -16,7 +17,12 @@ export type SheetStart = {
   /** False until the app is connected: the save waits on the phone (spec 10). */
   connected: boolean;
   categories: SheetCategory[];
+  /** The biggest categories, for a library small enough to show whole. */
   suggested: string[];
+  /** What the sheet guesses from by itself (`readHabits`). Missing in an older copy. */
+  habits?: unknown;
+  /** Whether the phone has a connection right now. */
+  online?: boolean;
   /** What was shared, to check against the saved links (already-saved.ts). */
   text?: string;
   subject?: string;
@@ -43,16 +49,19 @@ type NativeSheet = {
   done(): void;
   cancel(): void;
   create(name: string, parentId: string, requestId: string): void;
+  guesses?(requestId: string): void;
 };
 
 declare global {
   interface Window {
     ShoeboxSheet?: NativeSheet;
     shoeboxCreated?: (requestId: string, result: string) => void;
+    shoeboxGuessed?: (requestId: string, result: string) => void;
   }
 }
 
 const waiting = new Map<string, (result: { id: string } | { error: string }) => void>();
+const guessing = new Map<string, (answer: GuessTry) => void>();
 
 export const sheet = {
   start(): SheetStart | null {
@@ -93,9 +102,31 @@ export const sheet = {
       native.create(name, parentId ?? "", requestId);
     });
   },
+  /** One try at the categories that fit this save, for `followGuesses`. */
+  guesses(): Promise<GuessTry> {
+    const native = window.ShoeboxSheet;
+    if (!native?.guesses) return Promise.resolve("failed");
+    const requestId = Math.random().toString(36).slice(2);
+    return new Promise((resolve) => {
+      guessing.set(requestId, resolve);
+      native.guesses!(requestId);
+    });
+  },
 };
 
 window.shoeboxCreated = (requestId, result) => {
   waiting.get(requestId)?.(JSON.parse(result) as { id: string } | { error: string });
   waiting.delete(requestId);
+};
+
+window.shoeboxGuessed = (requestId, result) => {
+  const answer = JSON.parse(result) as {
+    none?: "unsent" | "failed";
+    categories?: string[];
+    settled?: boolean;
+  };
+  guessing.get(requestId)?.(
+    answer.none ?? { categories: answer.categories ?? [], settled: answer.settled ?? true },
+  );
+  guessing.delete(requestId);
 };

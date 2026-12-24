@@ -70,6 +70,32 @@ test("the extension's categories: list, create, add to a save, ticked when saved
   });
   expect(added.status).toBe(200);
 
+  await test.step("the site is remembered, and guessed for its next page (Issue #137)", async () => {
+    const copy = await call(page.request, "/api/extension/categories", accessToken);
+    expect(copy.body.habits).toEqual({
+      sites: { "example.com": { [categoryId]: 2.5 } },
+      names: { [categoryId]: [["popup", "check"]] },
+    });
+    const next = await call(page.request, "/api/extension/save", accessToken, {
+      url: `${url}-next`,
+      title: "Another page",
+      clientSaveId: crypto.randomUUID(),
+    });
+    // Both apps ask the same way, right after the save and until the page has been read.
+    for (const app of ["extension", "phone"]) {
+      const path = `/api/${app}/category-guesses/${next.body.id}`;
+      const guesses = await call(page.request, path, accessToken);
+      expect(guesses.status).toBe(200);
+      expect(guesses.body.categories).toEqual([categoryId]);
+    }
+    const path = `/api/extension/category-guesses/${next.body.id}`;
+    await expect
+      .poll(async () => (await call(page.request, path, accessToken)).body.settled)
+      .toBe(true);
+    const nobody = `/api/phone/category-guesses/${crypto.randomUUID()}`;
+    expect((await call(page.request, nobody, accessToken)).body.categories).toEqual([]);
+  });
+
   await test.step("saved again: its categories come back, to start ticked", async () => {
     const again = await call(page.request, "/api/extension/save", accessToken, {
       url,

@@ -1,4 +1,5 @@
 import type { RedditCapture } from "@shoebox/core/enrich/reddit-page";
+import type { GuessAnswer } from "@shoebox/core/organize/guesses";
 import type { Session, SessionStore } from "./session";
 
 /** What saving a page answers (apps/web/app/api/extension/save). */
@@ -17,8 +18,10 @@ export type SaveAnswer = {
 /** The categories the popup offers (apps/web/app/api/extension/categories). */
 export type CategoryList = {
   categories: { id: string; name: string; parent_id: string | null; icon: string }[];
-  /** The most used ones, shown as chips before anything is typed. */
+  /** The biggest ones, for a library small enough to show whole. */
   suggested: string[];
+  /** What the popup guesses from by itself (`readHabits`). Missing in an older copy. */
+  habits?: unknown;
 };
 
 /** The extension isn't signed in, or its sign-in ran out: The owner connects again. */
@@ -123,6 +126,9 @@ export function createApi(store: SessionStore, fetchFn: typeof fetch = fetch, no
       categoryIds?: string[];
     }) => post<SaveAnswer>("/api/extension/save", page),
     categories: () => call<CategoryList>("/api/extension/categories"),
+    /** The categories that fit a saved bookmark (spec 2.2). Asked after the save, never with it. */
+    guesses: (id: string) =>
+      call<GuessAnswer>(`/api/extension/category-guesses/${encodeURIComponent(id)}`),
     createCategory: (name: string, parentId: string | null) =>
       post<{ id: string }>("/api/extension/categories", { name, parentId }),
     /** Adds categories to a saved bookmark; never takes any away. */

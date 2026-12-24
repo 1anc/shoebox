@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
 import type { Database } from "@shoebox/db";
-import { applySheet, noteForRepeat } from "../lib/phone/sheet";
+import { applySheet, guessesFor, noteForRepeat } from "../lib/phone/sheet";
 
 type Row = Record<string, unknown>;
 
@@ -79,5 +79,36 @@ describe("the dated note line", () => {
   it("is the date, then the text", () => {
     expect(noteForRepeat("", "Hi", "1 Jan 2027")).toBe("Saved again on 1 Jan 2027\nHi");
     expect(noteForRepeat("A", " ", "1 Jan 2027")).toBeNull();
+  });
+});
+
+describe("the categories that fit a save (spec 2.1, Issue #137)", () => {
+  /** One bookmark as the signed-in person sees it (null: not theirs, or gone), and the guesses. */
+  const database = (bookmark: Row | null, guesses: string[] | null) =>
+    ({
+      ...fakeDatabase({ bookmarks: bookmark ? [{ id: "bm-1", ...bookmark }] : [] }).db,
+      rpc: async () => ({ data: guesses, error: guesses ? null : { message: "timeout" } }),
+    }) as unknown as SupabaseClient<Database>;
+  const page = { url: "https://loaf.example/", processing_state: "pending" };
+
+  it("says whether the page has been read yet", async () => {
+    const answer = (settled: boolean) => ({ categories: ["bread"], settled });
+    expect(await guessesFor(database(page, ["bread"]), "bm-1")).toEqual(answer(false));
+    for (const processing_state of ["done", "needs_details"]) {
+      const read = { ...page, processing_state };
+      expect(await guessesFor(database(read, ["bread"]), "bm-1")).toEqual(answer(true));
+    }
+    // A text note has no page to wait for.
+    expect(await guessesFor(database({ ...page, url: "" }, ["bread"]), "bm-1")).toEqual(
+      answer(true),
+    );
+  });
+
+  it("gives none for a bookmark that isn't theirs, and says when it failed", async () => {
+    expect(await guessesFor(database(null, ["bread"]), "bm-1")).toEqual({
+      categories: [],
+      settled: true,
+    });
+    expect(await guessesFor(database(page, null), "bm-1")).toBeNull();
   });
 });

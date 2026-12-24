@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@shoebox/db";
 import { mergeNote } from "@shoebox/core/capture";
 import { nameProblem } from "@shoebox/core/organize";
+import { readHabits, type CategoryHabits, type GuessAnswer } from "@shoebox/core/organize/guesses";
 import { repeatSaveBookmark } from "@/lib/rediscover/activity";
 
 /**
@@ -12,18 +13,25 @@ import { repeatSaveBookmark } from "@/lib/rediscover/activity";
 
 type Db = SupabaseClient<Database>;
 
-/** How many categories the sheet offers as chips before anything is typed. */
+/** How many of the biggest categories go along, for app versions from before the guesses. */
 export const SUGGESTIONS = 6;
 
 export type PhoneCategory = { id: string; name: string; parent_id: string | null; icon: string };
 
-/** Every category, plus the most used ones as suggestions (as the web's category editor). */
-export async function phoneCategories(
-  supabase: Db,
-): Promise<{ categories: PhoneCategory[]; suggested: string[] } | null> {
-  const [cats, counts] = await Promise.all([
+/**
+ * Every category, the biggest first in `suggested`, and the habits the phone
+ * and the Vivaldi popup guess from by themselves (spec 2.1, Issue #137).
+ * Without the habits they still have the list; they only guess less.
+ */
+export async function phoneCategories(supabase: Db): Promise<{
+  categories: PhoneCategory[];
+  suggested: string[];
+  habits: CategoryHabits | null;
+} | null> {
+  const [cats, counts, habits] = await Promise.all([
     supabase.from("categories").select("id, name, parent_id, icon").is("deleted_at", null),
     supabase.rpc("category_counts"),
+    supabase.rpc("category_habits"),
   ]);
   if (cats.error || counts.error) return null;
   const n = new Map(counts.data.map((c) => [c.category_id, c.bookmarks]));
@@ -31,7 +39,30 @@ export async function phoneCategories(
     .sort((x, y) => (n.get(y.id) ?? 0) - (n.get(x.id) ?? 0))
     .slice(0, SUGGESTIONS)
     .map((c) => c.id);
-  return { categories: cats.data, suggested };
+  return { categories: cats.data, suggested, habits: readHabits(habits.data) };
+}
+
+/**
+ * The categories that fit a saved bookmark (the database's category_guesses(),
+ * as for the web app's picker), and whether Shoebox has read its page yet.
+ * Null when they couldn't be worked out. Someone else's bookmark, or one
+ * that's gone, gives none.
+ */
+export async function guessesFor(supabase: Db, bookmarkId: string): Promise<GuessAnswer | null> {
+  // First, so "settled" is never said about guesses made before the page was read.
+  const bookmark = await supabase
+    .from("bookmarks")
+    .select("url, processing_state")
+    .eq("id", bookmarkId)
+    .maybeSingle();
+  if (bookmark.error) return null;
+  if (!bookmark.data) return { categories: [], settled: true };
+  const guesses = await supabase.rpc("category_guesses", { bookmark: bookmarkId });
+  if (guesses.error) return null;
+  return {
+    categories: guesses.data,
+    settled: !bookmark.data.url || bookmark.data.processing_state !== "pending",
+  };
 }
 
 /** "+ Create" on the sheet: same rules as everywhere else (3 levels, unique among siblings). */
