@@ -6,16 +6,19 @@ import type { LibraryBookmark } from "./types";
  * - `set`: new values for one bookmark, such as `{ favorite: true }`.
  * - `hide`: the bookmark leaves this list (Archive, Move to Trash).
  * - `put`: it comes back where it was (Undo), unless it is already there.
+ * - `many`: several of these at once, in order (Select many).
  */
 export type BookmarkChange =
   | { id: string; set: Partial<LibraryBookmark> }
   | { id: string; hide: true }
-  | { put: LibraryBookmark; at: number };
+  | { put: LibraryBookmark; at: number }
+  | { many: BookmarkChange[] };
 
 export function applyBookmarkChange(
   list: LibraryBookmark[],
   change: BookmarkChange,
 ): LibraryBookmark[] {
+  if ("many" in change) return change.many.reduce(applyBookmarkChange, list);
   if ("put" in change) {
     if (list.some((b) => b.id === change.put.id)) return list;
     const at = Math.min(Math.max(change.at, 0), list.length);

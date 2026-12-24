@@ -74,6 +74,7 @@
   --color-warning: var(--warning);
   --color-danger: var(--danger);
   --color-danger-soft: var(--danger-soft);
+  --color-danger-on-ink: var(--danger-on-ink);
   --color-reddit: var(--source-reddit);
   --color-highlight: var(--highlight);
   --color-scrim: var(--scrim);

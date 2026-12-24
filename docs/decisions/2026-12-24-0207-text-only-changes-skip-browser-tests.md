@@ -1,0 +1,3 @@
+**2026-12-24: A pull request that changes only text skips the browser tests.** The owner agreed, because a text-only pull request (#150) waited about 7 minutes for its checks, and nearly 6 of those were browser tests that text can't affect. Text means `.md` files in `docs/` and the main `CLAUDE.md`. Any other file, or any doubt about what changed, runs everything. Every other check still runs, and so does everything on main.
+
+The step is skipped inside the `check` job instead of with a workflow path filter, so `check` still reports a result and "all checks passed" still arrives. The comparison is our own small script (`scripts/text-only.mjs`), not a ready-made GitHub action, so no outside code is added. Issue #157.
