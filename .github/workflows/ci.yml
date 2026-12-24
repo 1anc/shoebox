@@ -40,8 +40,11 @@ jobs:
       # browser tests. If this step fails or says nothing, they run.
       - name: Does this change only text?
         id: changes
-        if: github.event_name == 'pull_request'
+        # Only against main: one built on another branch could bring that
+        # branch's code along later without a new run.
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
         continue-on-error: true
+        timeout-minutes: 1
         run: node scripts/text-only.mjs | tee -a "$GITHUB_OUTPUT"
       - name: Browser tests skipped, only text changed
         if: steps.changes.outputs.text_only == 'true'
