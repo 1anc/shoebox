@@ -13,7 +13,7 @@ import { applyBookmarkChange } from "./bookmark-changes";
 import { BookmarkPanel } from "./bookmark-panel";
 import { BookmarkRow } from "./bookmark-row";
 import { LibrarySearch } from "./library-search";
-import { NewDialog } from "./new-dialog";
+import { NewDialog, type NewDraft } from "./new-dialog";
 import { useUndo } from "./undo";
 import { narrowOnScreen } from "./narrow-on-screen";
 import { quickFilter } from "./quick-filter";
@@ -114,12 +114,12 @@ export function AppShell({
   // A new key per opening gives "+ New" a fresh, empty box (Issue #69).
   const [newKey, setNewKey] = useState(0);
   // What was typed in a box closed before its save failed, to start the next one with.
-  const [lostDraft, setLostDraft] = useState("");
-  const [boxDraft, setBoxDraft] = useState("");
+  const [lostDraft, setLostDraft] = useState<NewDraft | null>(null);
+  const [boxDraft, setBoxDraft] = useState<NewDraft | null>(null);
   const say = useUndo();
   function openNew() {
     setBoxDraft(lostDraft);
-    setLostDraft("");
+    setLostDraft(null);
     setNewKey((k) => k + 1);
     setNewOpen(true);
   }
@@ -347,8 +347,8 @@ export function AppShell({
         }}
         onGone={(id) => setJustSaved((now) => now.filter((j) => j.id !== id))}
         draft={boxDraft}
-        onLost={(text, error) => {
-          setLostDraft(text);
+        onLost={(lost, error) => {
+          setLostDraft(lost);
           say({ text: `${error} What you typed is back in "+ New".` });
         }}
       />

@@ -208,9 +208,16 @@ test("saving a link again adds categories and a note, and takes nothing away", a
   await expect(row).toContainText("Homelab", AFTER_SERVER);
 });
 
-test("a save that fails after the box was closed says so and keeps the text", async ({ page }) => {
+test("a save that fails after the box was closed says so and keeps everything", async ({
+  page,
+}) => {
   const dialog = await openNew(page);
   await dialog.getByRole("textbox", { name: "Link or note" }).fill("https://example.com/lost");
+  await dialog.getByRole("button", { name: "Choose" }).click();
+  const picker = page.getByRole("dialog", { name: /categor/i });
+  await picker.getByRole("button", { name: "Homelab", exact: true }).first().click();
+  await picker.getByRole("button", { name: "Done" }).click();
+  await dialog.getByRole("textbox", { name: "Note", exact: true }).fill("Keep me too");
   await slowServer(page, { fail: true });
   await dialog.getByRole("button", { name: "Save" }).click();
   await page.keyboard.press("Escape");
@@ -221,6 +228,18 @@ test("a save that fails after the box was closed says so and keeps the text", as
   await expect(again.getByRole("textbox", { name: "Link or note" })).toHaveValue(
     "https://example.com/lost",
   );
+  await expect(again.getByRole("textbox", { name: "Note", exact: true })).toHaveValue(
+    "Keep me too",
+  );
+  await expect(again.getByRole("button", { name: "Remove Homelab" })).toBeVisible();
+});
+
+test("a quick double-click on Save doesn't also close the box", async ({ page }) => {
+  const dialog = await openNew(page);
+  await dialog.getByRole("textbox", { name: "Link or note" }).fill("https://example.com/twice");
+  await dialog.getByRole("button", { name: "Save" }).dblclick();
+  await expect(dialog.getByText("Saved to library")).toBeVisible();
+  await expect(dialog).toBeVisible();
 });
 
 test("Save turns into Done without losing keyboard focus", async ({ page }) => {

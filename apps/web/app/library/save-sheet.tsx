@@ -61,7 +61,10 @@ export function SaveSheet({
   editing,
   onPicked,
   onTrashed,
+  startWith,
 }: {
+  /** A box brought back after its save failed: the note and categories it had. */
+  startWith?: { note: string | null; categoryIds: string[] } | null;
   /** The bookmark went to Trash from the ⋯ menu. */
   onTrashed?: (id: string) => void;
   /** The categories ticked by hand, each time they change, so the list row can show them. */
@@ -97,8 +100,8 @@ export function SaveSheet({
   const [own, setOwn] = useState<string[] | null>(null);
   // Ticked before the bookmark and its categories are known: only ever added
   // to what it has (a link saved before keeps its categories, product rule 2).
-  const [queued, setQueued] = useState<string[]>([]);
-  const [note, setNoteText] = useState<string | null>(null);
+  const [queued, setQueued] = useState<string[]>(startWith?.categoryIds ?? []);
+  const [note, setNoteText] = useState<string | null>(startWith?.note ?? null);
   const [picking, setPicking] = useState<string[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const savedNoteRef = useRef("");
@@ -433,8 +436,10 @@ export function SaveSheet({
         {/* One button that turns from Save into Done, so keyboard focus stays on it. */}
         <Button
           disabled={editing ? !editing.text.trim() : false}
-          onClick={() => {
+          onClick={(e) => {
             if (editing) return editing.onSave();
+            // The second click of a double-click on Save shouldn't also press Done.
+            if (e.detail > 1) return;
             void keepRef.current();
             onClose();
           }}

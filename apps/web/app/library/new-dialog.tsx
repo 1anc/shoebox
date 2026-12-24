@@ -10,6 +10,9 @@ import { justSavedRow } from "./just-saved";
 import { useFrame } from "./frame";
 import type { LibraryBookmark } from "./types";
 
+/** What was in a box when it closed on a save that then failed (pattern 14). */
+export type NewDraft = { text: string; note: string | null; categoryIds: string[] };
+
 type NewDialogProps = {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -25,9 +28,9 @@ type NewDialogProps = {
   /** Takes a row shown by `onShown` back out: it went to Trash. */
   onGone?: (id: string) => void;
   /** What was typed when the box last closed on a save that then failed, to start with. */
-  draft?: string;
+  draft?: NewDraft | null;
   /** The box was closed and then its save failed: keep the text and say so (pattern 14). */
-  onLost?: (text: string, error: string) => void;
+  onLost?: (draft: NewDraft, error: string) => void;
 };
 
 /**
@@ -41,10 +44,10 @@ export function NewDialog({
   onSaved,
   onShown,
   onGone,
-  draft = "",
+  draft = null,
   onLost,
 }: NewDialogProps) {
-  const [text, setText] = useState(draft);
+  const [text, setText] = useState(draft?.text ?? "");
   const [error, setError] = useState<string | null>(null);
   // `saving` until the server answers, then the saved id (pattern 14).
   const [saved, setSaved] = useState<string | null>(null);
@@ -56,7 +59,7 @@ export function NewDialog({
   const [clientSaveId] = useState(() => crypto.randomUUID());
   const { categories } = useFrame();
   // Ticked on the sheet: the list row shows them as soon as it is there.
-  const pickedRef = useRef<string[]>([]);
+  const pickedRef = useRef<string[]>(draft?.categoryIds ?? []);
   const openRef = useRef(open);
   useEffect(() => {
     openRef.current = open;
@@ -94,7 +97,14 @@ export function NewDialog({
     if (!result.ok) {
       // Back to the box with everything as it was, so nothing is lost; or,
       // if the box was closed meanwhile, say so and keep the text for next time.
-      if (!openRef.current) onLost?.(text, result.error);
+      if (!openRef.current) {
+        const left = leftRef.current;
+        leftRef.current = null;
+        onLost?.(
+          { text, note: left?.note ?? null, categoryIds: left?.categoryIds ?? [] },
+          result.error,
+        );
+      }
       setError(result.error);
       return;
     }
@@ -117,6 +127,7 @@ export function NewDialog({
           bookmarkId={saved}
           typed={text}
           already={wasThere}
+          startWith={draft}
           editing={
             saved || saving
               ? undefined
