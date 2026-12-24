@@ -16,6 +16,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2 # the pull request's merge commit and main, to compare them
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
@@ -32,7 +34,20 @@ jobs:
         run: pnpm test
       - name: Build
         run: pnpm build
+      - name: Text-only script tests
+        run: node --test scripts/text-only.test.mjs
+      # A pull request that changes only text (docs/ and CLAUDE.md) skips the
+      # browser tests. If this step fails or says nothing, they run.
+      - name: Does this change only text?
+        id: changes
+        if: github.event_name == 'pull_request'
+        continue-on-error: true
+        run: node scripts/text-only.mjs | tee -a "$GITHUB_OUTPUT"
+      - name: Browser tests skipped, only text changed
+        if: steps.changes.outputs.text_only == 'true'
+        run: echo "::notice::Only text changed (docs/ and CLAUDE.md), so the browser tests were skipped."
       - name: Browser tests (with accessibility scan)
+        if: steps.changes.outputs.text_only != 'true'
         run: |
           pnpm --filter web exec playwright install --with-deps chromium
           pnpm --filter web test:e2e
