@@ -31,26 +31,32 @@ import { deleteBookmarkForever, deleteCategoryForever, emptyTrash } from "./tras
 import type { TrashItem } from "./types";
 import { useUndo } from "./undo";
 
+/** One stay in Trash: the item and when it went there. */
+const rowKey = (t: TrashItem) => `${t.id} ${t.deletedAt}`;
+
 /**
  * The Trash screen (spec 4.5, design-decisions.md "Trash and first run"):
  * deleted bookmarks and categories, newest first. Each row has Restore; Delete
  * forever sits in the row's ⋯ menu and shows an Undo notice first: the item
  * is only removed once the notice has gone. Empty Trash asks first, then
  * works the same way, with its own Undo notice. Nothing leaves Trash on its own.
+ * Both delete only what was on this screen: something that reaches Trash while
+ * the notice shows, or comes back to it, stays (Issue 175).
  */
 export function TrashView({ items }: { items: TrashItem[] }) {
   const say = useUndo();
   const { pending } = useFrame();
-  // Rows hidden while their Delete forever can still be undone.
+  // Rows hidden while their Delete forever can still be undone, by id and time:
+  // an item trashed again since then is a new row, and shows.
   const [leaving, setLeaving] = useState<Set<string>>(new Set());
   const [asking, setAsking] = useState(false);
-  const shown = items.filter((t) => !leaving.has(t.id));
+  const shown = items.filter((t) => !leaving.has(rowKey(t)));
 
-  const hide = (id: string, on: boolean) =>
+  const hide = (t: TrashItem, on: boolean) =>
     setLeaving((now) => {
       const next = new Set(now);
-      if (on) next.add(id);
-      else next.delete(id);
+      if (on) next.add(rowKey(t));
+      else next.delete(rowKey(t));
       return next;
     });
 
@@ -67,19 +73,19 @@ export function TrashView({ items }: { items: TrashItem[] }) {
   }
 
   function deleteForever(t: TrashItem) {
-    hide(t.id, true);
+    hide(t, true);
     say({
       text: "Deleted forever",
       back: async () => {
-        hide(t.id, false);
+        hide(t, false);
         return { ok: true };
       },
       commit: async () => {
         const done =
           t.kind === "bookmark"
-            ? await deleteBookmarkForever(t.id)
-            : await deleteCategoryForever(t.id);
-        if (!done.ok) hide(t.id, false);
+            ? await deleteBookmarkForever(t.id, t.deletedAt)
+            : await deleteCategoryForever(t.id, t.deletedAt);
+        if (!done.ok) hide(t, false);
         return done;
       },
     });
@@ -88,18 +94,22 @@ export function TrashView({ items }: { items: TrashItem[] }) {
   // Asked once, then the same as Delete forever: the rows go at once and the
   // database is emptied only when the Undo notice goes without Undo.
   function empty() {
-    const ids = shown.map((t) => t.id);
+    const keys = shown.map(rowKey);
+    // The newest time on the screen, as the database wrote it (all in UTC, so
+    // they compare as text). Not this device's clock, and not a Date, which
+    // would drop the last digits.
+    const upTo = shown.reduce((max, t) => (t.deletedAt > max ? t.deletedAt : max), "");
     setAsking(false);
-    setLeaving((now) => new Set([...now, ...ids]));
+    setLeaving((now) => new Set([...now, ...keys]));
     say({
       text: "Trash emptied",
       back: async () => {
-        setLeaving((now) => new Set([...now].filter((id) => !ids.includes(id))));
+        setLeaving((now) => new Set([...now].filter((key) => !keys.includes(key))));
         return { ok: true };
       },
       commit: async () => {
-        const done = await emptyTrash();
-        if (!done.ok) setLeaving((now) => new Set([...now].filter((id) => !ids.includes(id))));
+        const done = await emptyTrash(upTo);
+        if (!done.ok) setLeaving((now) => new Set([...now].filter((key) => !keys.includes(key))));
         return done;
       },
     });

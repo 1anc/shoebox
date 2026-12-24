@@ -62,7 +62,8 @@ async function testChangeMany(ids: string[], change: Change): Promise<Done> {
   if (process.env.SHOEBOX_TEST_LIBRARY !== "1") return notSetUp;
   if ((await testServerMood()).fail) return refused;
   const changes = await testChanges();
-  for (const id of ids) changes.set(id, { ...changes.get(id), ...change });
+  const trashedAt = change.trashed ? { trashedAt: new Date().toISOString() } : {};
+  for (const id of ids) changes.set(id, { ...changes.get(id), ...change, ...trashedAt });
   revalidatePath("/", "layout");
   return { ok: true };
 }
