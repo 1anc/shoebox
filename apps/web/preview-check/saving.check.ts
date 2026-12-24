@@ -65,11 +65,14 @@ test("saving works end to end on the preview", async ({ page, browser }) => {
       .getByRole("textbox", { name: "Link or note" })
       .fill(`${ARTICLE}?utm_source=newsletter\nSecond look at the crumb`);
     await dialog.getByRole("button", { name: "Save" }).click();
-    await expect(dialog.getByRole("status")).toHaveText(
-      "Already in your library. Your note was added to it.",
+    // The box stays as the save sheet of the bookmark already there (spec 1b,
+    // SAVE-4), with the new words added after its note, never replacing it.
+    await expect(dialog.getByRole("status")).toHaveText("Already in your library");
+    await expect(dialog.getByRole("textbox", { name: "Note", exact: true })).toHaveValue(
+      /Second look at the crumb/,
     );
-    // The "already saved" box keeps its own Open it button (no save sheet).
-    await dialog.getByRole("button", { name: "Open it" }).click();
+    await dialog.getByRole("button", { name: "More" }).click();
+    await page.getByRole("menuitem", { name: "Open it" }).click();
     await expect(dialog).toBeHidden();
     await expect(rows(page)).toHaveCount(1);
   });

@@ -20,7 +20,14 @@ export async function saveNew(text: string, clientSaveId: string): Promise<SaveR
   const supabase = await createSupabase();
   if (!supabase) {
     // The browser tests pretend the save worked, so the save sheet can be tested.
-    if (process.env.SHOEBOX_TEST_LIBRARY === "1") return { ok: true, id: "new", already: false };
+    if (process.env.SHOEBOX_TEST_LIBRARY === "1") {
+      const { testLibrary, testServerMood } = await import("./test-library");
+      if ((await testServerMood()).fail) return { ok: false, error: "Couldn't save. Try again." };
+      // A link the test library already has is "already saved" (SAVE-4).
+      const there = testLibrary.find((b) => b.url && b.url === item.url);
+      if (there) return { ok: true, id: there.id, already: true, noteAdded: false };
+      return { ok: true, id: "new", already: false };
+    }
     return { ok: false, error: "Saving isn't set up on this copy of Shoebox yet." };
   }
   return saveItem(supabase, item, "web", clientSaveId, () => revalidatePath("/", "layout"));
