@@ -8,7 +8,7 @@ import {
   type Sort,
 } from "@shoebox/core/search/filters";
 import { createSupabase } from "@/lib/supabase/server";
-import { changedTestLibrary, testTrashed } from "./test-library";
+import { changedTestLibrary, testMadeCategories, testTrashed } from "./test-library";
 import { sampleFilter, sampleSort } from "./test-filter";
 import type {
   CategoryRef,
@@ -342,7 +342,9 @@ export async function loadCategories(): Promise<{
   if (!supabase) {
     const on = process.env.SHOEBOX_TEST_LIBRARY === "1";
     return {
-      categories: on ? testCategories.filter((c) => !testTrashed.has(c.id)) : [],
+      categories: on
+        ? [...testCategories, ...(await testMadeCategories())].filter((c) => !testTrashed.has(c.id))
+        : [],
       counts: {
         library: on ? (await live()).length : 0,
         inbox: on ? (await live()).filter((b) => !b.categories.length).length : 0,

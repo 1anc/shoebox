@@ -31,6 +31,7 @@ import { Input } from "@shoebox/ui/components/input";
 import { DangerButton, DangerDialogFooter } from "@shoebox/ui/shoebox/danger-button";
 import { IconPicker } from "@shoebox/ui/shoebox/icon-picker";
 import {
+  createCategory,
   inboxIfTrashed,
   moveCategory,
   pinCategory,
@@ -50,6 +51,14 @@ type Manage = {
   start: (action: Action, c: LibraryCategory) => void;
   /** Opens the icon picker for a category just created (spec 2.1: optional, with Skip). */
   chooseIconAfterCreate: (c: LibraryCategory) => void;
+  /**
+   * Creates a category from the picker (spec 2.1). It shows everywhere at once;
+   * the server confirms behind it (pattern 14). A name clash is caught here.
+   */
+  create: (
+    name: string,
+    parentId: string | null,
+  ) => { category: LibraryCategory } | { error: string };
 };
 
 const ManageContext = createContext<Manage | null>(null);
@@ -114,6 +123,27 @@ export function CategoryManager({
     chooseIconAfterCreate(c) {
       manage.start("icon", c);
       setJustCreated(true);
+    },
+    create(raw, parentId) {
+      const name = raw.trim();
+      const clash = nameProblem(name, parentId, categories);
+      if (clash) return { error: clash };
+      const category: LibraryCategory = {
+        id: crypto.randomUUID(),
+        name,
+        parent_id: parentId,
+        icon: "",
+        pinned: false,
+        count: 0,
+      };
+      act({
+        change: { put: [category] },
+        run: async () => {
+          const made = await createCategory(name, parentId, category.id);
+          return "id" in made ? { ok: true } : { ok: false, error: made.error };
+        },
+      });
+      return { category };
     },
   };
 
