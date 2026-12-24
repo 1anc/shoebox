@@ -15,6 +15,14 @@ export const BIG_EMAIL = "preview-check-big@shoebox.invalid";
 const STAGING_URL = "https://syoxeiavgbusdtgttuqy.supabase.co";
 
 /** Whether this run checks a Vercel preview, not the app on GitHub's own machine. */
+/**
+ * How long a "reload until the change shows" loop keeps trying. On GitHub's
+ * machine a reload takes about 3 s, and free staging sometimes pauses every
+ * query for up to 8 s (Issue #60), which fails a load. This leaves room for
+ * one pause. A change that never lands still fails the check.
+ */
+export const RELOAD_RETRY_MS = 30_000;
+
 export function onVercel(): boolean {
   return new URL(process.env.PREVIEW_URL ?? "http://localhost").hostname.endsWith(".vercel.app");
 }
