@@ -8,6 +8,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageInstaller;
 import android.net.Uri;
 import android.provider.Settings;
+import android.util.Log;
 import android.widget.Toast;
 import androidx.appcompat.app.AlertDialog;
 import java.io.ByteArrayOutputStream;
@@ -30,7 +31,21 @@ final class Updates {
     private Updates() {}
 
     private static final String RELEASES = "https://api.github.com/repos/1anc/shoebox/releases/tags/android-";
+    /**
+     * The same release through GitHub's plain download address. GitHub's API lets a phone
+     * that isn't signed in ask only 60 times an hour per internet address, and phone and
+     * hotel networks share one address among many people, so the app reads the small
+     * file `latest.txt` here first (not subject to that limit) and asks the API only when
+     * that file is missing or not in the shape android.yml writes.
+     */
+    private static final String DOWNLOADS = "https://github.com/1anc/shoebox/releases/download/android-";
     private static final long CHECK_EVERY_MS = 60L * 60 * 1000;
+    /** After a check that heard nothing (no signal, a wifi login page, GitHub busy): try again sooner. */
+    private static final long RETRY_AFTER_MS = 5L * 60 * 1000;
+    /** The most of an answer that is read: latest.txt is a few lines, the API's answer a few kB. */
+    private static final int MAX_LATEST_BYTES = 4_096;
+    private static final int MAX_API_BYTES = 256 * 1024;
+    private static final String LOG = "ShoeboxUpdates";
     private static final long LATER_MS = 24L * 60 * 60 * 1000;
     private static final String PREFS = "updates";
 
@@ -73,6 +88,38 @@ final class Updates {
         return new Release(build, apkUrl);
     }
 
+    /**
+     * The build to offer from `latest.txt` (android.yml): its first line is the release
+     * notes ("Built from main, build N, ..."), its second the APK's name, which sits next to
+     * it at `folder`. Same rules as pick().
+     */
+    static Release fromLatestFile(String text, String folder, int current) {
+        if (!readable(text)) return null;
+        String[] lines = text.trim().split("\\r?\\n");
+        return pick(lines[0].trim(), lines[1].trim(), folder + lines[1].trim(), current);
+    }
+
+    /**
+     * Whether `latest.txt` is in the shape android.yml writes: the notes line, then
+     * an APK name and nothing else (shoebox-12.apk, shoebox-test-12.apk). Anything
+     * else (a wifi login page, say) isn't trusted, and the API is asked instead.
+     */
+    static boolean readable(String text) {
+        if (text == null) return false;
+        String[] lines = text.trim().split("\\r?\\n");
+        return lines.length == 2 && lines[1].trim().matches("shoebox(-test)?-\\d{1,6}\\.apk");
+    }
+
+    /**
+     * Whether to look now. A check that got an answer waits an hour; one that heard
+     * nothing (`heard` false) only a few minutes, so no signal or a login page doesn't
+     * cost a whole hour (Issue #140). A clock set back never blocks checks.
+     */
+    static boolean dueNow(long now, long checkedAt, boolean heard) {
+        if (now < checkedAt) return true;
+        return now - checkedAt >= (heard ? CHECK_EVERY_MS : RETRY_AFTER_MS);
+    }
+
     /** Whether to ask about `build` now: not if the owner said Later to it in the last day. */
     static boolean shouldAsk(int build, int laterBuild, long laterAt, long now) {
         return build != laterBuild || now - laterAt >= LATER_MS;
@@ -91,39 +138,93 @@ final class Updates {
         }
         SharedPreferences prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         long now = System.currentTimeMillis();
-        if (now - prefs.getLong("checkedAt", 0) < CHECK_EVERY_MS) return;
+        if (!dueNow(now, prefs.getLong("checkedAt", 0), prefs.getBoolean("heard", true))) return;
         prefs.edit().putLong("checkedAt", now).apply();
         new Thread(() -> {
-            Release r = find();
-            if (r == null) return;
-            if (!shouldAsk(r.build, prefs.getInt("laterBuild", -1), prefs.getLong("laterAt", 0), now)) return;
-            app.runOnUiThread(() -> offer(app, r, prefs));
+            try {
+                Found found = find();
+                prefs.edit().putBoolean("heard", found.heard).apply();
+                Release r = found.release;
+                if (r == null) return;
+                if (!shouldAsk(r.build, prefs.getInt("laterBuild", -1), prefs.getLong("laterAt", 0), now)) return;
+                app.runOnUiThread(() -> offer(app, r, prefs));
+            } catch (Throwable e) {
+                // A failed check must never take the app down with it.
+                Log.w(LOG, "Update check failed: " + e.getClass().getSimpleName());
+            }
         }).start();
     }
 
-    private static Release find() {
+    /** What a check found: whether GitHub answered at all, and the build to offer, if any. */
+    private static final class Found {
+        final boolean heard;
+        final Release release;
+
+        Found(boolean heard, Release release) {
+            this.heard = heard;
+            this.release = release;
+        }
+    }
+
+    private static Found find() {
+        String folder = DOWNLOADS + BuildConfig.FLAVOR + "-latest/";
+        String latest = get(folder + "latest.txt", null, MAX_LATEST_BYTES);
+        if (readable(latest)) {
+            Release r = fromLatestFile(latest, folder, currentBuild());
+            Log.i(LOG, "Checked latest.txt: " + (r == null ? "up to date" : "build " + r.build));
+            return new Found(true, r);
+        }
+        return findWithApi();
+    }
+
+    /**
+     * The body of `url`, or null if it isn't there, is bigger than `max` bytes or the
+     * phone is offline. Only the status is logged, so a missed update can be explained.
+     */
+    private static String get(String url, String accept, int max) {
+        String name = url.substring(url.lastIndexOf('/') + 1);
         try {
-            HttpURLConnection c = (HttpURLConnection) new URL(RELEASES + BuildConfig.FLAVOR + "-latest").openConnection();
-            c.setRequestProperty("Accept", "application/vnd.github+json");
+            HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection();
+            if (accept != null) c.setRequestProperty("Accept", accept);
             c.setRequestProperty("User-Agent", "Shoebox-Android");
             c.setConnectTimeout(10_000);
             c.setReadTimeout(15_000);
-            if (c.getResponseCode() != 200) return null;
+            int status = c.getResponseCode();
+            if (status != 200) {
+                Log.i(LOG, name + ": " + status + ", API calls left " + c.getHeaderField("X-RateLimit-Remaining"));
+                return null;
+            }
+            if (c.getContentLengthLong() > max) return null;
             ByteArrayOutputStream body = new ByteArrayOutputStream();
             try (InputStream in = c.getInputStream()) {
                 byte[] buf = new byte[16_384];
-                for (int n; (n = in.read(buf)) > 0; ) body.write(buf, 0, n);
+                for (int n; (n = in.read(buf)) > 0; ) {
+                    body.write(buf, 0, n);
+                    if (body.size() > max) return null;
+                }
             }
-            JSONObject release = new JSONObject(body.toString("UTF-8"));
+            return body.toString("UTF-8");
+        } catch (Exception e) {
+            Log.i(LOG, name + ": " + e.getClass().getSimpleName());
+            return null;
+        }
+    }
+
+    /** The older way, for a release made before latest.txt existed. */
+    private static Found findWithApi() {
+        try {
+            String body = get(RELEASES + BuildConfig.FLAVOR + "-latest", "application/vnd.github+json", MAX_API_BYTES);
+            if (body == null) return new Found(false, null);
+            JSONObject release = new JSONObject(body);
             JSONArray assets = release.optJSONArray("assets");
             for (int i = 0; assets != null && i < assets.length(); i++) {
                 JSONObject a = assets.getJSONObject(i);
                 if (!a.optString("name").endsWith(".apk")) continue;
-                return pick(release.optString("body"), a.optString("name"), a.optString("browser_download_url"), currentBuild());
+                return new Found(true, pick(release.optString("body"), a.optString("name"), a.optString("browser_download_url"), currentBuild()));
             }
-            return null;
+            return new Found(true, null);
         } catch (Exception e) {
-            return null; // No connection or GitHub busy: try again next time.
+            return new Found(false, null); // GitHub busy: try again soon.
         }
     }
 
@@ -157,6 +258,8 @@ final class Updates {
         new Thread(() -> {
             boolean ok = download(ctx, r);
             app.runOnUiThread(() -> {
+                // The screen may have gone meanwhile (turned, or closed by Android).
+                if (app.isFinishing() || app.isDestroyed()) return;
                 progress.dismiss();
                 if (ok) return;
                 Toast.makeText(app, R.string.update_failed, Toast.LENGTH_LONG).show();
