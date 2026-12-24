@@ -46,7 +46,7 @@ import type { LibraryBookmark } from "./types";
 import { useBackCloses } from "./use-back-closes";
 import { usePanelOpen } from "./use-panel-open";
 import { useListAddress } from "./use-list-address";
-import { useOpenAddress, useOpenFromAddress, type View } from "./use-open-address";
+import { openFromAddress, useOpenAddress, useOpenFromAddress, type View } from "./use-open-address";
 import { useRefreshWhileProcessing } from "./use-refresh-while-processing";
 import { withJustSaved } from "./just-saved";
 
@@ -138,7 +138,7 @@ export function AppShell({
     setNewOpen(true);
   }
   // The sidebar lives in the frame around this list (frame.tsx).
-  const { categories, pending: going, newRequests, tabTaps, previous } = useFrame();
+  const { categories, pending: going, newRequests, tabTaps, previous, callOff } = useFrame();
   const pending = going || address.pending;
   const openCategory = place ? categories.find((c) => c.id === place.id) : undefined;
   const inCategoriesTab = place !== null && tabOf(place.id) === "categories";
@@ -148,19 +148,40 @@ export function AppShell({
     setSeenRequests(newRequests);
     openNew();
   }
-  // A phone tab was tapped: leave the bookmark screen for the list.
+  // A phone tab was tapped: leave the bookmark screen for the list. When the
+  // tab goes to another page, the bookmark is only out of sight until that page
+  // arrives, so Back from there finds it again.
   const [seenTaps, setSeenTaps] = useState(tabTaps);
+  const [tappedAway, setTappedAway] = useState(false);
   if (seenTaps !== tabTaps) {
     setSeenTaps(tabTaps);
-    setActiveId(null);
+    if (going) setTappedAway(true);
+    else setActiveId(null);
   }
+  if (tappedAway && !going) setTappedAway(false);
   const router = useRouter();
   const active = bookmarks.find((b) => b.id === activeId) ?? null;
-  const showPanel = panelOpen && active !== null;
-  useBackCloses(showPanel, () => setActiveId(null));
-  // After useBackCloses, so on the phone it writes into the bookmark's own history step.
+  const isOpen = panelOpen && active !== null;
+  const showPanel = isOpen && !tappedAway;
+  const openId = isOpen && active ? active.id : null;
+  const turn = useBackCloses(
+    openId,
+    () => {
+      setActiveId(null);
+      // Back also calls off a page that was still on its way.
+      callOff();
+    },
+    () => {
+      // Back or Forward landed on this list: show the bookmark its address names.
+      const named = openFromAddress(new URLSearchParams(window.location.search));
+      setActiveId(named.id);
+      setView(named.view);
+      if (named.id) setPanelOpen(true);
+    },
+  );
+  // After useBackCloses, so it writes into the bookmark's own history step.
   // Only bookmarks in the list can be open; with paging (#6) a reload may need to load one.
-  useOpenAddress(showPanel && active ? active.id : null, view);
+  useOpenAddress(openId, view, turn);
   useRefreshWhileProcessing(bookmarks.filter((b) => b.processing).map((b) => b.id));
 
   /**

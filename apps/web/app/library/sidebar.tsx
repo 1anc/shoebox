@@ -14,6 +14,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import { Icon } from "@shoebox/ui/icon";
@@ -21,7 +22,9 @@ import { cn } from "@shoebox/ui/lib/utils";
 import { Logo } from "@shoebox/ui/logo";
 import { categoryGlyph } from "./category-icon";
 import { CategoryContextMenu } from "./category-manager";
+import { hrefOf, useFrame } from "./frame";
 import type { LibraryCategory, PlaceCounts } from "./types";
+import { onBookmarkStep } from "./use-back-closes";
 import { useOpenBranches } from "./use-open-branches";
 
 const linkClass =
@@ -50,12 +53,22 @@ function SideLink({
   title?: string;
   onGo?: () => void;
 }) {
+  const router = useRouter();
+  const { here } = useFrame();
+  const onScreen = href === hrefOf(here);
   return (
     <Link
       href={href}
       onClick={(e) => {
         // A plain click navigates here; a new-tab click leaves this page alone.
-        if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) onGo?.();
+        if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+        if (onScreen && onBookmarkStep()) {
+          // Already here, with a bookmark open beside the list: this only
+          // clears the filters, which adds no Back step.
+          e.preventDefault();
+          router.replace(href, { scroll: false });
+        }
+        onGo?.();
       }}
       aria-current={current ? "page" : undefined}
       className={linkClass}

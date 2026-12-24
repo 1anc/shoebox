@@ -2,6 +2,7 @@
 
 import { Folder, Library, ListChecks, type LucideIcon } from "lucide-react";
 import Link from "next/link";
+import type { MouseEvent } from "react";
 import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 
@@ -49,7 +50,7 @@ export function TabBar({
   /** Suggestions waiting in Review, shown as a badge on its tab (spec 1b). */
   reviewCount?: number;
   /** A tab was tapped: the place it opens. */
-  onGo: (place: string | null) => void;
+  onGo: (place: string | null, e: MouseEvent) => void;
 }) {
   return (
     <nav
@@ -67,7 +68,7 @@ export function TabBar({
           aria-current={current === t.tab ? "page" : undefined}
           onClick={(e) => {
             if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0)
-              onGo(t.place);
+              onGo(t.place, e);
           }}
           className={cn(
             "type-label flex max-w-tab-w flex-1 flex-col items-center justify-center gap-space-1 rounded-md font-semibold text-ink-3",

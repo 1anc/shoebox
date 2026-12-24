@@ -9,7 +9,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { Button } from "@shoebox/ui/components/button";
 import {
   DropdownMenu,
@@ -76,13 +76,17 @@ export function BookmarkPanel({
   onClose,
 }: BookmarkPanelProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const wide = useWide();
   // Tapping a tag shows the Library filtered by it (spec 4.3, 5.2). On the
-  // phone the bookmark covers the list, so it closes first.
+  // phone the bookmark covers the list, so it closes first. On a wide screen
+  // in the Library, the list beside the bookmark is filtered, and like any
+  // filter that adds no Back step.
   const showTag = (id: string) => {
-    const go = () => router.push(`/?tag=${encodeURIComponent(id)}`);
-    if (wide) go();
-    else closeThen(onClose, go);
+    const to = `/?tag=${encodeURIComponent(id)}`;
+    if (!wide) closeThen(onClose, () => router.push(to));
+    else if (pathname === "/") router.replace(to, { scroll: false });
+    else router.push(to);
   };
   const isNote = b.type === "note";
   const { setRow, near } = useSwipePanes(VIEWS, tab, setTab);
