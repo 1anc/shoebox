@@ -8,6 +8,7 @@ import {
   nameProblem,
   pruneTree,
   sortTree,
+  offerCategories,
 } from "../src/organize";
 
 const cat = (
@@ -114,5 +115,30 @@ describe("pruneTree", () => {
 
   it("drops a branch with nothing wanted in it", () => {
     expect(pruneTree(buildTree(library), () => false)).toEqual([]);
+  });
+});
+
+describe("the categories offered for a page (spec 2.1, Issue #137)", () => {
+  const big = ["shopping", "apps", "garden", "reads", "bread", "rye", "travel"];
+
+  it("offers only the ones that fit, best first", () => {
+    expect(offerCategories(["rye", "bread"], big)).toEqual(["rye", "bread"]);
+  });
+
+  it("offers nothing rather than unrelated ones when nothing fits", () => {
+    expect(offerCategories([], big)).toEqual([]);
+  });
+
+  it("shows a small library whole, with the ones that fit first", () => {
+    expect(offerCategories(["travel"], ["food", "bread", "travel"])).toEqual([
+      "travel",
+      "food",
+      "bread",
+    ]);
+  });
+
+  it("never offers a category that is gone, or more than 6", () => {
+    expect(offerCategories(["gone", "rye"], big)).toEqual(["rye"]);
+    expect(offerCategories(big, big)).toHaveLength(6);
   });
 });

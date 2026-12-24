@@ -159,3 +159,19 @@ export function pruneTree<C extends CategoryLike>(
     return keep(n.category) || children.length ? [{ ...n, children }] : [];
   });
 }
+
+/** How many categories the picker offers before anything is typed. */
+export const GUESSES = 6;
+
+/**
+ * The categories to offer for a page (spec 2.1): the ones that fit it
+ * (`fits`, best first, from the database's category_guesses()), and nothing
+ * else, so an unrelated category is never offered just because it is big or
+ * was used last. A library small enough to show whole gets all its categories,
+ * with the ones that fit first. `ids` are the live categories.
+ */
+export function offerCategories(fits: string[], ids: string[], max = GUESSES): string[] {
+  const live = new Set(ids);
+  const known = fits.filter((id) => live.has(id));
+  return [...new Set(ids.length <= max ? [...known, ...ids] : known)].slice(0, max);
+}
