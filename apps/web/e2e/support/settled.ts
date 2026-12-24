@@ -8,6 +8,10 @@ import type { Page } from "@playwright/test";
  */
 export async function waitForAnimations(page: Page) {
   await page.evaluate(async () => {
-    await Promise.all(document.getAnimations().map((a) => a.finished.catch(() => undefined)));
+    // An endless one (the "getting details" pulse on a new row) never finishes.
+    const ending = document
+      .getAnimations()
+      .filter((a) => a.effect?.getComputedTiming().iterations !== Infinity);
+    await Promise.all(ending.map((a) => a.finished.catch(() => undefined)));
   });
 }

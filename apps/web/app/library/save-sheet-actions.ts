@@ -46,7 +46,18 @@ const testSheet: SheetState = {
  */
 export async function loadSaveSheet(bookmarkId: string): Promise<SheetState | null> {
   const supabase = await createSupabase();
-  if (!supabase) return TEST() ? testSheet : null;
+  if (!supabase) {
+    if (!TEST()) return null;
+    // A bookmark from the test library (a link saved again) shows its own categories.
+    const { changedTestLibrary } = await import("./test-library");
+    const there = (await changedTestLibrary()).find((b) => b.id === bookmarkId);
+    if (!there) return testSheet;
+    return {
+      ...testSheet,
+      categoryIds: there.categories.flatMap((c) => (c.id ? [c.id] : [])),
+      note: there.note ?? "",
+    };
+  }
   const [bookmark, links, suggestions, jobs] = await Promise.all([
     supabase.from("bookmarks").select("title, site_name, note").eq("id", bookmarkId).maybeSingle(),
     supabase
@@ -102,4 +113,60 @@ export async function setNote(
   if (error) return { ok: false, error: "Couldn't save the note. Try again." };
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/**
+ * What was picked or typed on the "+ New" box before its save answered (spec
+ * 1b, NAV-3): the categories are added and the note is added after the
+ * bookmark's own, so a link that was already saved keeps everything it had
+ * (product rule 2). Nothing is taken away or replaced.
+ */
+export async function addToBookmark(
+  bookmarkId: string,
+  categoryIds: string[],
+  note: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const failed = { ok: false as const, error: "Couldn't add your categories and note. Try again." };
+  const supabase = await createSupabase();
+  if (!supabase) {
+    if (!TEST()) return failed;
+    const { testChanges, changedTestLibrary, testMadeCategories, testServerMood } =
+      await import("./test-library");
+    const { testCategories } = await import("./load");
+    if ((await testServerMood()).fail) return failed;
+    const changes = await testChanges();
+    const there = (await changedTestLibrary()).find((b) => b.id === bookmarkId);
+    const all = [...testCategories, ...(await testMadeCategories())];
+    const have = changes.get(bookmarkId)?.categories ?? there?.categories ?? [];
+    const added = categoryIds.flatMap((id) => {
+      const c = all.find((x) => x.id === id);
+      return c && !have.some((h) => h.id === id) ? [{ id: c.id, name: c.name, icon: c.icon }] : [];
+    });
+    const before = changes.get(bookmarkId)?.note ?? there?.note ?? "";
+    changes.set(bookmarkId, {
+      ...changes.get(bookmarkId),
+      categories: [...have, ...added],
+      ...(note.trim() ? { note: joinNotes(before, note) } : {}),
+    });
+    revalidatePath("/", "layout");
+    return { ok: true };
+  }
+  const { addCategories } = await import("@/lib/phone/sheet");
+  if (!(await addCategories(supabase, bookmarkId, categoryIds))) return failed;
+  if (note.trim()) {
+    const now = await supabase.from("bookmarks").select("note").eq("id", bookmarkId).maybeSingle();
+    if (now.error || !now.data) return failed;
+    const { error } = await supabase
+      .from("bookmarks")
+      .update({ note: joinNotes(now.data.note ?? "", note) })
+      .eq("id", bookmarkId);
+    if (error) return failed;
+  }
+  revalidatePath("/", "layout");
+  return { ok: true };
+}
+
+/** A note with more added after it, a blank line between (never replaced). */
+function joinNotes(before: string, more: string): string {
+  return before.trim() ? `${before.trimEnd()}\n\n${more.trim()}` : more.trim();
 }
