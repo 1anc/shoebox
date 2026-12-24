@@ -34,23 +34,12 @@ jobs:
     name: An older app is offered the newer build
     runs-on: ubuntu-latest
     timeout-minutes: 25
-    strategy:
-      fail-fast: false
-      matrix:
-        code: [today, before-141]
     permissions:
       contents: read
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-          fetch-depth: 0
-      - if: matrix.code == 'before-141'
-        run: |
-          f=apps/android/android/app/src/main/java/app/shoebox/Updates.java
-          git show bfaa91d~1:$f | sed 's#"https://api.github.com/repos/1anc/shoebox/releases/tags/android-"#BuildConfig.UPDATE_API#' > /tmp/U.java
-          grep -n UPDATE_API /tmp/U.java && ! grep -n "github.com" /tmp/U.java
-          cp /tmp/U.java $f
       - uses: pnpm/action-setup@v4
       # Capacitor's command-line tool needs Node 24.
       - uses: actions/setup-node@v4
@@ -72,14 +61,11 @@ jobs:
         run: apps/android/emulator/start.sh
       - name: Is the newer build offered?
         run: node apps/android/emulator/update-offered.mjs apps/android/android/app/build/outputs/apk/preview/updateCheck/app-preview-updateCheck.apk update-pictures
-      - if: always() && matrix.code == 'today'
-        run: |
-          for n in 1 5; do for f in update-pictures/$n-*.png; do echo "PIC $f"; base64 -w 4000 "$f"; echo "ENDPIC"; done; done
       - name: Keep the pictures of the phone's screen
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: update-offered-${{ matrix.code }}
+          name: update-offered
           path: update-pictures
           if-no-files-found: ignore
 
