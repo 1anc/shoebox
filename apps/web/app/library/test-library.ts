@@ -142,8 +142,53 @@ export async function testMadeCategories(): Promise<LibraryCategory[]> {
   const scope = (await cookies()).get("shoebox-test")?.value ?? "";
   if (!scope) return [];
   let made = testMadeScopes.get(scope);
-  if (!made) testMadeScopes.set(scope, (made = []));
+  // A long-running test server forgets old tests' categories rather than grow.
+  if (!made && testMadeScopes.size > 200) testMadeScopes.clear();
+  if (!made)
+    testMadeScopes.set(scope, (made = scope.startsWith("big-") ? bigTestCategories() : []));
   return made;
+}
+
+/**
+ * About as many categories as the owner's library (spec 5.1: ~160, nested up to
+ * three levels, some with long names), for tests whose `shoebox-test` scope
+ * starts with "big-", so screens are tried with realistic amounts too.
+ */
+export function bigTestCategories(): LibraryCategory[] {
+  const topics = [
+    "Cooking and baking at home",
+    "Homelab",
+    "Travel plans",
+    "Photography",
+    "Health",
+    "Woodworking projects for the garden",
+    "Money",
+    "Music",
+    "Reading list",
+    "Work",
+    "Kids",
+    "Garden",
+    "Cycling",
+    "Design inspiration",
+    "Programming",
+    "Climbing",
+  ];
+  const all: LibraryCategory[] = [];
+  const add = (id: string, name: string, parent: string | null) =>
+    all.push({ id, name, parent_id: parent, icon: "", pinned: false, count: all.length % 7 });
+  topics.forEach((topic, t) => {
+    add(`big-${t}`, topic, null);
+    for (let c = 0; c < 4; c++) {
+      add(`big-${t}-${c}`, `${topic.split(" ")[0] ?? topic} idea ${c + 1}`, `big-${t}`);
+      for (let g = 0; g < 1 + (c % 2); g++)
+        add(
+          `big-${t}-${c}-${g}`,
+          `Deeper ${(topic.split(" ")[0] ?? topic).toLowerCase()} note ${g + 1}`,
+          `big-${t}-${c}`,
+        );
+    }
+  });
+  return all;
 }
 
 /** The changes of the test that sent this request. */

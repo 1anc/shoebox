@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   Dialog,
   DialogContent,
@@ -15,6 +15,23 @@ import { useManage } from "./category-manager";
 import { categoryGlyph } from "./category-icon";
 import type { LibraryCategory } from "./types";
 import { useCategoryGuesses } from "./use-category-guesses";
+
+/**
+ * The box around the category picker: never taller than the window. The
+ * picker's list scrolls inside it, so the search box, × and Done stay in view
+ * (Issue 135). It is held near the top, so it doesn't jump when the list
+ * changes length. Use it for every dialog that holds the picker.
+ */
+export function PickerDialogContent({ children }: { children: ReactNode }) {
+  return (
+    <DialogContent
+      // In a short window (a phone on its side) the room goes to the list.
+      className="top-(--dialog-top) flex max-h-(--dialog-max-h) translate-y-0 flex-col overflow-y-auto short:p-space-4"
+    >
+      {children}
+    </DialogContent>
+  );
+}
 
 /**
  * The shared category picker in a dialog (Issue #10), for the Details tab and
@@ -69,10 +86,10 @@ export function CategoryPickerDialog({
         onClose();
       }}
     >
-      <DialogContent>
+      <PickerDialogContent>
         <DialogHeader>
           <DialogTitle>Categories</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="short:sr-only">
             Tick any number. With none ticked, it stays in the Inbox.
           </DialogDescription>
         </DialogHeader>
@@ -110,7 +127,7 @@ export function CategoryPickerDialog({
             Done
           </Button>
         </DialogFooter>
-      </DialogContent>
+      </PickerDialogContent>
     </Dialog>
   );
 }

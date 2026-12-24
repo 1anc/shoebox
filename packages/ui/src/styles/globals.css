@@ -22,6 +22,9 @@
 
 /* dark: follows the system setting, and data-theme on <html> can force it,
    the same way tokens.css switches its light-dark() colours. */
+/* A short window, such as a phone on its side (see --dialog-top in tokens.css). */
+@custom-variant short (@media (max-height: 32rem));
+
 @custom-variant dark {
   &:where([data-theme="dark"], [data-theme="dark"] *) {
     @slot;

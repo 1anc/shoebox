@@ -56,7 +56,7 @@ Reviewers only review and report: they change nothing and start no reviewers of 
 
 **3. Read the real results.** For anything that suggests, ranks, searches or guesses, read the results one by one, as the owner would. A good average is not enough. Test the hard cases separately, such as a site never saved from before, and tell the owner the weakest number too. This repository is public: never put the owner's real bookmarks or searches in it, or in an Issue, pull request or screenshot attached there.
 
-**4. Have others check it.** Fresh reviewers (subagents that didn't build it) check every change before hand-over: always a tech lead and QA, a designer for anything on screen, a security reviewer for data, sign-in, keys or app updates, and an AI and search reviewer for step 3. Give them the owner's request, the "done" list, the work and `docs/lessons/`, not your own conclusions.
+**4. Have others check it.** Fresh reviewers (subagents that didn't build it) check every change before hand-over: always a tech lead and QA, a designer for anything on screen, a security reviewer for data, sign-in, keys or app updates, and an AI and search reviewer for step 3. Give them the owner's request, the "done" list, the work and `docs/lessons/`, not your own conclusions. They judge the whole screen, not only the change. An older problem on a screen the owner is about to try is fixed first, or named to the owner with its link; filing an Issue isn't enough on its own.
 
 **5. Fix and hand over.** Fix what is clearly wrong, give the owner the judgement calls to pick from (as a clickable mock-up of the options when it's about the screen), and say in a line or two what the reviewers found.
 

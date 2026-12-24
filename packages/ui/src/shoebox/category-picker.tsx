@@ -17,7 +17,7 @@ import {
   SquareCheckBig,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
 import { cn } from "../lib/utils";
@@ -47,6 +47,9 @@ type CategoryPickerProps = {
  * Vivaldi popup and on the phone's save sheet. Typing finds categories by
  * any part of their path; a new name is created and ticked in one tap
  * (SAVE-9). "Browse all" shows the whole tree.
+ *
+ * Put it in a flex column with a height limit: the search box and "Create"
+ * then stay in view and only the list under them scrolls (Issue 135).
  */
 export function CategoryPicker({
   categories,
@@ -96,16 +99,16 @@ export function CategoryPicker({
   const parents = all.filter((n) => n.depth < MAX_DEPTH);
 
   const createRow = canCreate ? (
-    <div className="flex flex-col gap-space-2">
+    <div className="flex shrink-0 flex-col gap-space-2">
       <div className="flex items-center gap-space-2">
         <button
           type="button"
           onClick={create}
           disabled={busy}
-          className="type-control flex min-h-control flex-1 items-center gap-space-3 rounded-md px-space-2 text-left hover:bg-surface-2"
+          className="type-control flex min-h-control min-w-0 flex-1 items-center gap-space-3 rounded-md px-space-2 text-left hover:bg-surface-2"
         >
           <Icon icon={FolderPlus} />
-          <span>
+          <span className="min-w-0 wrap-break-word">
             Create “<b className="font-semibold">{typed}</b>”
             {parentId ? ` inside ${byId.get(parentId)?.path ?? ""}` : ""}
           </span>
@@ -119,24 +122,6 @@ export function CategoryPicker({
           inside…
         </Button>
       </div>
-      {choosingParent ? (
-        <div
-          className="flex flex-wrap items-center gap-space-2"
-          role="group"
-          aria-label="Put it inside"
-        >
-          <span className="type-meta text-ink-3">Put it inside:</span>
-          <Chip label="Top level" selected={parentId === null} onClick={() => setParentId(null)} />
-          {parents.map((n) => (
-            <Chip
-              key={n.category.id}
-              label={n.path}
-              selected={parentId === n.category.id}
-              onClick={() => setParentId(n.category.id)}
-            />
-          ))}
-        </div>
-      ) : null}
       {problem ? (
         <p role="alert" className="type-small text-danger">
           {problem}
@@ -145,6 +130,27 @@ export function CategoryPicker({
     </div>
   ) : null;
 
+  // Every place it could go, so it scrolls with the list instead of pushing it away.
+  const parentChoice =
+    canCreate && choosingParent ? (
+      <div
+        className="flex flex-wrap items-center gap-space-2"
+        role="group"
+        aria-label="Put it inside"
+      >
+        <span className="type-meta text-ink-3">Put it inside:</span>
+        <Chip label="Top level" selected={parentId === null} onClick={() => setParentId(null)} />
+        {parents.map((n) => (
+          <Chip
+            key={n.category.id}
+            {...pathLabel(n)}
+            selected={parentId === n.category.id}
+            onClick={() => setParentId(n.category.id)}
+          />
+        ))}
+      </div>
+    ) : null;
+
   const search = (
     <SearchField
       value={query}
@@ -152,6 +158,7 @@ export function CategoryPicker({
         setQuery(v);
         setProblem(null);
       }}
+      className="shrink-0"
       label={browsing ? "Search all categories" : "Search or create a category"}
       placeholder={browsing ? "Search all categories" : "Search or create a category"}
     />
@@ -159,16 +166,23 @@ export function CategoryPicker({
 
   if (browsing) {
     return (
-      <div className="flex flex-col gap-space-3">
+      <div className="flex min-h-0 min-w-0 flex-col gap-space-3">
         {search}
-        <CategoryTree
-          tree={buildTree(categories)}
-          query={typed}
-          ticked={ticked}
-          onToggle={toggle}
-        />
         {createRow}
-        <Button variant="outline" className="self-start" onClick={() => setBrowsing(false)}>
+        <ScrollArea topOn={`${typed} ${choosingParent}`}>
+          {parentChoice}
+          <CategoryTree
+            tree={buildTree(categories)}
+            query={typed}
+            ticked={ticked}
+            onToggle={toggle}
+          />
+        </ScrollArea>
+        <Button
+          variant="outline"
+          className="shrink-0 self-start"
+          onClick={() => setBrowsing(false)}
+        >
           Back to the short list
         </Button>
       </div>
@@ -182,11 +196,12 @@ export function CategoryPicker({
   if (joining.length) setChipOrder([...new Set([...chipOrder, ...joining])]);
   const chipIds = [...new Set([...chipOrder, ...joining])].filter((id) => byId.has(id));
   return (
-    <div className="flex flex-col gap-space-3">
+    <div className="flex min-h-0 min-w-0 flex-col gap-space-3">
       {search}
+      {createRow}
       {typed ? (
-        <div className="flex flex-col">
-          {createRow}
+        <ScrollArea topOn={`${typed} ${choosingParent}`}>
+          {parentChoice}
           <ul aria-label="Matching categories" className="flex flex-col">
             {found.map((n) => (
               <li key={n.category.id}>
@@ -194,9 +209,9 @@ export function CategoryPicker({
               </li>
             ))}
           </ul>
-        </div>
+        </ScrollArea>
       ) : (
-        <div className="flex flex-wrap gap-space-2">
+        <ScrollArea topOn="chips" className="flex-row flex-wrap">
           {/* First, so guesses that arrive late never push it from under a finger. */}
           <Chip label="Browse all" icon={ListTree} onClick={() => setBrowsing(true)} />
           {chipIds.map((id) => {
@@ -204,15 +219,60 @@ export function CategoryPicker({
             return (
               <Chip
                 key={id}
-                label={n.path}
+                {...pathLabel(n)}
                 icon={n.category.icon}
                 selected={ticked.has(id)}
                 onClick={() => toggle(id)}
               />
             );
           })}
-        </div>
+        </ScrollArea>
       )}
+    </div>
+  );
+}
+
+/**
+ * A chip's words for a nested category. A path too long for a phone's width
+ * keeps its end, the part that tells it apart; the whole path stays its name
+ * for screen readers and on pointing at it.
+ */
+function pathLabel(n: CategoryNode<PickerCategory>) {
+  if (n.depth === 1 || n.path.length <= LONGEST_PATH) return { label: n.path };
+  return { label: `… › ${n.category.name}`, title: n.path, "aria-label": n.path };
+}
+
+/** How many letters of a path fit on a chip on a narrow phone. */
+const LONGEST_PATH = 30;
+
+/**
+ * The part that scrolls when the picker is short of room. It keeps a row
+ * on show, and room at the sides so focus rings aren't cut off.
+ */
+function ScrollArea({
+  topOn,
+  className,
+  children,
+}: {
+  /** When this changes, the list starts from its top: new results, or the "inside" choices. */
+  topOn: string;
+  className?: string;
+  children: ReactNode;
+}) {
+  const box = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (box.current) box.current.scrollTop = 0;
+  }, [topOn]);
+  return (
+    <div
+      ref={box}
+      data-slot="category-picker-list"
+      className={cn(
+        "-m-space-1 flex min-h-tap flex-col gap-space-2 overflow-y-auto overscroll-contain p-space-1",
+        className,
+      )}
+    >
+      {children}
     </div>
   );
 }
@@ -243,7 +303,7 @@ function TickRow({
       )}
     >
       {c.icon ? <Icon icon={c.icon} /> : null}
-      <span className="flex-1">
+      <span className="min-w-0 flex-1 wrap-break-word">
         {parentPath ? <span className="font-normal text-ink-3">{parentPath}</span> : null}
         {c.name}
         {note ? <span className="type-meta font-normal text-ink-3"> {note}</span> : null}
@@ -267,16 +327,29 @@ function CategoryTree({
 }) {
   const [open, setOpen] = useState<Set<string>>(new Set());
   const q = query.toLowerCase();
+  // Branches opened or closed by hand during this search; the next one starts afresh,
+  // and clearing the search brings back the branches that were open before it.
+  const [flipped, setFlipped] = useState<{ q: string; ids: Set<string> }>({ q, ids: new Set() });
+  const byHand = flipped.q === q ? flipped.ids : new Set<string>();
   const hit = (n: CategoryNode<PickerCategory>): boolean =>
     n.category.name.toLowerCase().includes(q) || n.children.some(hit);
 
-  const rows = (nodes: CategoryNode<PickerCategory>[]): React.ReactNode =>
+  const toggleBranch = (id: string) => {
+    const next = new Set(q ? byHand : open);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    if (q) setFlipped({ q, ids: next });
+    else setOpen(next);
+  };
+
+  const rows = (nodes: CategoryNode<PickerCategory>[], all = !q): ReactNode =>
     nodes
-      .filter((n) => !q || hit(n))
+      .filter((n) => all || hit(n))
       .map((n) => {
         const id = n.category.id;
-        // Searching opens the branches with matches.
-        const isOpen = q ? n.children.some(hit) : open.has(id);
+        // Searching opens the branches with matches; one without any shows all it holds.
+        const matchInside = !!q && n.children.some(hit);
+        const isOpen = q ? matchInside !== byHand.has(id) : open.has(id);
         const inside = isOpen
           ? 0
           : flatten(n.children).filter((d) => ticked.has(d.category.id)).length;
@@ -292,14 +365,9 @@ function CategoryTree({
                   size="icon-sm"
                   aria-expanded={isOpen}
                   aria-label={`${isOpen ? "Collapse" : "Expand"} ${n.category.name}`}
-                  onClick={() =>
-                    setOpen((s) => {
-                      const next = new Set(s);
-                      if (next.has(id)) next.delete(id);
-                      else next.add(id);
-                      return next;
-                    })
-                  }
+                  // The same width as the gap in rows without an arrow, so names line up.
+                  className="size-control-sm"
+                  onClick={() => toggleBranch(id)}
                 >
                   <Icon icon={isOpen ? ChevronDown : ChevronRight} className="text-ink-3" />
                 </Button>
@@ -313,7 +381,7 @@ function CategoryTree({
                 note={inside ? `(${inside}) ticked inside` : undefined}
               />
             </div>
-            {isOpen ? <ul>{rows(n.children)}</ul> : null}
+            {isOpen ? <ul>{rows(n.children, !matchInside)}</ul> : null}
           </li>
         );
       });
