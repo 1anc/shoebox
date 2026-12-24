@@ -19,6 +19,9 @@ android {
         def build = (System.getenv("GITHUB_RUN_NUMBER") ?: "0").toInteger()
         versionCode(1000 + build)
         versionName "0.2." + build
+        // Where "Update available" looks (Updates.java): the plain download address, then the API.
+        buildConfigField "String", "UPDATE_DOWNLOADS", '"https://github.com/1anc/shoebox/releases/download/android-"'
+        buildConfigField "String", "UPDATE_API", '"https://api.github.com/repos/1anc/shoebox/releases/tags/android-"'
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -67,6 +70,17 @@ android {
         release {
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        // Only for the emulator's update test (apps/android/emulator/update-offered.mjs): the
+        // release app, but it talks only to a stand-in for GitHub and Shoebox on the machine
+        // running the emulator (10.0.2.2). Signed with a throwaway key, never the app's own.
+        updateCheck {
+            initWith(buildTypes.release)
+            matchingFallbacks = ['release']
+            signingConfig = signingConfigs.debug
+            buildConfigField "String", "UPDATE_DOWNLOADS", '"http://10.0.2.2:8099/downloads/android-"'
+            buildConfigField "String", "UPDATE_API", '"http://10.0.2.2:8099/api/android-"'
+            buildConfigField "String", "SHOEBOX_SITE", '"http://10.0.2.2:8099"'
         }
     }
     // Without the key (a local build, the unit tests, or a suggestion from outside), release
