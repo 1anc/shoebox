@@ -1,0 +1,1 @@
+- **QA, phone app:** Test app updates from the phone's side: install an older build and check that it is offered the new one. The release was correct, but the installed app never offered it (Issue #140).
