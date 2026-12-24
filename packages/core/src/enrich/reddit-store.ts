@@ -20,6 +20,7 @@ import {
   type RedditComment,
   type RedditPostType,
 } from "./reddit-page";
+import { fillFromCapturedPost } from "./reddit-post-details";
 
 type OwnerDb = ReturnType<typeof asOwner>;
 
@@ -242,6 +243,15 @@ export async function storeRedditCapture(
       })),
     );
     if (error) throw error;
+  }
+  // A bookmark the server couldn't get details for takes them from the post
+  // (Issue #142). The comments are kept either way, so a failure only logs.
+  try {
+    await fillFromCapturedPost(db, bookmarkId);
+  } catch (error) {
+    console.error(
+      `Couldn't fill the details from the post: ${error instanceof Error ? error.message : "unknown"}`,
+    );
   }
   return { commentsSaved: comments.length, linksAdded: fresh.size };
 }

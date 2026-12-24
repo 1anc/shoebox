@@ -10,6 +10,7 @@ import { fetchPage } from "./fetch-page";
 import { wantsReaderText } from "./read-page-job";
 import { normalizeLink } from "../url";
 import { readRedditLink, redditDetails } from "./reddit";
+import { fillFromCapturedPost } from "./reddit-post-details";
 
 type OwnerDb = ReturnType<typeof asOwner>;
 type Saved = Pick<Row<"bookmarks">, "id" | "url" | "title" | "description" | "type">;
@@ -29,7 +30,14 @@ export async function fetchDetailsJob(
   if (!bookmark?.url) return;
 
   if (readRedditLink(bookmark.url)) {
-    await storeRedditDetails(db, bookmark, await redditDetails(bookmark.url, fetcher));
+    const found = await redditDetails(bookmark.url, fetcher);
+    // Reddit refused the server, but the phone or Vivaldi may already have read
+    // the post (Issue #142): its title beats one made from the address.
+    if (!found.complete && (await fillFromCapturedPost(db, bookmarkId))) {
+      await queueSuggestions(db, bookmarkId);
+      return;
+    }
+    await storeRedditDetails(db, bookmark, found);
     // Even a title made from the address is enough for suggestions.
     await queueSuggestions(db, bookmarkId);
     return;
@@ -99,7 +107,7 @@ async function storeRedditDetails(
       }
     }
   }
-  const update = await db
+  let update = db
     .update("bookmarks", {
       title: bookmark.title || details?.title || "",
       description: bookmark.description || details?.description || "",
@@ -108,5 +116,9 @@ async function storeRedditDetails(
       processing_state: complete ? "done" : "needs_details",
     })
     .eq("id", bookmark.id);
-  if (update.error) throw new Error(`Couldn't store the details: ${update.error.message}`);
+  // A capture that arrived meanwhile may have filled it (Issue #142): an
+  // incomplete answer never undoes that.
+  if (!complete) update = update.neq("processing_state", "done");
+  const { error: updateError } = await update;
+  if (updateError) throw new Error(`Couldn't store the details: ${updateError.message}`);
 }

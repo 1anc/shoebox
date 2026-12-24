@@ -182,6 +182,7 @@ describe("the details job for a Reddit link", () => {
     const inserted: Record<string, unknown>[] = [];
     const chain = {
       eq: () => chain,
+      neq: () => chain,
       maybeSingle: async () => ({
         data: { id: "bm-1", url, title: "", description: "", type: "reddit" },
         error: null,
