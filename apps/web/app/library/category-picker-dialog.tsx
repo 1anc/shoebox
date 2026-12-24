@@ -36,7 +36,7 @@ export function CategoryPickerDialog({
 }: {
   open: boolean;
   /** The bookmark the categories are for, which the guesses come from (spec 2.1). */
-  bookmarkId: string;
+  bookmarkId: string | null;
   /** Its title, or null while its details are still coming (after a save). */
   title: string | null;
   /** Categories already offered where the picker was opened from, so not again here. */
@@ -80,8 +80,9 @@ export function CategoryPickerDialog({
         onClose();
       }}
     >
-      {/* Held at the top, so it grows downwards and the chips stay under the finger. */}
-      <DialogContent className="top-space-16 translate-y-0">
+      {/* Held at the top like the "+ New" box, so it grows downwards and the chips stay
+          under the finger; it scrolls inside when it is taller than a small screen. */}
+      <DialogContent className="top-(--dialog-top) max-h-(--dialog-max-h) grid-cols-[minmax(0,1fr)] translate-y-0 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Categories</DialogTitle>
           <DialogDescription>

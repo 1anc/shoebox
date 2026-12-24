@@ -46,12 +46,13 @@ export function CategoryChip({
   const body = (
     <>
       <Icon icon={shown} size={glyph} />
-      <span className="truncate">{label}</span>
+      <span className="min-w-0 truncate">{label}</span>
     </>
   );
   return (
     <span
       data-suggestion={suggestion}
+      title={label}
       className={cn(
         "inline-flex max-w-full shrink-0 items-center rounded-md border whitespace-nowrap",
         size === "md" ? "type-control h-chip" : "type-label h-chip-xs",

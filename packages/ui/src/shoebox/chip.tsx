@@ -55,7 +55,7 @@ export function Chip({
       {...rest}
     >
       {icon ? <Icon icon={icon} size={quiet ? "sm" : "md"} /> : null}
-      <span className="truncate">{label}</span>
+      <span className="min-w-0 truncate">{label}</span>
       {count !== undefined ? (
         <span className={cn("numbers-tabular font-normal", selected ? "opacity-80" : "text-ink-3")}>
           {count}
