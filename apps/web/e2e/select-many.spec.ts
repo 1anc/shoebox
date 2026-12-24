@@ -112,6 +112,21 @@ test("Move to Trash for the selection, and × stops selecting", async ({ page },
   await expect(page.getByRole("region", { name: "Bookmark" })).toBeVisible();
 });
 
+test("with the Archived filter, the bar offers Unarchive", async ({ page }, info) => {
+  await page.goto("/");
+  const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+  await startSelecting(page, info.project.name === "phone");
+  await row(page, /Gift ideas/).click();
+  await bar.getByRole("button", { name: "Archive" }).click();
+  await expect(page.locator("main[aria-busy]")).toHaveCount(0, AFTER_SERVER);
+  await page.goto("/?archived=1");
+  await startSelecting(page, info.project.name === "phone");
+  await row(page, /Gift ideas/).click();
+  await bar.getByRole("button", { name: "Unarchive" }).click();
+  await expect(notice(page)).toContainText("Unarchived 1 bookmark");
+  await expect(row(page, /Gift ideas/)).toHaveCount(0);
+});
+
 test("Select many is offered once: in the ⋯ menu, with no separate button", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("button", { name: /^Select/ })).toHaveCount(0);
@@ -325,6 +340,32 @@ test.describe("phone", () => {
     await bar.getByRole("button", { name: "Stop selecting" }).click();
     await expect(bar).toHaveCount(0);
     await expect(page.getByRole("button", { name: /^New: save/ })).toBeVisible();
+  });
+
+  test("a tap outside the ⋯ menu only closes it", async ({ page }) => {
+    await page.goto("/");
+    await startSelecting(page, true);
+    const bar = page.getByRole("toolbar", { name: "Selected bookmarks" });
+    await row(page, /hip mobility/).tap();
+    const middle = async (l: ReturnType<typeof row>) => {
+      const b = (await l.boundingBox())!;
+      return [b.x + b.width / 4, b.y + b.height / 2] as const;
+    };
+    const archive = bar.getByRole("button", { name: "Archive" });
+    // On Archive, and on another bookmark: neither may react.
+    for (const under of [archive, row(page, /Quiet cafés/)]) {
+      const at = await middle(under);
+      await more(page).tap();
+      await expect(page.getByRole("menu")).toBeVisible();
+      await page.waitForTimeout(300);
+      await page.touchscreen.tap(...at);
+      await expect(page.getByRole("menu")).toHaveCount(0);
+      await page.waitForTimeout(300);
+      await expect(bar).toContainText("1 selected");
+    }
+    // The next tap counts again.
+    await row(page, /Quiet cafés/).tap();
+    await expect(bar).toContainText("2 selected");
   });
 
   test("long-press a bookmark selects it", async ({ page }) => {

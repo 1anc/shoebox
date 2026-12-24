@@ -29,6 +29,7 @@ import {
   DialogTitle,
 } from "@shoebox/ui/components/dialog";
 import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
+import { swallowTap } from "@shoebox/ui/lib/swallow-tap";
 import { cn } from "@shoebox/ui/lib/utils";
 import type { BookmarkChange } from "./bookmark-changes";
 import {
@@ -437,11 +438,13 @@ export function SelectionBar({
   }, []);
 
   // Light on dark, like the Undo notice, so it stands out from the list.
-  const onInk = "text-surface hover:bg-surface/15 hover:text-surface disabled:opacity-40";
+  const onInk =
+    "text-surface hover:bg-surface/15 hover:text-surface dark:hover:bg-surface/15 disabled:opacity-40";
 
   // The phone layout (also an unfolded foldable) is for thumbs: every target
   // is the full 48 px high there.
-  const glyph = "size-4 max-lg:size-icon-lg";
+  // Icons on their own are a bit bigger; next to a name they are the usual 16 px.
+  const glyph = "size-4 max-md:size-icon-lg";
   const square = cn(onInk, "max-lg:size-tap");
   const menuItem = "max-lg:min-h-tap max-lg:gap-space-3 max-lg:px-space-3";
 
@@ -458,7 +461,7 @@ export function SelectionBar({
       size="sm"
       disabled={none}
       aria-pressed={extra?.pressed}
-      className={cn(onInk, "max-lg:h-tap max-md:w-tap max-md:px-0")}
+      className={cn(onInk, "max-lg:h-tap max-md:w-tap")}
       onClick={onClick}
     >
       {icon}
@@ -522,14 +525,19 @@ export function SelectionBar({
             </Button>
           </DropdownMenuTrigger>
           {/* Above the Undo notice, which can still be showing from the last action. */}
-          <DropdownMenuContent align="end" side="top" className="z-(--z-toast) max-lg:min-w-52">
+          <DropdownMenuContent
+            align="end"
+            side="top"
+            className="z-(--z-toast) max-lg:min-w-52"
+            onPointerDownOutside={swallowTap}
+          >
             <DropdownMenuItem className={menuItem} onSelect={() => setTagging(true)}>
-              <Hash className={glyph} />
+              <Hash />
               Add tag
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" className={menuItem} onSelect={trash}>
-              <Trash2 className={glyph} />
+              <Trash2 />
               Move to Trash
             </DropdownMenuItem>
           </DropdownMenuContent>
