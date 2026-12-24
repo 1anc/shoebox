@@ -50,7 +50,7 @@ export function CategoryPickerDialog({
 }: {
   open: boolean;
   /** The bookmark the categories are for, which the guesses come from (spec 2.1). */
-  bookmarkId: string;
+  bookmarkId: string | null;
   /** Its title, or null while its details are still coming (after a save). */
   title: string | null;
   /** Categories already offered where the picker was opened from, so not again here. */

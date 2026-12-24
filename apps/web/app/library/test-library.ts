@@ -104,6 +104,8 @@ type TestChange = {
   tags?: LibraryBookmark["tags"];
   /** The bookmark's categories after the picker or Select many changed them. */
   categories?: LibraryBookmark["categories"];
+  /** The bookmark's note after "+ New" added to it. */
+  note?: string;
 };
 
 /**

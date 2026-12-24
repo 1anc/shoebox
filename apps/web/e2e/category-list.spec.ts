@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { waitForAnimations } from "./support/settled";
 
 // "Browse all" with about as many categories as a real library (Issue 135):
@@ -188,3 +188,58 @@ test("Add to category, from a bookmark's menu, fits a short window too", async (
   ])
     await expect(part).toBeInViewport({ ratio: 1 });
 });
+
+for (const size of SIZES)
+  test(`Browse all from the "+ New" box fits, ${size.name}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.context().addCookies([
+      {
+        name: "shoebox-test",
+        value: `big-${info.testId}-${info.retry}`,
+        url: "http://localhost:3100",
+      },
+    ]);
+    await page.goto("/");
+    await page
+      .getByRole("navigation", { name: "Main" })
+      .getByRole("button", { name: "New" })
+      .or(page.getByRole("button", { name: "New: save a link or write a note" }))
+      .filter({ visible: true })
+      .first()
+      .click();
+    const box = page.getByRole("dialog", { name: "New" });
+    const fits = async (area: Locator, parts: Locator[], state: string) => {
+      await waitForAnimations(page);
+      if (process.env.SHOTS)
+        await page.screenshot({
+          path: `${process.env.SHOTS}/new-${size.width}x${size.height}-${state}.png`,
+        });
+      for (const part of [area, ...parts]) await expect(part, state).toBeInViewport({ ratio: 1 });
+    };
+    await box.getByRole("textbox", { name: "Link or note" }).fill("https://example.com/a");
+    await fits(box, [], "1-box");
+    await box.getByRole("button", { name: "Choose" }).click();
+    const picker = page.getByRole("dialog", { name: "Categories" });
+    await picker.getByRole("button", { name: "Browse all" }).click();
+    const list = picker.getByRole("list", { name: "All categories" });
+    await list.getByRole("button", { name: "Expand Cooking and baking at home" }).click();
+    await list.getByRole("button", { name: "Work", exact: true }).click();
+    await fits(
+      picker,
+      [
+        picker.getByRole("textbox"),
+        picker.getByRole("button", { name: "Close" }),
+        picker.getByRole("button", { name: "Done" }),
+      ],
+      "2-browse",
+    );
+    await picker.getByRole("button", { name: "Done" }).click();
+    // Back in the box, with what was typed and picked still there.
+    await expect(box.getByRole("textbox", { name: "Link or note" })).toHaveValue(
+      "https://example.com/a",
+    );
+    await expect(box.getByRole("button", { name: "Remove Work" })).toBeVisible();
+    // A short window scrolls the box; Save can always be reached.
+    await box.getByRole("button", { name: "Save" }).scrollIntoViewIfNeeded();
+    await fits(box, [box.getByRole("button", { name: "Save" })], "3-picked");
+  });
