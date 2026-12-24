@@ -87,10 +87,13 @@ test("Trash works on the preview", async ({ page }) => {
     // The notice stays 15 seconds; move the pointer away so it doesn't wait.
     await page.mouse.move(0, 0);
     await expect(notice).not.toContainText("Deleted forever", { timeout: 25_000 });
+    // 30 s: on GitHub's machine a reload takes about 3 s, and free staging
+    // sometimes pauses for up to 8 s (Issue #60), which fails one load
+    // (seen on PR 119). The Trash query itself takes about 5 ms.
     await expect(async () => {
       await page.reload();
       await expect(page.getByText("Trash is empty")).toBeVisible({ timeout: 2000 });
-    }).toPass({ timeout: 15_000 });
+    }).toPass({ timeout: 30_000 });
   });
 
   await test.step("Empty Trash asks once, offers Undo, then removes everything", async () => {
