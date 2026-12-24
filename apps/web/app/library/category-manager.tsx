@@ -1,7 +1,16 @@
 "use client";
 
 import { buildTree, flatten, moveTargets, nameProblem } from "@shoebox/core/organize";
-import { Ellipsis, FolderInput, Pencil, Pin, PinOff, Shapes, Trash2 } from "lucide-react";
+import {
+  Ellipsis,
+  FolderInput,
+  SquareCheckBig,
+  Pencil,
+  Pin,
+  PinOff,
+  Shapes,
+  Trash2,
+} from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { Button } from "@shoebox/ui/components/button";
@@ -465,7 +474,14 @@ export function CategoryContextMenu({
 }
 
 /** The ⋯ button on an open category, for the phone and anyone who doesn't right-click. */
-export function CategoryMoreButton({ category }: { category: LibraryCategory }) {
+export function CategoryMoreButton({
+  category,
+  onSelectMany,
+}: {
+  category: LibraryCategory;
+  /** Select many sits first in an open category's ⋯ (spec 1b). */
+  onSelectMany?: () => void;
+}) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -474,6 +490,15 @@ export function CategoryMoreButton({ category }: { category: LibraryCategory }) 
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
+        {onSelectMany ? (
+          <>
+            <DropdownMenuItem onSelect={onSelectMany}>
+              <SquareCheckBig />
+              Select many
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+          </>
+        ) : null}
         <Items
           category={category}
           parts={{ Item: DropdownMenuItem, Separator: DropdownMenuSeparator }}
