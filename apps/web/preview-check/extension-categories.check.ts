@@ -77,7 +77,8 @@ test("the extension's categories: list, create, add to a save, ticked when saved
       names: { [categoryId]: [["check", "popup"]] },
     });
     const next = await call(page.request, "/api/extension/save", accessToken, {
-      url: `${url}-next`,
+      // The front page, which can be read: a page that can't be is tried again for a while.
+      url: `https://example.com/?next=${Date.now()}`,
       title: "Another page",
       clientSaveId: crypto.randomUUID(),
     });
