@@ -239,7 +239,8 @@ test("lists, sorts and filter counts stay quick with a library as big as the own
       await page.getByRole("button", { name: /^Sort:/ }).click();
       await page.getByRole("menuitemradio", { name }).click();
       await expect(page.getByRole("button", { name: `Sort: ${name}` })).toBeVisible();
-      await expect(page.locator("main[aria-busy]")).toHaveCount(0, { timeout: 20_000 });
+      // Only the list is marked busy while it loads (LoadingArea).
+      await expect(page.locator('[aria-busy="true"]')).toHaveCount(0, { timeout: 20_000 });
       console.log(`App: sort ${name} took ${Date.now() - started} ms`);
     }
   });

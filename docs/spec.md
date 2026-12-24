@@ -450,7 +450,7 @@ After Save, the "+ New" box stays open as a small save sheet, like the share she
   - toggles: favorite, unread (Phase 5), has notes, has highlights (Phase 6), archived, needs details, and reminders (Phase 5: upcoming, overdue, done)
   - each option appears once its feature is built
 - Filters and sort work the same in every list: the Library, the Inbox and a category. Favorites and Archive are the Library with the Favorites or Archived filter on (changed 2026-12-19), so they share the Library's remembered sort. With only one of them on and nothing found, the list says so in its own words ("No favorites yet", "Nothing archived").
-- One-tap quick chips sit under the search box: Favorites, Reddit, Has notes and Needs details. They always stay in the row, so several can be stacked: one that is on turns green with an × in place (changed 2026-12-23, the owner).
+- One-tap quick chips sit under the search box: Favorites, Reddit, Has notes and Needs details. They always stay in the row, so several can be stacked: one that is on turns green with an × in place (changed 2026-12-23, the owner). The row wraps onto more lines rather than scrolling sideways, so on a phone every chip and Clear all stay in sight (2026-12-24).
 - Tapping a category or tag anywhere in the app also filters by it.
 - Active filters show as chips under the search box.
   - Exception: when exactly one category is on, it is shown as the page's title, with a Back arrow, instead of a chip, so the same thing isn't shown twice. Other filters inside it still show as chips, and Clear all keeps the category.

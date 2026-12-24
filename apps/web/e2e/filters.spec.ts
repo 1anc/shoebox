@@ -271,8 +271,17 @@ test("while a filter loads, only the list fades, and more filters can be picked"
     page.getByRole("textbox", { name: "Search the library" }),
     row,
   ]) {
-    await expect(busy.locator("*").filter({ has: top })).toHaveCount(0);
     await expect(top).toBeVisible();
+    // Not inside the busy area, and nothing around it is faded.
+    expect(
+      await top.evaluate((e) => {
+        for (let a: Element | null = e; a; a = a.parentElement) {
+          if (a.getAttribute("aria-busy") === "true") return "inside the busy area";
+          if (getComputedStyle(a).opacity !== "1") return `faded: ${a.tagName}`;
+        }
+        return "full strength";
+      }),
+    ).toBe("full strength");
   }
   // A second filter can be picked straight away (the owner, 2026-12-21).
   await row.getByRole("button", { name: /^Filters/ }).click();
@@ -287,4 +296,27 @@ test("while a filter loads, only the list fades, and more filters can be picked"
   await expect(page).toHaveURL(/notes=1/);
   await expect(page).toHaveURL(/favorite=1/);
   await expect(busy).toHaveCount(0);
+});
+
+test("after Clear all, keyboard focus stays in the filter row, on Filters", async ({ page }) => {
+  await page.goto("/?notes=1&favorite=1");
+  const row = page.getByRole("toolbar", { name: "Filters" });
+  await row.getByRole("button", { name: "Clear all" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(page).not.toHaveURL(/notes=1/);
+  await expect(row.getByRole("button", { name: /^Filters/ })).toBeFocused();
+});
+
+test("on a phone every chip and Clear all stay in sight, even with many filters on", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await page.goto("/?notes=1&favorite=1&type=reddit&type=video&cat=homelab&cat=bread&needs=1");
+  const row = page.getByRole("toolbar", { name: "Filters" });
+  for (const chip of await row.getByRole("button").all()) {
+    const box = (await chip.boundingBox())!;
+    expect(box.x).toBeGreaterThanOrEqual(0);
+    expect(box.x + box.width).toBeLessThanOrEqual(360);
+  }
+  await expect(row.getByRole("button", { name: "Clear all" })).toBeInViewport({ ratio: 1 });
 });

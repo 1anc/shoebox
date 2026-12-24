@@ -20,6 +20,7 @@ import {
   type ContentType,
   type Filters,
 } from "@shoebox/core/search/filters";
+import { useRef } from "react";
 import { Chip } from "@shoebox/ui/shoebox/chip";
 import { typeIcon, type BookmarkType } from "@shoebox/ui/shoebox/type-icon";
 import { categoryIcon } from "./category-icon";
@@ -153,14 +154,19 @@ export function FilterRow({
   const { tags } = useFrame();
   const chips = activeChips(filters, categories, tags);
   const on = countFilters(filters);
+  // Clear all disappears once pressed: keyboard focus moves to Filters.
+  const filtersButton = useRef<HTMLButtonElement>(null);
+  // The row wraps rather than scrolling sideways, so every chip and Clear
+  // all stay in sight on a phone (the owner's pick, 2026-12-24).
   return (
     <div
       role="toolbar"
       aria-label="Filters"
-      className="-mx-gutter flex items-center gap-space-2 overflow-x-auto px-gutter pt-space-3 pb-space-1 [scrollbar-width:none]"
+      className="flex flex-wrap items-center gap-space-2 px-gutter pt-space-3 pb-space-1"
     >
       <Chip
         variant="quiet"
+        ref={filtersButton}
         label="Filters"
         icon={SlidersHorizontal}
         count={on || undefined}
@@ -213,7 +219,10 @@ export function FilterRow({
           variant="quiet"
           label="Clear all"
           aria-pressed={undefined}
-          onClick={() => onChange(noFilters)}
+          onClick={() => {
+            onChange(noFilters);
+            filtersButton.current?.focus();
+          }}
         />
       ) : null}
     </div>
