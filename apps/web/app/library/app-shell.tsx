@@ -3,7 +3,7 @@
 import { Archive, ArrowLeft, FolderPlus, Plus, Star } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { countFilters, noFilters, type Filters, type Sort } from "@shoebox/core/search/filters";
 import { Button } from "@shoebox/ui/components/button";
 import {
@@ -26,7 +26,8 @@ import { applyBookmarkChange } from "./bookmark-changes";
 import { BookmarkPanel } from "./bookmark-panel";
 import { BookmarkRow } from "./bookmark-row";
 import { LibrarySearch } from "./library-search";
-import { NewDialog } from "./new-dialog";
+import { NewDialog, type NewDraft } from "./new-dialog";
+import { useUndo } from "./undo";
 import { narrowOnScreen } from "./narrow-on-screen";
 import { quickFilter } from "./quick-filter";
 import { AddToCategoryDialog, SelectionBar } from "./selection";
@@ -48,6 +49,7 @@ import { usePanelOpen } from "./use-panel-open";
 import { useListAddress } from "./use-list-address";
 import { useOpenAddress, useOpenFromAddress, type View } from "./use-open-address";
 import { useRefreshWhileProcessing } from "./use-refresh-while-processing";
+import { withJustSaved } from "./just-saved";
 
 /** "favorite" or "archived" when that switch is the only filter on, else null. */
 function onlySwitch(filters: Filters): "favorite" | "archived" | null {
@@ -59,6 +61,9 @@ function onlySwitch(filters: Filters): "favorite" | "archived" | null {
  * The app's frame (spec 1b): sidebar on the left, the library in the middle,
  * the bookmark on the right. On a narrow screen the bookmark covers the list.
  */
+/** How long a just-saved row is kept at most, waiting for the server's list. */
+const JUST_SAVED_MS = 60_000;
+
 export function AppShell({
   bookmarks: fromServer,
   place = null,
@@ -80,8 +85,23 @@ export function AppShell({
       ? { kind: "inbox" }
       : { kind: "category", id: place.id };
   const address = useListAddress({ filters: serverFilters, sort: serverSort, q: query });
+  // Bookmarks just saved with "+ New", shown until the server's list has them (Issue #114).
+  const [justSaved, setJustSaved] = useState<LibraryBookmark[]>([]);
+  const belongs =
+    (!place || place.id === "inbox") &&
+    !query &&
+    serverSort === "newest" &&
+    countFilters(serverFilters) === 0;
+  const listed = useMemo(
+    () => withJustSaved(fromServer, justSaved, belongs),
+    [fromServer, justSaved, belongs],
+  );
+  // Once the server's list has one, it is no longer needed (so a later Move to
+  // Trash isn't undone by it). Adjusted while rendering, as React suggests.
+  const stillWaiting = justSaved.filter((j) => !fromServer.some((b) => b.id === j.id));
+  if (stillWaiting.length !== justSaved.length) setJustSaved(stillWaiting);
   // The list with the owner's latest actions shown at once (architecture pattern 14).
-  const [bookmarks, act] = useInstant(fromServer, applyBookmarkChange);
+  const [bookmarks, act] = useInstant(listed, applyBookmarkChange);
   const filtering = countFilters(address.filters) > 0;
   // Favorites and Archive are the Library with one switch on (spec 4.5).
   const only = !place && !query ? onlySwitch(address.filters) : null;
@@ -108,7 +128,13 @@ export function AppShell({
   const [newOpen, setNewOpen] = useState(false);
   // A new key per opening gives "+ New" a fresh, empty box (Issue #69).
   const [newKey, setNewKey] = useState(0);
+  // What was typed in a box closed before its save failed, to start the next one with.
+  const [lostDraft, setLostDraft] = useState<NewDraft | null>(null);
+  const [boxDraft, setBoxDraft] = useState<NewDraft | null>(null);
+  const say = useUndo();
   function openNew() {
+    setBoxDraft(lostDraft);
+    setLostDraft(null);
     setNewKey((k) => k + 1);
     setNewOpen(true);
   }
@@ -422,7 +448,23 @@ export function AppShell({
           <Plus />
         </Button>
       ) : null}
-      <NewDialog key={newKey} open={newOpen} onOpenChange={setNewOpen} onSaved={saved} />
+      <NewDialog
+        key={newKey}
+        open={newOpen}
+        onOpenChange={setNewOpen}
+        onSaved={saved}
+        onShown={(row) => {
+          setJustSaved((now) => [row, ...now.filter((j) => j.id !== row.id)]);
+          // The server's list has it well before this; never keep one for good.
+          setTimeout(() => setJustSaved((now) => now.filter((j) => j !== row)), JUST_SAVED_MS);
+        }}
+        onGone={(id) => setJustSaved((now) => now.filter((j) => j.id !== id))}
+        draft={boxDraft}
+        onLost={(lost, error) => {
+          setLostDraft(lost);
+          say({ text: `${error} What you typed is back in "+ New".` });
+        }}
+      />
       {showPanel && active ? (
         <BookmarkPanel
           key={active.id}

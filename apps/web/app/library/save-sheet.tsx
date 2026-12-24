@@ -19,6 +19,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@shoebox/ui/components/popover";
 import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
+import { cn } from "@shoebox/ui/lib/utils";
 import { CategoryAddChip, CategoryChip } from "@shoebox/ui/shoebox/category-chip";
 import { approveSuggestions, skipSuggestions, undoApprovals } from "../review/actions";
 import { restoreBookmark, trashBookmark } from "./bookmark-actions";
@@ -26,7 +27,9 @@ import { setBookmarkCategories } from "./category-actions";
 import { categoryIcon } from "./category-icon";
 import { CategoryPickerDialog } from "./category-picker-dialog";
 import { useFrame } from "./frame";
+import { whileSaving } from "./saving";
 import {
+  addToBookmark,
   loadSaveSheet,
   setNote,
   type SheetState,
@@ -51,14 +54,38 @@ const NOTE_AFTER_MS = 800;
 export function SaveSheet({
   bookmarkId,
   typed,
+  already = false,
   onOpenIt,
   onClose,
+  onLeftWhileSaving,
+  editing,
+  onPicked,
+  onTrashed,
+  startWith,
 }: {
-  bookmarkId: string;
+  /** A box brought back after its save failed: the note and categories it had. */
+  startWith?: { note: string | null; categoryIds: string[] } | null;
+  /** The bookmark went to Trash from the ⋯ menu. */
+  onTrashed?: (id: string) => void;
+  /** The categories ticked by hand, each time they change, so the list row can show them. */
+  onPicked?: (ids: string[]) => void;
+  /** Before Save: the top is the box to type in, and the button saves (all fields show from the start). */
+  editing?: {
+    text: string;
+    onText: (text: string) => void;
+    onSave: () => void;
+    error: string | null;
+  };
+  /** Null while the save is still on its way: the sheet shows at once (pattern 14). */
+  bookmarkId: string | null;
   /** What was typed in the box, shown until the real title arrives. */
   typed: string;
+  /** The link was saved before: the sheet shows that bookmark (spec 2.1, SAVE-4). */
+  already?: boolean;
   onOpenIt: () => void;
   onClose: () => void;
+  /** The sheet closed before the save answered: what was picked, to send once it has. */
+  onLeftWhileSaving?: (picks: { note: string | null; categoryIds: string[] }) => void;
 }) {
   const { categories } = useFrame();
   const say = useUndo();
@@ -71,18 +98,25 @@ export function SaveSheet({
   const [made, setMade] = useState<SheetSuggestion[]>([]);
   // Once the owner changes categories by hand, this list is what they want.
   const [own, setOwn] = useState<string[] | null>(null);
-  const [note, setNoteText] = useState<string | null>(null);
+  // Ticked before the bookmark and its categories are known: only ever added
+  // to what it has (a link saved before keeps its categories, product rule 2).
+  const [queued, setQueued] = useState<string[]>(startWith?.categoryIds ?? []);
+  const [note, setNoteText] = useState<string | null>(startWith?.note ?? null);
   const [picking, setPicking] = useState<string[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const savedNoteRef = useRef("");
   const typedNoteRef = useRef<string | null>(null);
   const keepRef = useRef<() => Promise<void>>(async () => {});
+  // Set once what was picked before the bookmark was known has been sent.
+  const flushedRef = useRef(false);
 
   useEffect(() => {
+    if (!bookmarkId) return;
+    const id = bookmarkId;
     let stop = false;
     const started = Date.now();
     async function look() {
-      const next = await loadSaveSheet(bookmarkId).catch(() => null);
+      const next = await loadSaveSheet(id).catch(() => null);
       if (stop) return;
       if (next) {
         setSheet(next);
@@ -98,7 +132,7 @@ export function SaveSheet({
   }, [bookmarkId]);
 
   const server = sheet?.categoryIds ?? [];
-  const current = own ?? [...new Set([...server, ...approved])];
+  const current = own ?? [...new Set([...server, ...approved, ...queued])];
   const byId = new Map(categories.map((c) => [c.id, c]));
   // A new category made from a suggestion shows by its name until it is in the list.
   const madeShown = made.filter(
@@ -129,7 +163,7 @@ export function SaveSheet({
         setOwn((o) => o?.filter((id) => id !== s.categoryId) ?? null);
         setMade((m) => m.filter((x) => x.id !== s.id));
       });
-    else void loadSaveSheet(bookmarkId).then((next) => next && setSheet(next));
+    else if (bookmarkId) void loadSaveSheet(bookmarkId).then((next) => next && setSheet(next));
   }
 
   async function skip(s: SheetSuggestion) {
@@ -141,8 +175,12 @@ export function SaveSheet({
 
   async function change(ids: string[], before: string[] | null = own) {
     setProblem(null);
+    onPicked?.(ids);
+    // Still saving, or its categories not known yet: kept to add once they are.
+    if (!flushedRef.current) return setQueued(ids);
     setOwn(ids);
-    const done = await setBookmarkCategories(bookmarkId, ids);
+    if (!bookmarkId) return;
+    const done = await whileSaving(() => setBookmarkCategories(bookmarkId, ids));
     if (!done.ok) failed(done.error, () => setOwn(before));
   }
 
@@ -157,9 +195,10 @@ export function SaveSheet({
   useEffect(() => {
     keepRef.current = async () => {
       const text = typedNoteRef.current;
+      if (!bookmarkId || !flushedRef.current) return;
       if (text === null || text === savedNoteRef.current) return;
       savedNoteRef.current = text;
-      const done = await setNote(bookmarkId, text);
+      const done = await whileSaving(() => setNote(bookmarkId, text));
       if (!done.ok) say({ text: done.error });
     };
   }, [bookmarkId, say]);
@@ -169,10 +208,46 @@ export function SaveSheet({
     const wait = setTimeout(() => void keepRef.current(), NOTE_AFTER_MS);
     return () => clearTimeout(wait);
   }, [note]);
-  useEffect(() => () => void keepRef.current(), []);
+  // Picked or typed before the bookmark and its categories were known: added
+  // (never replacing anything) once they are, so what shows is what it has.
+  const queuedRef = useRef(queued);
+  const leftRef = useRef(onLeftWhileSaving);
+  useEffect(() => {
+    queuedRef.current = queued;
+    leftRef.current = onLeftWhileSaving;
+  });
+  useEffect(() => {
+    if (!bookmarkId || !sheet || flushedRef.current) return;
+    flushedRef.current = true;
+    const id = bookmarkId;
+    const picked = queuedRef.current;
+    const typedNote = typedNoteRef.current?.trim() ? typedNoteRef.current : "";
+    const before = sheet.note;
+    if (!picked.length && !typedNote) return;
+    // Shown as its own until the server's list has them.
+    setApproved((a) => [...new Set([...a, ...picked])]);
+    setQueued([]);
+    if (typedNote) {
+      const joined = joinNotes(before, typedNote);
+      savedNoteRef.current = joined;
+      setNoteText(joined);
+    }
+    void whileSaving(() => addToBookmark(id, picked, typedNote)).then((done) => {
+      if (!done.ok) say({ text: done.error });
+    });
+  }, [bookmarkId, sheet, say]);
+  useEffect(
+    () => () => {
+      if (flushedRef.current) void keepRef.current();
+      else leftRef.current?.({ note: typedNoteRef.current, categoryIds: queuedRef.current });
+    },
+    [],
+  );
 
   async function toTrash() {
+    if (!bookmarkId) return;
     onClose();
+    onTrashed?.(bookmarkId);
     const done = await trashBookmark(bookmarkId);
     if (!done.ok) return say({ text: done.error });
     say({ text: "Moved to Trash", back: () => restoreBookmark(bookmarkId) });
@@ -182,15 +257,46 @@ export function SaveSheet({
   return (
     <div className="flex flex-col gap-space-4">
       <DialogHeader className="text-left">
-        <DialogTitle>New</DialogTitle>
-        <DialogDescription className="flex items-center gap-space-1 font-medium text-success">
-          <Icon icon={Check} size="sm" />
-          Saved to library
+        <DialogTitle className="flex items-center gap-space-2">
+          New
+          {/* Help sits behind an ⓘ (the owner's rule), so the box doesn't
+              change height when Save swaps the line below for a status. */}
+          <Popover>
+            <PopoverTrigger
+              aria-label="About this box"
+              className="relative text-ink-3 after:absolute after:-inset-space-3"
+            >
+              <Icon icon={Info} size="sm" />
+            </PopoverTrigger>
+            <PopoverContent className="type-small font-normal">
+              A link becomes a bookmark. Text becomes a note. Both: the link is saved and the text
+              is its note. Categories and the note can be filled in before or after Save.
+            </PopoverContent>
+          </Popover>
+        </DialogTitle>
+        {/* One line, the same height in every state. */}
+        <DialogDescription
+          role="status"
+          className={cn(
+            "flex h-lh items-center gap-space-1 font-medium",
+            bookmarkId && !already ? "text-success" : "text-ink-2",
+          )}
+        >
+          {editing ? (
+            <span className="sr-only">Not saved yet</span>
+          ) : bookmarkId === null ? (
+            "Saving…"
+          ) : (
+            <>
+              <Icon icon={Check} size="sm" />
+              {already ? "Already in your library" : "Saved to library"}
+            </>
+          )}
         </DialogDescription>
       </DialogHeader>
       {/* Less-used actions stay out of the way, left of the dialog's ×
           (the owner: no big buttons for something just saved). */}
-      <div className="absolute top-space-3 right-12">
+      <div className={editing ? "hidden" : "absolute top-space-3 right-12"}>
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="More">
@@ -199,6 +305,7 @@ export function SaveSheet({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem
+              disabled={!bookmarkId}
               onSelect={() => {
                 void keepRef.current();
                 onOpenIt();
@@ -208,19 +315,46 @@ export function SaveSheet({
               Open it
             </DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem variant="destructive" onSelect={() => void toTrash()}>
+            <DropdownMenuItem
+              variant="destructive"
+              disabled={!bookmarkId}
+              onSelect={() => void toTrash()}
+            >
               <Trash2 />
               Move to Trash
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <div className="rounded-md border border-line px-space-3 py-space-2">
-        <p className="type-title truncate">{title}</p>
-        {sheet?.siteName || hostOf(typed) ? (
-          <p className="type-small truncate text-ink-2">{sheet?.siteName || hostOf(typed)}</p>
-        ) : null}
-      </div>
+      {editing ? (
+        <div className="flex flex-col gap-space-2">
+          <Textarea
+            aria-label="Link or note"
+            placeholder="Paste a link or start writing"
+            className="h-16 resize-none"
+            rows={2}
+            value={editing.text}
+            onChange={(e) => editing.onText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) editing.onSave();
+            }}
+            aria-invalid={editing.error ? true : undefined}
+            autoFocus
+          />
+          {editing.error ? (
+            <p role="alert" className="type-small text-destructive">
+              {editing.error}
+            </p>
+          ) : null}
+        </div>
+      ) : (
+        <div className="flex h-16 flex-col justify-center overflow-hidden rounded-md border border-line px-space-3 py-space-2">
+          <p className="type-title truncate">{title}</p>
+          {sheet?.siteName || hostOf(typed) ? (
+            <p className="type-small truncate text-ink-2">{sheet?.siteName || hostOf(typed)}</p>
+          ) : null}
+        </div>
+      )}
 
       <section aria-labelledby="sheet-categories" className="flex flex-col gap-space-2">
         <h3
@@ -243,7 +377,7 @@ export function SaveSheet({
             </Popover>
           ) : null}
         </h3>
-        <ul aria-label="Categories" className="flex flex-wrap gap-space-2">
+        <ul aria-label="Categories" className="flex flex-wrap gap-space-2 *:max-w-full">
           {current.flatMap((id) => {
             const c = byId.get(id);
             if (!c) return [];
@@ -299,13 +433,18 @@ export function SaveSheet({
       </label>
 
       <DialogFooter className="flex-row justify-end">
+        {/* One button that turns from Save into Done, so keyboard focus stays on it. */}
         <Button
-          onClick={() => {
+          disabled={editing ? !editing.text.trim() : false}
+          onClick={(e) => {
+            if (editing) return editing.onSave();
+            // The second click of a double-click on Save shouldn't also press Done.
+            if (e.detail > 1) return;
             void keepRef.current();
             onClose();
           }}
         >
-          Done
+          {editing ? "Save" : "Done"}
         </Button>
       </DialogFooter>
 
@@ -357,4 +496,9 @@ function hostOf(text: string) {
   } catch {
     return null;
   }
+}
+
+/** A note with more added after it, a blank line between, as the server keeps it. */
+function joinNotes(before: string, more: string): string {
+  return before.trim() ? `${before.trimEnd()}\n\n${more.trim()}` : more.trim();
 }
