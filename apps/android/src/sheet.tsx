@@ -57,7 +57,7 @@ export function SaveSheet() {
       className="flex h-dvh flex-col justify-end pt-space-12"
       onClick={(e) => e.target === e.currentTarget && sheet.done()}
     >
-      <main className="flex max-h-full flex-col gap-space-4 rounded-t-xl border-t border-line bg-background px-gutter pt-space-4 pb-space-6 shadow-lg">
+      <main className="flex max-h-full flex-col overflow-y-auto gap-space-4 rounded-t-xl border-t border-line bg-background px-gutter pt-space-4 pb-space-6 shadow-lg">
         <header className="flex items-start gap-space-2">
           <div className="flex min-w-0 flex-1 flex-col gap-space-1">
             <h1 className="type-heading">
@@ -120,7 +120,9 @@ export function SaveSheet() {
           </section>
         )}
 
-        <div className="flex min-h-0 flex-col gap-space-2 overflow-y-auto">
+        {/* Only the list inside scrolls. With the keyboard up there may be no room
+            left for that, and then the whole sheet scrolls instead. */}
+        <div className="flex min-h-32 flex-col gap-space-2 has-data-list-open:min-h-48">
           <h2 className="type-label text-ink-3">Categories</h2>
           <CategoryPicker
             categories={categories}

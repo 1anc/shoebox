@@ -64,6 +64,8 @@ export function CategoryPicker({
   const [choosingParent, setChoosingParent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The category just made, with the ones it is in: the list scrolls to it.
+  const [justMade, setJustMade] = useState<string[]>([]);
   const [chipOrder, setChipOrder] = useState<string[]>(() => [
     ...new Set([...picked, ...suggested]),
   ]);
@@ -86,6 +88,8 @@ export function CategoryPicker({
       return;
     }
     setProblem(null);
+    const inside = parentId ? byId.get(parentId)?.category : undefined;
+    setJustMade([made.id, inside?.id, inside?.parent_id].flatMap((id) => (id ? [id] : [])));
     onPickedChange([...picked, made.id]);
     setQuery("");
     setParentId(null);
@@ -108,7 +112,7 @@ export function CategoryPicker({
           className="type-control flex min-h-control min-w-0 flex-1 items-center gap-space-3 rounded-md px-space-2 text-left hover:bg-surface-2"
         >
           <Icon icon={FolderPlus} />
-          <span className="min-w-0 wrap-break-word">
+          <span className="line-clamp-2 min-w-0 wrap-break-word">
             Create “<b className="font-semibold">{typed}</b>”
             {parentId ? ` inside ${byId.get(parentId)?.path ?? ""}` : ""}
           </span>
@@ -156,6 +160,7 @@ export function CategoryPicker({
       value={query}
       onValueChange={(v) => {
         setQuery(v);
+        setJustMade([]);
         setProblem(null);
       }}
       className="shrink-0"
@@ -166,10 +171,10 @@ export function CategoryPicker({
 
   if (browsing) {
     return (
-      <div className="flex min-h-0 min-w-0 flex-col gap-space-3">
+      <div data-list-open className="flex min-h-picker-list min-w-0 flex-col gap-space-3">
         {search}
         {createRow}
-        <ScrollArea topOn={`${typed} ${choosingParent}`}>
+        <ScrollArea lined topOn={`${typed} ${choosingParent}`} show={typed ? [] : justMade}>
           {parentChoice}
           <CategoryTree
             tree={buildTree(categories)}
@@ -196,11 +201,14 @@ export function CategoryPicker({
   if (joining.length) setChipOrder([...new Set([...chipOrder, ...joining])]);
   const chipIds = [...new Set([...chipOrder, ...joining])].filter((id) => byId.has(id));
   return (
-    <div className="flex min-h-0 min-w-0 flex-col gap-space-3">
+    <div
+      data-list-open={typed ? "" : undefined}
+      className={cn("flex min-w-0 flex-col gap-space-3", typed ? "min-h-picker-list" : "min-h-0")}
+    >
       {search}
       {createRow}
       {typed ? (
-        <ScrollArea topOn={`${typed} ${choosingParent}`}>
+        <ScrollArea lined topOn={`${typed} ${choosingParent}`} show={typed ? [] : justMade}>
           {parentChoice}
           <ul aria-label="Matching categories" className="flex flex-col">
             {found.map((n) => (
@@ -233,17 +241,15 @@ export function CategoryPicker({
 }
 
 /**
- * A chip's words for a nested category. A path too long for a phone's width
- * keeps its end, the part that tells it apart; the whole path stays its name
- * for screen readers and on pointing at it.
+ * A chip's words for a nested category. A path too long for the chip loses
+ * its start, never the category's own name, which tells it apart.
  */
 function pathLabel(n: CategoryNode<PickerCategory>) {
-  if (n.depth === 1 || n.path.length <= LONGEST_PATH) return { label: n.path };
-  return { label: `… › ${n.category.name}`, title: n.path, "aria-label": n.path };
+  const name = n.category.name;
+  if (n.depth === 1) return { label: name, title: name };
+  const before = n.path.slice(0, -name.length);
+  return { label: name, before, title: n.path, "aria-label": n.path };
 }
-
-/** How many letters of a path fit on a chip on a narrow phone. */
-const LONGEST_PATH = 30;
 
 /**
  * The part that scrolls when the picker is short of room. It keeps a row
@@ -251,24 +257,42 @@ const LONGEST_PATH = 30;
  */
 function ScrollArea({
   topOn,
+  show = [],
+  lined = false,
   className,
   children,
 }: {
   /** When this changes, the list starts from its top: new results, or the "inside" choices. */
   topOn: string;
+  /** Then scrolls to the first of these categories that is on the list. */
+  show?: string[];
+  /** Lines above and below, so rows scrolling by don't look cut by the search box. */
+  lined?: boolean;
   className?: string;
   children: ReactNode;
 }) {
   const box = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
-    if (box.current) box.current.scrollTop = 0;
+    const list = box.current;
+    if (!list) return;
+    list.scrollTop = 0;
+    const row = show
+      .map((id) => list.querySelector(`[data-category="${CSS.escape(id)}"]`))
+      .find((el) => el);
+    if (!row) return;
+    // Not scrollIntoView: that can scroll the page around the list too.
+    const down = row.getBoundingClientRect().bottom - list.getBoundingClientRect().bottom;
+    if (down > 0) list.scrollTop = down + list.clientHeight / 2;
+    // Only when the list starts afresh, never while it's being used.
   }, [topOn]);
   return (
     <div
       ref={box}
       data-slot="category-picker-list"
       className={cn(
-        "-m-space-1 flex min-h-tap flex-col gap-space-2 overflow-y-auto overscroll-contain p-space-1",
+        "-mx-space-1 flex min-h-tap flex-col gap-space-2 overflow-y-auto overscroll-contain px-space-1",
+        // Chips have a touch area a little larger than they look, which needs room too.
+        lined ? "border-y border-line py-space-1" : "-my-space-2 py-space-2",
         className,
       )}
     >
@@ -295,15 +319,17 @@ function TickRow({
   return (
     <button
       type="button"
+      data-category={c.id}
       aria-pressed={ticked}
       onClick={() => onToggle(c.id)}
       className={cn(
-        "type-control flex min-h-control w-full items-center gap-space-3 rounded-md px-space-2 text-left hover:bg-surface-2",
-        ticked && "font-semibold text-accent-ink",
+        "type-control flex min-h-control w-full items-center gap-space-3 rounded-md px-space-2 py-space-2 text-left hover:bg-surface-2",
+        ticked && "text-accent-foreground",
       )}
     >
       {c.icon ? <Icon icon={c.icon} /> : null}
-      <span className="min-w-0 flex-1 wrap-break-word">
+      {/* Bold here, not on the button: type-control sets the weight there. */}
+      <span className={cn("min-w-0 flex-1 wrap-break-word", ticked && "font-semibold")}>
         {parentPath ? <span className="font-normal text-ink-3">{parentPath}</span> : null}
         {c.name}
         {note ? <span className="type-meta font-normal text-ink-3"> {note}</span> : null}

@@ -54,7 +54,15 @@ for (const size of SIZES) {
         expect(list.y, state).toBeGreaterThanOrEqual(above.y + above.height);
         expect(list.y + list.height, state).toBeLessThanOrEqual(below.y);
         if (state !== "1-short-list") expect(list.height, state).toBeGreaterThan(72);
-        // Nothing sticks out sideways.
+        // A handful of chips needs no scrollbar.
+        if (state === "1-short-list")
+          expect(
+            await dialog
+              .locator("[data-slot=category-picker-list]")
+              .evaluate((el) => el.scrollHeight - el.clientHeight),
+          ).toBe(0);
+        // Only the list scrolls, never the box around it, and nothing sticks out sideways.
+        expect(await dialog.evaluate((el) => el.scrollHeight - el.clientHeight), state).toBe(0);
         expect(await dialog.evaluate((el) => el.scrollWidth - el.clientWidth), state).toBe(0);
       };
 
@@ -123,4 +131,36 @@ test("in a search, the arrows open and close branches, and clearing brings back 
   await dialog.getByRole("button", { name: "Clear search" }).click();
   await expect(row("Kids idea 1")).toBeVisible();
   await expect(row("Travel idea 1")).toBeHidden();
+});
+
+test("a ticked row stands out, and a new category is scrolled to", async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 480 });
+  const dialog = await openPicker(page, `${info.testId}-${info.retry}`);
+  await dialog.getByRole("button", { name: "Browse all" }).click();
+  const list = dialog.getByRole("list", { name: "All categories" });
+  const look = (name: string) =>
+    list
+      .getByRole("button", { name, exact: true })
+      .getByText(name, { exact: true })
+      .evaluate((el) => `${getComputedStyle(el).fontWeight} ${getComputedStyle(el).color}`);
+  const before = await look("Climbing");
+  await list.getByRole("button", { name: "Climbing", exact: true }).click();
+  const [weight, color] = [before.split(" ")[0]!, before.slice(before.indexOf(" "))];
+  const after = await look("Climbing");
+  expect(Number(after.split(" ")[0])).toBeGreaterThan(Number(weight));
+  expect(after).not.toContain(color);
+
+  await dialog.getByRole("textbox").fill("Zebra stripes");
+  await dialog.getByRole("button", { name: "Create “Zebra stripes”" }).click();
+  await expect(list.getByRole("button", { name: "Zebra stripes", exact: true })).toBeInViewport({
+    ratio: 1,
+  });
+  // Made inside a closed branch: that branch is in view, and says so.
+  await dialog.getByRole("textbox").fill("Zebra crossings");
+  await dialog.getByRole("button", { name: "inside…" }).click();
+  await dialog.getByRole("button", { name: "Work", exact: true }).click();
+  await dialog.getByRole("button", { name: /^Create “Zebra crossings”/ }).click();
+  await expect(list.getByRole("button", { name: /^Work \(1\) ticked inside/ })).toBeInViewport({
+    ratio: 1,
+  });
 });

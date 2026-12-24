@@ -263,7 +263,7 @@ export function Popup() {
       )}
 
       {categoryList && (
-        <section className="flex max-h-72 min-h-0 flex-col gap-space-1 overflow-y-auto">
+        <section className="flex max-h-72 min-h-0 flex-col gap-space-1">
           <h2 className="text-sm leading-none font-medium">Categories</h2>
           <CategoryPicker
             categories={categoryList.categories}

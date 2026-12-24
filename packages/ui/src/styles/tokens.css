@@ -268,6 +268,7 @@
   --tabbar-h: calc(var(--tab-h) + 2 * var(--space-1) + env(safe-area-inset-bottom, 0px));
   /* A dialog held near the top of the screen (the "+ New" box) is never
      taller than this; it scrolls inside instead, so its buttons stay reachable. */
+  --picker-list-min: 144px; /* the category picker with its list open: search, a row or two, Back */
   --dialog-top: var(--space-8);
   --dialog-max-h: calc(100dvh - 2 * var(--space-8));
   /* Icon sizes: the only five allowed. Never set an icon size by hand. */

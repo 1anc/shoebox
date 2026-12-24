@@ -147,7 +147,20 @@ test("Browse all with 160 categories keeps the search box and Done in view", asy
   await tab.goto(`${ADDRESS}/page/new`);
   const popup = await openPopup(context, extensionId, background, tab);
   await popup.setViewportSize({ width: 380, height: 600 });
+  // Nothing but the list scrolls: no stray scrollbar around the categories.
+  const stray = () =>
+    popup
+      .locator("section", { has: popup.getByRole("heading", { name: "Categories" }) })
+      .evaluate((el) => {
+        const scrolls = (box: Element) =>
+          getComputedStyle(box).overflowY === "auto" &&
+          (box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth);
+        const list = el.querySelector("[data-slot=category-picker-list]")!;
+        return { around: scrolls(el), sideways: list.scrollWidth > list.clientWidth };
+      });
+  expect(await stray()).toEqual({ around: false, sideways: false });
   await popup.getByRole("button", { name: "Browse all" }).click();
+  expect(await stray()).toEqual({ around: false, sideways: false });
   const list = popup.getByRole("list", { name: "All categories" });
   await list.getByRole("button", { name: "Expand Topic 0" }).click();
   await list.getByRole("listitem").last().scrollIntoViewIfNeeded();

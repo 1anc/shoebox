@@ -5,6 +5,8 @@ import { cn } from "../lib/utils";
 
 type ChipProps = Omit<ComponentProps<"button">, "children"> & {
   label: string;
+  /** Where it sits ("Food › "), before the label. Short of room, this is cut first. */
+  before?: string;
   icon?: LucideIcon;
   count?: number;
   selected?: boolean;
@@ -21,6 +23,7 @@ type ChipProps = Omit<ComponentProps<"button">, "children"> & {
 /** A small pressable pill: a category, a filter or a choice. Press to turn on or off. */
 export function Chip({
   label,
+  before,
   icon,
   count,
   selected = false,
@@ -55,7 +58,14 @@ export function Chip({
       {...rest}
     >
       {icon ? <Icon icon={icon} size={quiet ? "sm" : "md"} /> : null}
-      <span className="min-w-0 truncate">{label}</span>
+      {before ? (
+        <span className="flex min-w-0">
+          <span className="min-w-0 shrink-99 truncate whitespace-pre">{before}</span>
+          <span className="min-w-0 truncate">{label}</span>
+        </span>
+      ) : (
+        <span className="min-w-0 truncate">{label}</span>
+      )}
       {count !== undefined ? (
         <span className={cn("numbers-tabular font-normal", selected ? "opacity-80" : "text-ink-3")}>
           {count}
