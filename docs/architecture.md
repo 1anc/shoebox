@@ -57,6 +57,7 @@ docs/
   design-decisions/ One folder per screen, one file per UI decision; makes docs/design-decisions.md
 scripts/
   decision-log.mjs  Builds those two pages and checks the files (run by decision-log.yml)
+  text-only.mjs     Tells CI when a pull request changes only text
 design/
   prototype/    The clickable prototype: a reference for screens, never shipped
 phase0/         Throwaway Phase 0 tests (Issue #2), deleted once Phase 0 is reported:
@@ -198,7 +199,7 @@ That is 28 tables in all. Every table of user data, link tables included, has `o
 - Golden-set search tests (`SRCH-2`).
 - Generated database types are up to date.
 - Decision files are named right, and no pull request edits the pages made from them (`scripts/decision-log.mjs`).
-- Browser tests for the web app and the extension, with an automatic accessibility scan.
+- Browser tests for the web app and the extension, with an automatic accessibility scan. Skipped when a pull request changes only text: `.md` files in `docs/`, and `CLAUDE.md` (`scripts/text-only.mjs`). Any other file, or any doubt, runs them. Nothing the browser tests cover may read those files; if something starts to, take that file out of the script's list.
 - Database tests for the privacy rules (`MU-1`) and the worker helper.
 - A speed check of the library list and search against staging seeded with 9,000 made-up bookmarks. They belong to their own test account and stay between runs, so each run doesn't make and delete them again.
 - PR checks stay under about 3 minutes, to save GitHub minutes. The Android APK is built only for releases, and each release gets a short manual checklist on the owner's phone.
