@@ -242,6 +242,7 @@ export function CategoryPicker({
               <Chip
                 key={id}
                 label={n.path}
+                title={n.path}
                 icon={n.category.icon}
                 selected={ticked.has(id)}
                 onClick={() => toggle(id)}
