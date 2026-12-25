@@ -13,6 +13,10 @@ type CategoryChipProps = {
    * with a plus, made when the owner adds it.
    */
   suggestion?: "existing" | "new";
+  /** Where a new category would go ("Food › Baking"), said on pointing and to screen readers. */
+  inside?: string;
+  /** "md" sits in a row of 32px chips (the picker); "xs" is the save sheet's quiet row. */
+  size?: "xs" | "md";
   /** Adds a suggestion. Pressing the chip itself does this. */
   onAdd?: () => void;
   /** Removes the category, or skips the suggestion (the small ×). */
@@ -29,15 +33,19 @@ export function CategoryChip({
   label,
   icon,
   suggestion,
+  inside,
+  size = "xs",
   onAdd,
   onRemove,
   disabled,
 }: CategoryChipProps) {
   const shown = suggestion === "new" ? FolderPlus : (icon ?? Folder);
-  const words = suggestion === "new" ? `new category ${label}` : label;
+  const words =
+    suggestion === "new" ? `new category ${label}${inside ? ` in ${inside}` : ""}` : label;
+  const glyph = size === "md" ? "md" : "xs";
   const body = (
     <>
-      <Icon icon={shown} size="xs" />
+      <Icon icon={shown} size={glyph} />
       <span className="min-w-0 truncate">{label}</span>
     </>
   );
@@ -46,18 +54,24 @@ export function CategoryChip({
       data-suggestion={suggestion}
       title={label}
       className={cn(
-        "type-label inline-flex h-chip-xs max-w-full shrink-0 items-center rounded-md border whitespace-nowrap",
+        "inline-flex max-w-full shrink-0 items-center rounded-md border whitespace-nowrap",
+        size === "md" ? "type-control h-chip" : "type-label h-chip-xs",
         suggestion ? "border-dashed border-ai text-ai" : "border-line bg-background text-ink",
       )}
     >
       {suggestion ? (
         <button
           type="button"
-          title="Suggested · tap to add"
+          title={inside ? `New category in ${inside} · tap to add` : "Suggested · tap to add"}
           aria-label={`Add ${words} (suggested)`}
           onClick={onAdd}
           disabled={disabled}
-          className={touch("flex h-full min-w-0 items-center gap-space-1 rounded-l-md pl-space-2")}
+          className={touch(
+            cn(
+              "flex h-full min-w-0 items-center gap-space-1 rounded-l-md",
+              size === "md" ? "pl-space-3" : "pl-space-2",
+            ),
+          )}
         >
           {body}
         </button>
@@ -71,7 +85,11 @@ export function CategoryChip({
         onClick={onRemove}
         disabled={disabled}
         className={touch(
-          "mx-space-1 grid size-space-4 shrink-0 place-items-center rounded-full opacity-70 hover:bg-surface-sunken hover:opacity-100",
+          cn(
+            "mx-space-1 grid shrink-0 place-items-center rounded-full opacity-70 hover:bg-surface-sunken hover:opacity-100",
+            // Two buttons in one chip: the × reaches a little further out than it looks.
+            size === "md" ? "size-chip-xs after:-inset-x-space-2" : "size-space-4",
+          ),
         )}
       >
         <Icon icon={X} size="xs" />

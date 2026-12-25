@@ -17,10 +17,11 @@ import {
   SquareCheckBig,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
 import { cn } from "../lib/utils";
+import { CategoryChip } from "./category-chip";
 import { Chip } from "./chip";
 import { SearchField } from "./search-field";
 
@@ -31,6 +32,9 @@ export type PickerCategory = {
   icon?: LucideIcon;
 };
 
+/** A category that doesn't exist yet, which the AI suggests for this bookmark (spec 4.4). */
+export type NewCategoryIdea = { id: string; name: string; parentId: string | null };
+
 type CategoryPickerProps = {
   categories: PickerCategory[];
   /** Ids of the ticked categories. */
@@ -38,6 +42,11 @@ type CategoryPickerProps = {
   onPickedChange: (ids: string[]) => void;
   /** Guesses for this page (`offerCategories`), shown as chips before anything is typed. */
   suggested: string[];
+  /** New categories the AI suggests, shown as dashed amber chips with a × (spec 2.1). */
+  ideas?: NewCategoryIdea[];
+  /** An idea was added: its category now exists, with this id. */
+  onIdeaAdded?: (ideaId: string, categoryId: string) => void;
+  onIdeaSkipped?: (ideaId: string) => void;
   /** Creates a category and returns its id, or a plain-English problem. */
   onCreate: (name: string, parentId: string | null) => Promise<{ id: string } | { error: string }>;
 };
@@ -53,6 +62,9 @@ export function CategoryPicker({
   picked,
   onPickedChange,
   suggested,
+  ideas = [],
+  onIdeaAdded,
+  onIdeaSkipped,
   onCreate,
 }: CategoryPickerProps) {
   const [query, setQuery] = useState("");
@@ -61,8 +73,9 @@ export function CategoryPicker({
   const [choosingParent, setChoosingParent] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
   const [chipOrder, setChipOrder] = useState<string[]>(() => [
-    ...new Set([...picked, ...suggested]),
+    ...new Set([...picked, ...suggested, ...ideas.map(ideaKey)]),
   ]);
   const all = flatten(buildTree(categories));
   const byId = new Map(all.map((n) => [n.category.id, n]));
@@ -89,11 +102,72 @@ export function CategoryPicker({
     setChoosingParent(false);
   }
 
+  async function addIdea(idea: NewCategoryIdea) {
+    if (busy) return;
+    setBusy(true);
+    const made = await onCreate(idea.name, idea.parentId);
+    setBusy(false);
+    if ("error" in made) return setProblem(made.error);
+    setProblem(null);
+    // The new category takes the amber chip's place, so nothing moves.
+    setChipOrder((order) => order.map((key) => (key === ideaKey(idea) ? made.id : key)));
+    onPickedChange([...picked, made.id]);
+    onIdeaAdded?.(idea.id, made.id);
+    setQuery("");
+    keepFocus();
+  }
+
+  // The pressed chip goes away. Focus stays in the picker, so the keyboard
+  // carries on from here, and not on the search box, which opens a phone's keyboard.
+  function keepFocus() {
+    root.current?.focus();
+  }
+
+  const ideaChip = (idea: NewCategoryIdea) => (
+    <CategoryChip
+      key={ideaKey(idea)}
+      label={idea.name}
+      inside={idea.parentId ? byId.get(idea.parentId)?.path : undefined}
+      suggestion="new"
+      size="md"
+      onAdd={() => void addIdea(idea)}
+      onRemove={() => {
+        onIdeaSkipped?.(idea.id);
+        keepFocus();
+      }}
+    />
+  );
+
   const typed = query.trim();
+  const ideasFound = typed
+    ? ideas.filter((idea) => idea.name.toLowerCase().includes(typed.toLowerCase()))
+    : [];
   const found = typed ? findCategories(typed, categories) : [];
   const canCreate = typed !== "" && !hasExactName(typed, categories);
   // A new category can go at the top or inside anything not already at the deepest level.
   const parents = all.filter((n) => n.depth < MAX_DEPTH);
+
+  // While searching, each says where it would go, next to "Create" for the top level.
+  const foundIdeas = ideasFound.length ? (
+    <ul aria-label="Suggested new categories" className="flex flex-col gap-space-2 pb-space-2">
+      {ideasFound.map((idea) => (
+        <li key={idea.id} className="flex min-w-0 items-center gap-space-2">
+          {ideaChip(idea)}
+          {idea.parentId ? (
+            <span className="type-small min-w-0 truncate text-ink-3">
+              in {byId.get(idea.parentId)?.path}
+            </span>
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  ) : null;
+
+  const problemLine = problem ? (
+    <p role="alert" className="type-small text-danger">
+      {problem}
+    </p>
+  ) : null;
 
   const createRow = canCreate ? (
     <div className="flex flex-col gap-space-2">
@@ -137,11 +211,7 @@ export function CategoryPicker({
           ))}
         </div>
       ) : null}
-      {problem ? (
-        <p role="alert" className="type-small text-danger">
-          {problem}
-        </p>
-      ) : null}
+      {problemLine}
     </div>
   ) : null;
 
@@ -159,8 +229,9 @@ export function CategoryPicker({
 
   if (browsing) {
     return (
-      <div className="flex flex-col gap-space-3">
+      <div ref={root} tabIndex={-1} className="flex min-w-0 flex-col gap-space-3 outline-none">
         {search}
+        {foundIdeas}
         <CategoryTree
           tree={buildTree(categories)}
           query={typed}
@@ -178,14 +249,18 @@ export function CategoryPicker({
   // The chips keep their places while the picker is open, so ticking several
   // in a row never moves the next one from under the finger. Ticked ones lead
   // when it opens; anything new (made here, or ticked from search) joins the end.
-  const joining = [...picked, ...suggested].filter((id) => !chipOrder.includes(id));
+  const joining = [...picked, ...suggested, ...ideas.map(ideaKey)].filter(
+    (id) => !chipOrder.includes(id),
+  );
   if (joining.length) setChipOrder([...new Set([...chipOrder, ...joining])]);
-  const chipIds = [...new Set([...chipOrder, ...joining])].filter((id) => byId.has(id));
+  const chipIds = [...new Set([...chipOrder, ...joining])];
+  const ideaByKey = new Map(ideas.map((idea) => [ideaKey(idea), idea]));
   return (
-    <div className="flex flex-col gap-space-3">
+    <div ref={root} tabIndex={-1} className="flex min-w-0 flex-col gap-space-3 outline-none">
       {search}
       {typed ? (
         <div className="flex flex-col">
+          {foundIdeas}
           {createRow}
           <ul aria-label="Matching categories" className="flex flex-col">
             {found.map((n) => (
@@ -200,7 +275,10 @@ export function CategoryPicker({
           {/* First, so guesses that arrive late never push it from under a finger. */}
           <Chip label="Browse all" icon={ListTree} onClick={() => setBrowsing(true)} />
           {chipIds.map((id) => {
-            const n = byId.get(id)!;
+            const idea = ideaByKey.get(id);
+            if (idea) return ideaChip(idea);
+            const n = byId.get(id);
+            if (!n) return null;
             return (
               <Chip
                 key={id}
@@ -214,8 +292,14 @@ export function CategoryPicker({
           })}
         </div>
       )}
+      {typed ? null : problemLine}
     </div>
   );
+}
+
+/** An idea's place among the chips, which are otherwise kept by category id. */
+function ideaKey(idea: NewCategoryIdea) {
+  return `idea:${idea.id}`;
 }
 
 function TickRow({

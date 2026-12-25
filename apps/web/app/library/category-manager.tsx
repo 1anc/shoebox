@@ -68,6 +68,8 @@ type Manage = {
     name: string,
     parentId: string | null,
   ) => { category: LibraryCategory } | { error: string };
+  /** Puts a category just made from a suggestion, and taken back, in Trash without a notice. */
+  takeBack: (c: LibraryCategory) => void;
 };
 
 const ManageContext = createContext<Manage | null>(null);
@@ -153,6 +155,9 @@ export function CategoryManager({
         },
       });
       return { category };
+    },
+    takeBack(c) {
+      act({ change: { hide: [c.id] }, run: () => trashCategory(c.id) });
     },
   };
 

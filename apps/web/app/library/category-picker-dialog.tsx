@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from "@shoebox/ui/components/dialog";
 import { Button } from "@shoebox/ui/components/button";
-import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
+import { CategoryPicker, type NewCategoryIdea } from "@shoebox/ui/shoebox/category-picker";
 import { useManage } from "./category-manager";
 import { categoryGlyph } from "./category-icon";
 import type { LibraryCategory } from "./types";
@@ -26,6 +26,9 @@ export function CategoryPickerDialog({
   bookmarkId,
   title,
   offered = [],
+  ideas,
+  onIdeaAdded,
+  onIdeaSkipped,
   categories,
   picked,
   onPickedChange,
@@ -38,6 +41,10 @@ export function CategoryPickerDialog({
   title: string | null;
   /** Categories already offered where the picker was opened from, so not again here. */
   offered?: string[];
+  /** New categories the AI suggests for it (spec 4.4), where they aren't shown already. */
+  ideas?: NewCategoryIdea[];
+  onIdeaAdded?: (ideaId: string, categoryId: string) => void;
+  onIdeaSkipped?: (ideaId: string) => void;
   categories: LibraryCategory[];
   picked: string[];
   onPickedChange: (ids: string[]) => void;
@@ -57,6 +64,10 @@ export function CategoryPickerDialog({
     return { id: made.category.id };
   }
 
+  // Only while it is ticked, and gone if the server refused it.
+  const made =
+    created && picked.includes(created.id) ? all.find((c) => c.id === created.id) : undefined;
+  const parent = made?.parent_id ? all.find((c) => c.id === made.parent_id) : undefined;
   const guesses = useCategoryGuesses(bookmarkId, title, all, open);
   const suggested = guesses.filter((id) => !offered.includes(id));
 
@@ -69,7 +80,9 @@ export function CategoryPickerDialog({
         onClose();
       }}
     >
-      <DialogContent className="grid-cols-[minmax(0,1fr)]">
+      {/* Held at the top like the "+ New" box, so it grows downwards and the chips stay
+          under the finger; it scrolls inside when it is taller than a small screen. */}
+      <DialogContent className="top-(--dialog-top) max-h-(--dialog-max-h) grid-cols-[minmax(0,1fr)] translate-y-0 overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Categories</DialogTitle>
           <DialogDescription>
@@ -86,16 +99,17 @@ export function CategoryPickerDialog({
           picked={picked}
           onPickedChange={onPickedChange}
           suggested={suggested}
+          ideas={ideas}
+          onIdeaAdded={onIdeaAdded}
+          onIdeaSkipped={onIdeaSkipped}
           onCreate={create}
         />
-        {created ? (
-          <p className="type-small flex items-center gap-space-2 text-ink-2" role="status">
-            <span className="min-w-0 flex-1 truncate">Created “{created.name}”</span>
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => manage.chooseIconAfterCreate(created)}
-            >
+        {made ? (
+          <p className="type-small flex min-w-0 items-center gap-space-2 text-ink-2" role="status">
+            <span className="min-w-0 flex-1 wrap-break-word">
+              Created “{made.name}”{parent ? ` in ${parent.name}` : ""}
+            </span>
+            <Button size="sm" variant="outline" onClick={() => manage.chooseIconAfterCreate(made)}>
               Choose icon
             </Button>
           </p>
