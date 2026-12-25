@@ -192,9 +192,10 @@ export default function DesignSystemPage() {
           <p className="type-small text-ink-3">
             Risky buttons are outlined with red text. Solid red is only for the last
             &ldquo;can&rsquo;t be undone&rdquo; button in a confirm dialog (open
-            &ldquo;Dialog&rdquo; below). Red buttons always sit apart from positive ones: red on the
-            left, Open and Done on the right. In a confirm dialog, Cancel is at the left edge and
-            the red button at the right edge.
+            &ldquo;Dialog&rdquo; below). Next to other actions, a red action goes last in the ⋯
+            menu, not on a button. Where it does get a button, it sits apart from positive ones: red
+            on the left, Open and Done on the right. In a confirm dialog, Cancel is at the left edge
+            and the red button at the right edge.
           </p>
           <div className="flex flex-wrap items-center justify-between gap-space-2">
             <DangerButton>

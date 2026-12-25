@@ -1,9 +1,25 @@
 "use client";
 
-import { Archive, FolderPlus, Hash, Plus, Star, Trash2, X } from "lucide-react";
+import {
+  Archive,
+  ArchiveRestore,
+  Ellipsis,
+  FolderPlus,
+  Hash,
+  Plus,
+  Star,
+  Trash2,
+  X,
+} from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
-import { DangerButton } from "@shoebox/ui/shoebox/danger-button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@shoebox/ui/components/dropdown-menu";
 import {
   Dialog,
   DialogContent,
@@ -13,6 +29,7 @@ import {
   DialogTitle,
 } from "@shoebox/ui/components/dialog";
 import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
+import { swallowTap } from "@shoebox/ui/lib/swallow-tap";
 import { cn } from "@shoebox/ui/lib/utils";
 import type { BookmarkChange } from "./bookmark-changes";
 import {
@@ -317,10 +334,10 @@ function TagManyDialog({
 }
 
 /**
- * The selection bar (spec 4.5, Select many): how many are selected, Move to
- * Trash (red, on its own at the left of the actions), Add to category, Add
- * tag, Favorite and Archive, each with Undo, and × to stop selecting. It sits
- * along the bottom of the list.
+ * The selection bar (spec 4.5, Select many): how many are selected, Add to
+ * category, Favorite and Archive, and a ⋯ menu with Add tag and Move to Trash
+ * (red, last), each with Undo, and × to stop selecting. It sits along the
+ * bottom of the list.
  */
 export function SelectionBar({
   ids,
@@ -421,7 +438,15 @@ export function SelectionBar({
   }, []);
 
   // Light on dark, like the Undo notice, so it stands out from the list.
-  const onInk = "text-surface hover:bg-surface/15 hover:text-surface disabled:opacity-40";
+  const onInk =
+    "text-surface hover:bg-surface/15 hover:text-surface dark:hover:bg-surface/15 disabled:opacity-40";
+
+  // The phone layout (also an unfolded foldable) is for thumbs: every target
+  // is the full 48 px high there.
+  // Icons on their own are a bit bigger; next to a name they are the usual 16 px.
+  const glyph = "size-4 max-md:size-icon-lg";
+  const square = cn(onInk, "max-lg:size-tap");
+  const menuItem = "max-lg:min-h-tap max-lg:gap-space-3 max-lg:px-space-3";
 
   // Each action has its name next to its icon when there's room (from tablet
   // width); on a phone just the icon, with the name for screen readers.
@@ -429,42 +454,20 @@ export function SelectionBar({
     label: string,
     icon: React.ReactNode,
     onClick: () => void,
-    extra?: { pressed?: boolean; danger?: boolean },
-  ) => {
-    const look = cn(onInk, "max-md:size-9 max-md:px-0");
-    const inside = (
-      <>
-        {icon}
-        <span className="max-md:sr-only">{label}</span>
-      </>
-    );
-    // Anything that removes is a DangerButton (design rule), here without its
-    // outline and in the red made for light-on-dark bars (--danger-on-ink).
-    return extra?.danger ? (
-      <DangerButton
-        size="sm"
-        disabled={none}
-        className={cn(
-          look,
-          "border-transparent bg-transparent text-danger-on-ink shadow-none hover:bg-surface/15 hover:text-danger-on-ink dark:bg-transparent",
-        )}
-        onClick={onClick}
-      >
-        {inside}
-      </DangerButton>
-    ) : (
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={none}
-        aria-pressed={extra?.pressed}
-        className={look}
-        onClick={onClick}
-      >
-        {inside}
-      </Button>
-    );
-  };
+    extra?: { pressed?: boolean },
+  ) => (
+    <Button
+      variant="ghost"
+      size="sm"
+      disabled={none}
+      aria-pressed={extra?.pressed}
+      className={cn(onInk, "max-lg:h-tap max-md:w-tap")}
+      onClick={onClick}
+    >
+      {icon}
+      <span className="max-md:sr-only">{label}</span>
+    </Button>
+  );
 
   return (
     // On a computer: the list column's footer, always at the bottom of the
@@ -476,30 +479,69 @@ export function SelectionBar({
         aria-label="Selected bookmarks"
         // On the phone the page itself scrolls, under the tab bar: the bar sits
         // just above the tab bar, so it is always in reach.
-        className="fixed inset-x-gutter bottom-[calc(var(--tabbar-h)+var(--space-2))] z-(--z-tabbar) flex flex-wrap items-center gap-space-1 rounded-md bg-ink p-space-1 text-surface shadow-sm lg:static lg:z-auto"
+        className="fixed inset-x-gutter bottom-[calc(var(--tabbar-h)+var(--space-2))] z-(--z-tabbar) flex items-center rounded-md bg-ink p-space-1 text-surface shadow-sm md:gap-space-1 lg:static lg:z-auto"
       >
         <Button
           variant="ghost"
           size="icon"
           aria-label="Stop selecting"
-          className={onInk}
+          className={square}
           onClick={onStop}
         >
-          <X />
+          <X className={glyph} />
         </Button>
-        <span className="type-control numbers-tabular mr-auto pl-space-1" aria-live="polite">
+        {/* A long count goes onto two lines rather than pushing a button off. */}
+        <span className="type-control numbers-tabular min-w-0 flex-1 pl-space-1" aria-live="polite">
           {ids.length} selected
         </span>
-        {/* Taking things away sits apart from the rest, red, on the left (design rule). */}
-        {action("Move to Trash", <Trash2 />, trash, { danger: true })}
-        <span aria-hidden className="mx-space-1 h-space-6 w-px bg-surface/30" />
-        {action("Add to category", <FolderPlus />, () => setPicking(true))}
-        {action("Add tag", <Hash />, () => setTagging(true))}
+        {/* The actions used most get buttons; the rarely used ones wait in ⋯
+            (owner, 2026-12-19 and 2026-12-24), Move to Trash last, in red,
+            after a line (design rule). */}
+        {action("Add to category", <FolderPlus className={glyph} />, () => setPicking(true))}
         {/* One name that doesn't change; pressed when they all have a star. */}
-        {action("Favorite", <Star className={cn(allStarred && "fill-current")} />, favorite, {
-          pressed: allStarred,
-        })}
-        {action(archived ? "Unarchive" : "Archive", <Archive />, archive)}
+        {action(
+          "Favorite",
+          <Star className={cn(glyph, allStarred && "fill-current")} />,
+          favorite,
+          {
+            pressed: allStarred,
+          },
+        )}
+        {action(
+          archived ? "Unarchive" : "Archive",
+          archived ? <ArchiveRestore className={glyph} /> : <Archive className={glyph} />,
+          archive,
+        )}
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              disabled={none}
+              aria-label="More for the selected bookmarks"
+              className={square}
+            >
+              <Ellipsis className={glyph} />
+            </Button>
+          </DropdownMenuTrigger>
+          {/* Above the Undo notice, which can still be showing from the last action. */}
+          <DropdownMenuContent
+            align="end"
+            side="top"
+            className="z-(--z-toast) max-lg:min-w-52"
+            onPointerDownOutside={swallowTap}
+          >
+            <DropdownMenuItem className={menuItem} onSelect={() => setTagging(true)}>
+              <Hash />
+              Add tag
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" className={menuItem} onSelect={trash}>
+              <Trash2 />
+              Move to Trash
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
         <AddToCategoryDialog
           ids={picking ? ids : null}
           act={act}
