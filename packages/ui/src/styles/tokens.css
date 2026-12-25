@@ -269,6 +269,7 @@
   /* The whole phone tab bar: a tab, a little room above and below, and the
      phone's gesture area. Lists keep this much space free at the bottom. */
   --tabbar-h: calc(var(--tab-h) + 2 * var(--space-1) + env(safe-area-inset-bottom, 0px));
+  --picker-list-min: 144px; /* the category picker with its list open: search, a row or two, Back */
   /* A dialog held near the top of the screen (the "+ New" box) is never
      taller than this; it scrolls inside instead, so its buttons stay reachable. */
   --dialog-top: var(--space-8);
@@ -337,6 +338,15 @@
 
 :root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] { color-scheme: dark; }
+
+/* A short window, such as a phone on its side: dialogs use nearly all of it.
+   The same height as the `short:` variant in globals.css. */
+@media (max-height: 32rem) {
+  :root {
+    --dialog-top: var(--space-2);
+    --dialog-max-h: calc(100dvh - 2 * var(--space-2));
+  }
+}
 
 @media (prefers-reduced-motion: reduce) {
   :root {

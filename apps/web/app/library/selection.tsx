@@ -28,6 +28,7 @@ import {
 } from "./bulk-actions";
 import { createCategory } from "./category-actions";
 import { categoryGlyph } from "./category-icon";
+import { PickerDialogContent } from "./category-picker-dialog";
 import { useFrame } from "./frame";
 import type { Instant } from "./instant";
 import type { LibraryBookmark, LibraryCategory, TagRef } from "./types";
@@ -143,10 +144,10 @@ export function AddToCategoryDialog({
 
   return (
     <Dialog open={ids !== null} onOpenChange={(o) => !o && done()}>
-      <DialogContent>
+      <PickerDialogContent>
         <DialogHeader>
           <DialogTitle>Add to category</DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="short:sr-only">
             {/* Short, like Add a tag; categories they're in now always stay. */}
             {ids ? `To ${count(ids.length)}.` : ""}
           </DialogDescription>
@@ -181,7 +182,7 @@ export function AddToCategoryDialog({
         <DialogFooter>
           <Button onClick={done}>Done</Button>
         </DialogFooter>
-      </DialogContent>
+      </PickerDialogContent>
     </Dialog>
   );
 }

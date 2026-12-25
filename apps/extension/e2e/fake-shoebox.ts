@@ -59,6 +59,8 @@ export function startFakeShoebox(port: number) {
   let offline = false;
   /** How long the save call takes, like a slow cold start on a preview. */
   let saveDelay = 0;
+  /** Made-up categories on top of the usual three, for a library as big as a real one. */
+  const moreCategories: { id: string; name: string; parent_id: string | null; icon: string }[] = [];
   let nextId = 1;
   const ids = new Map<string, string>();
 
@@ -141,6 +143,7 @@ export function startFakeShoebox(port: number) {
             { id: "cat-recipes", name: "Recipes", parent_id: null, icon: "" },
             { id: "cat-bread", name: "Bread", parent_id: "cat-recipes", icon: "" },
             { id: "cat-travel", name: "Travel", parent_id: null, icon: "" },
+            ...moreCategories,
           ],
           suggested: ["cat-recipes", "cat-travel"],
         });
@@ -163,6 +166,7 @@ export function startFakeShoebox(port: number) {
   server.listen(port, "127.0.0.1");
   return {
     calls,
+    moreCategories,
     links,
     setOffline: (value: boolean) => (offline = value),
     setSaveDelay: (ms: number) => (saveDelay = ms),

@@ -20,6 +20,9 @@
 /* Tailwind looks for class names in the design system's own files too. */
 @source "../";
 
+/* A short window, such as a phone on its side (see --dialog-top in tokens.css). */
+@custom-variant short (@media (max-height: 32rem));
+
 /* dark: follows the system setting, and data-theme on <html> can force it,
    the same way tokens.css switches its light-dark() colours. */
 @custom-variant dark {
@@ -155,6 +158,7 @@
   --spacing-tap: var(--tap);
   --spacing-control: var(--control);
   --spacing-control-sm: var(--control-sm);
+  --spacing-picker-list: var(--picker-list-min);
   --spacing-chip: var(--chip-h);
   --spacing-chip-sm: var(--chip-h-sm);
   --spacing-chip-xs: var(--chip-h-xs);

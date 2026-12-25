@@ -120,6 +120,59 @@ test("the popup's categories are ticked and added with Done; a saved page's star
   );
 });
 
+// Issue 135: only the list scrolls, so a long one never takes the search box or Done away.
+test("Browse all with 160 categories keeps the search box and Done in view", async ({
+  context,
+  background,
+  extensionId,
+  shoebox,
+}) => {
+  for (let i = 0; i < 40; i++) {
+    shoebox.moreCategories.push({ id: `t${i}`, name: `Topic ${i}`, parent_id: null, icon: "" });
+    for (let j = 0; j < 3; j++)
+      shoebox.moreCategories.push({
+        id: `t${i}-${j}`,
+        name: `Topic ${i} part ${j}`,
+        parent_id: `t${i}`,
+        icon: "",
+      });
+  }
+  await connect(context, extensionId, background);
+  await expect
+    .poll(() =>
+      background.evaluate(async () => !!(await chrome.storage.local.get("categories")).categories),
+    )
+    .toBe(true);
+  const tab = await context.newPage();
+  await tab.goto(`${ADDRESS}/page/new`);
+  const popup = await openPopup(context, extensionId, background, tab);
+  await popup.setViewportSize({ width: 380, height: 600 });
+  // Nothing but the list scrolls: no stray scrollbar around the categories.
+  const stray = () =>
+    popup
+      .locator("section", { has: popup.getByRole("heading", { name: "Categories" }) })
+      .evaluate((el) => {
+        const scrolls = (box: Element) =>
+          getComputedStyle(box).overflowY === "auto" &&
+          (box.scrollHeight > box.clientHeight || box.scrollWidth > box.clientWidth);
+        const list = el.querySelector("[data-slot=category-picker-list]")!;
+        return { around: scrolls(el), sideways: list.scrollWidth > list.clientWidth };
+      });
+  expect(await stray()).toEqual({ around: false, sideways: false });
+  await popup.getByRole("button", { name: "Browse all" }).click();
+  expect(await stray()).toEqual({ around: false, sideways: false });
+  const list = popup.getByRole("list", { name: "All categories" });
+  await list.getByRole("button", { name: "Expand Topic 0" }).click();
+  await list.getByRole("listitem").last().scrollIntoViewIfNeeded();
+  await expect(list.getByRole("listitem").last()).toBeInViewport({ ratio: 1 });
+  await expect(popup.getByLabel("Search all categories")).toBeInViewport({ ratio: 1 });
+  await expect(popup.getByRole("button", { name: "Back to the short list" })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(popup.getByRole("button", { name: "Done" })).toBeInViewport({ ratio: 1 });
+  if (process.env.SHOTS) await popup.screenshot({ path: `${process.env.SHOTS}/popup.png` });
+});
+
 // Bug #132: the note box and Done waited for Shoebox's answer.
 test("the popup can be used before Shoebox answers (EXT-1)", async ({
   context,
