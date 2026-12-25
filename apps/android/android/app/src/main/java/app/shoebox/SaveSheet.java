@@ -3,6 +3,8 @@ package app.shoebox;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.NetworkCapabilities;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
@@ -13,6 +15,7 @@ import androidx.webkit.WebViewAssetLoader;
 import java.io.IOException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.RejectedExecutionException;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -22,7 +25,8 @@ import org.json.JSONObject;
  * on the phone. Its page is bundled in the app (src/sheet.tsx, built into
  * assets/public/sheet.html) and opens in a plain web view, which loads only
  * that page. Categories come from the phone's copy (CategoryCache), so the
- * sheet works offline; only "+ Create" needs a connection.
+ * sheet works offline; only "+ Create" and suggestions from the page itself
+ * need a connection.
  */
 final class SaveSheet {
     /** What happens when the sheet closes. */
@@ -45,7 +49,11 @@ final class SaveSheet {
     private final JSONObject start;
     private final Listener listener;
     private final WebView view;
+    /** Each sheet asks on its own line: a slow answer never holds up "+ Create" or the next sheet. */
+    private final ExecutorService guessing = Executors.newSingleThreadExecutor();
     private JSONObject picks = new JSONObject();
+    /** Set when the sheet closes: an answer that comes later has no page to go to. */
+    private boolean closed;
 
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     SaveSheet(Activity activity, String clientSaveId, String text, String subject, boolean isNote,
@@ -62,7 +70,9 @@ final class SaveSheet {
                     .put("subject", subject == null ? "" : subject)
                     .put("connected", Session.load(activity) != null)
                     .put("categories", cached.optJSONArray("categories"))
-                    .put("suggested", cached.optJSONArray("suggested"));
+                    .put("suggested", cached.optJSONArray("suggested"))
+                    .put("habits", cached.optJSONObject("habits"))
+                    .put("online", online(activity));
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
@@ -113,6 +123,8 @@ final class SaveSheet {
     }
 
     void destroy() {
+        closed = true;
+        guessing.shutdownNow();
         view.removeJavascriptInterface("ShoeboxSheet");
         view.destroy();
     }
@@ -180,11 +192,50 @@ final class SaveSheet {
                 } catch (JSONException | Api.SignedOut e) {
                     result = "{\"error\":\"Couldn't create the category. Open Shoebox to check you're connected.\"}";
                 }
-                String script = "window.shoeboxCreated(" + JSONObject.quote(requestId) + ","
-                        + JSONObject.quote(result) + ")";
-                activity.runOnUiThread(() -> view.evaluateJavascript(script, null));
+                answer("shoeboxCreated", requestId, result);
             });
         }
+
+        /**
+         * Asks once which categories fit this save (spec 2.1). Only looks up whether the
+         * upload job has sent the save already; it never sends or delays the save itself.
+         */
+        @JavascriptInterface
+        public void guesses(String requestId) {
+            try {
+                guessing.execute(() -> answer("shoeboxGuessed", requestId, guessOnce()));
+            } catch (RejectedExecutionException ignored) {
+                // The sheet has just closed.
+            }
+        }
+    }
+
+    /** {"categories": [...], "settled": …}, or {"none": "unsent"} or {"none": "failed"}. */
+    private String guessOnce() {
+        String bookmarkId = SaveQueue.get(activity).bookmarkId(clientSaveId);
+        if (bookmarkId == null) return "{\"none\":\"unsent\"}";
+        try {
+            Api.Reply reply = Api.get(activity, "/api/phone/category-guesses/" + bookmarkId);
+            if (reply.ok()) return reply.body.toString();
+        } catch (IOException | Api.SignedOut ignored) {
+            // The sheet asks again, or goes without.
+        }
+        return "{\"none\":\"failed\"}";
+    }
+
+    /** Hands an answer to the sheet's page, if it's still there. */
+    private void answer(String function, String requestId, String result) {
+        String script = "window." + function + "(" + JSONObject.quote(requestId) + ","
+                + JSONObject.quote(result) + ")";
+        activity.runOnUiThread(() -> {
+            if (!closed) view.evaluateJavascript(script, null);
+        });
+    }
+
+    private static boolean online(Activity activity) {
+        ConnectivityManager networks = activity.getSystemService(ConnectivityManager.class);
+        NetworkCapabilities network = networks.getNetworkCapabilities(networks.getActiveNetwork());
+        return network != null && network.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
 
     /** The bookmark's line on the sheet: the shared title, or the link, or the start of the text. */

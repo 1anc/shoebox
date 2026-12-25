@@ -5,7 +5,8 @@ import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { CategoryPicker, type PickerCategory } from "@shoebox/ui/shoebox/category-picker";
 import { iconByName } from "@shoebox/ui/shoebox/icon-search";
-import { bannerText, shareKey, todayText, waitingMatch } from "./already-saved";
+import { useDeviceGuesses } from "@shoebox/ui/shoebox/use-device-guesses";
+import { bannerText, sharedPage, shareKey, todayText, waitingMatch } from "./already-saved";
 import { sheet, type SheetStart } from "./sheet-bridge";
 
 /**
@@ -29,6 +30,14 @@ export function SaveSheet() {
   const [note, setNote] = useState("");
   const [moreNote, setMoreNote] = useState(false);
 
+  const [page] = useState(() => start && sharedPage(start.text ?? "", start.subject ?? ""));
+  const guesses = useDeviceGuesses({
+    page,
+    copy: start,
+    ask: start?.connected ? sheet.guesses : null,
+    offline: start?.online === false,
+  });
+
   useEffect(() => {
     sheet.update({
       categoryIds: picked,
@@ -46,7 +55,10 @@ export function SaveSheet() {
   async function create(name: string, parentId: string | null) {
     const made = await sheet.create(name, parentId);
     if ("id" in made) {
-      setExtra((e) => [...e, { id: made.id, name: name.trim(), parent_id: parentId }]);
+      setExtra((e) => [
+        ...e,
+        { id: made.id, name: name.trim(), parent_id: parentId, icon: iconByName("") },
+      ]);
     }
     return made;
   }
@@ -120,13 +132,13 @@ export function SaveSheet() {
           </section>
         )}
 
-        <div className="flex min-h-0 flex-col gap-space-2 overflow-y-auto">
+        <div className="-mb-space-2 flex min-h-0 flex-col gap-space-2 overflow-y-auto pb-space-2">
           <h2 className="type-label text-ink-3">Categories</h2>
           <CategoryPicker
             categories={categories}
             picked={picked}
             onPickedChange={setPicked}
-            suggested={start.suggested}
+            {...guesses}
             onCreate={create}
           />
         </div>

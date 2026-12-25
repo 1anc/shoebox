@@ -14,7 +14,8 @@
     "./shoebox/*": "./src/shoebox/*.tsx",
     "./shoebox/type-icon": "./src/shoebox/type-icon.ts",
     "./shoebox/icon-catalog": "./src/shoebox/icon-catalog.ts",
-    "./shoebox/icon-search": "./src/shoebox/icon-search.ts"
+    "./shoebox/icon-search": "./src/shoebox/icon-search.ts",
+    "./shoebox/use-device-guesses": "./src/shoebox/use-device-guesses.ts"
   },
   "scripts": {
     "lint": "eslint . && stylelint \"src/**/*.css\"",

@@ -17,6 +17,7 @@ import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
 import { CategoryPicker, type PickerCategory } from "@shoebox/ui/shoebox/category-picker";
 import { iconByName } from "@shoebox/ui/shoebox/icon-search";
+import { useDeviceGuesses } from "@shoebox/ui/shoebox/use-device-guesses";
 import type { CategoryList } from "../lib/api";
 import {
   DropdownMenu,
@@ -36,6 +37,7 @@ import { ALL_SITES, AUTOFILL_TIP } from "../lib/autofill";
 import { captureKey, describeCapture, type CaptureStatus } from "../lib/capture-progress";
 import { startConnecting } from "../lib/connect";
 import { openLibrary } from "../lib/open-library";
+import type { GuessTry } from "@shoebox/core/organize/guesses";
 import type { PopupAction, PopupRequest, SaveState } from "../lib/messages";
 import { DEFAULT_ADDRESS } from "../lib/session";
 
@@ -68,6 +70,19 @@ export function Popup() {
   const noteTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const capture = useCaptureStatus();
   const categoryList = useCategories();
+  const guesses = useDeviceGuesses({
+    page: "url" in state && state.url ? { url: state.url, title: state.title } : null,
+    copy: categoryList,
+    ask: async () => {
+      if (!saveId.current) return "unsent";
+      const answer: GuessTry | undefined = await chrome.runtime.sendMessage({
+        type: "popup-guesses",
+        clientSaveId: saveId.current,
+      } satisfies PopupAction);
+      return answer ?? "failed";
+    },
+    offline: state.state === "queued",
+  });
   const [picked, setPicked] = useState<string[]>([]);
   /** Ticked by the owner here, so Shoebox's later answer doesn't untick them. */
   const touched = useRef(false);
@@ -263,12 +278,12 @@ export function Popup() {
       )}
 
       {categoryList && (
-        <section className="flex max-h-72 min-h-0 flex-col gap-space-1 overflow-y-auto">
+        <section className="-mb-space-2 flex max-h-72 min-h-0 flex-col gap-space-1 overflow-y-auto pb-space-2">
           <h2 className="text-sm leading-none font-medium">Categories</h2>
           <CategoryPicker
             categories={categoryList.categories}
             picked={picked}
-            suggested={categoryList.suggested}
+            {...guesses}
             onPickedChange={(ids) => {
               touched.current = true;
               setPicked(ids);
@@ -452,7 +467,8 @@ function Message({
  * popup never waits), kept current when the background fetches them again.
  * Null until there is a copy (first use, or never connected).
  */
-function useCategories(): { categories: PickerCategory[]; suggested: string[] } | null {
+function useCategories():
+  (Omit<CategoryList, "categories"> & { categories: PickerCategory[] }) | null {
   const [list, setList] = useState<CategoryList | null>(null);
   useEffect(() => {
     const onChange = (changes: Record<string, chrome.storage.StorageChange>) => {
@@ -466,8 +482,8 @@ function useCategories(): { categories: PickerCategory[]; suggested: string[] } 
   }, []);
   if (!list) return null;
   return {
+    ...list,
     categories: list.categories.map((c) => ({ ...c, icon: iconByName(c.icon) })),
-    suggested: list.suggested,
   };
 }
 

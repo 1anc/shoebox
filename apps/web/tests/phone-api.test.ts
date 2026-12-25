@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { GET as categories, POST as createCategory } from "../app/api/phone/categories/route";
+import { GET as guesses } from "../app/api/phone/category-guesses/[id]/route";
+import { GET as extensionGuesses } from "../app/api/extension/category-guesses/[id]/route";
 import { GET as links } from "../app/api/phone/links/route";
 import { POST as save } from "../app/api/phone/save/route";
 import { POST as reddit } from "../app/api/phone/reddit/route";
@@ -42,6 +44,7 @@ describe("the Android app's calls (spec 2.1)", () => {
   it("refuse saving, undoing and web sign-in without the app's sign-in, before reaching the database", async () => {
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "https://example.supabase.co");
     vi.stubEnv("NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY", "sb_publishable_test");
+    const params = { params: Promise.resolve({ id: "x" }) };
     for (const call of [
       save(post("/api/phone/save", { clientSaveId: "a", text: "https://x.y" })),
       undo(post("/api/phone/undo", { clientSaveId: "a" })),
@@ -50,6 +53,11 @@ describe("the Android app's calls (spec 2.1)", () => {
       reddit(post("/api/phone/reddit", { id: "b1", problem: "no-post" })),
       categories(new Request("https://shoebox.test/api/phone/categories")),
       links(new Request("https://shoebox.test/api/phone/links")),
+      guesses(new Request("https://shoebox.test/api/phone/category-guesses/x"), params),
+      extensionGuesses(
+        new Request("https://shoebox.test/api/extension/category-guesses/x"),
+        params,
+      ),
       createCategory(post("/api/phone/categories", { name: "Bread" })),
     ]) {
       const response = await call;

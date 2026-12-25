@@ -1,3 +1,4 @@
+import type { GuessTry } from "@shoebox/core/organize/guesses";
 import { OfflineError, SignedOutError, type Api, type SaveAnswer } from "./api";
 import type { SaveState } from "./messages";
 import { isWebPage } from "./saved-links";
@@ -221,6 +222,19 @@ export class PopupSave {
           ...(categoryIds.length ? { categoryIds } : {}),
         },
       ]);
+    }
+  }
+
+  /** One try at the categories that fit this page. It only waits for the save, never holds it up. */
+  async guesses(): Promise<GuessTry> {
+    await this.sent;
+    this.answer ??= (await this.options.records.get(this.clientSaveId))?.answer ?? null;
+    if (!this.answer) return "unsent";
+    try {
+      const { categories, settled } = await this.api.guesses(this.answer.id);
+      return { categories, settled };
+    } catch {
+      return "failed";
     }
   }
 

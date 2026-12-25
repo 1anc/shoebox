@@ -18,7 +18,7 @@ final class CategoryCache {
 
     private CategoryCache() {}
 
-    /** {"categories": [...], "suggested": [...]}, or empty lists before the first fetch. */
+    /** {"categories": [...], "suggested": [...], "habits": {...}}, or empty lists before the first fetch. */
     static JSONObject load(Context context) {
         String raw = prefs(context).getString(KEY, null);
         try {
@@ -40,7 +40,9 @@ final class CategoryCache {
             if (!reply.ok()) return;
             JSONObject list = new JSONObject()
                     .put("categories", reply.body.optJSONArray("categories"))
-                    .put("suggested", reply.body.optJSONArray("suggested"));
+                    .put("suggested", reply.body.optJSONArray("suggested"))
+                    // What the sheet guesses from by itself, also offline (spec 2.1).
+                    .put("habits", reply.body.optJSONObject("habits"));
             prefs(context).edit().putString(KEY, list.toString()).apply();
         } catch (IOException | JSONException | Api.SignedOut ignored) {
             // Offline or signed out: the copy already on the phone is used.

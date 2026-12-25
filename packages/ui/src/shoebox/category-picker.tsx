@@ -17,7 +17,7 @@ import {
   SquareCheckBig,
   type LucideIcon,
 } from "lucide-react";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "../components/button";
 import { Icon } from "../icon";
 import { cn } from "../lib/utils";
@@ -38,6 +38,16 @@ type CategoryPickerProps = {
   onPickedChange: (ids: string[]) => void;
   /** Guesses for this page (`offerCategories`), shown as chips before anything is typed. */
   suggested: string[];
+  /**
+   * Suggestions may still arrive while the picker shows (the phone's sheet and
+   * the Vivaldi popup). Late ones only take free room: one that would add a
+   * row is left out, so the fields and buttons below never move.
+   */
+  steady?: boolean;
+  /** Show at most this many suggestions: the first that there is room for. */
+  most?: number;
+  /** Shown next to "Browse all" while there are no chips, such as "Looking for suggestions…". */
+  hint?: string;
   /** Creates a category and returns its id, or a plain-English problem. */
   onCreate: (name: string, parentId: string | null) => Promise<{ id: string } | { error: string }>;
 };
@@ -53,6 +63,9 @@ export function CategoryPicker({
   picked,
   onPickedChange,
   suggested,
+  steady = false,
+  most = Infinity,
+  hint,
   onCreate,
 }: CategoryPickerProps) {
   const [query, setQuery] = useState("");
@@ -64,11 +77,55 @@ export function CategoryPicker({
   const [chipOrder, setChipOrder] = useState<string[]>(() => [
     ...new Set([...picked, ...suggested]),
   ]);
+  /** Late suggestions that needed another row. */
+  const [leftOut, setLeftOut] = useState<string[]>([]);
+  /** Chips the owner has pressed: those stay, ticked or not. */
+  const [pressed, setPressed] = useState<string[]>([]);
+  const area = useRef<HTMLDivElement>(null);
+  /** The chips' height so far, and the chips that were part of it. */
+  const room = useRef(0);
+  const placed = useRef(new Set<string>());
   const all = flatten(buildTree(categories));
   const byId = new Map(all.map((n) => [n.category.id, n]));
   const ticked = new Set(picked);
+  // The chips keep their places while the picker is open, so ticking several
+  // in a row never moves the next one from under the finger. Ticked ones lead
+  // when it opens; anything new (made here, or ticked from search) joins the end.
+  const joining = [...picked, ...suggested].filter((id) => !chipOrder.includes(id));
+  if (joining.length) setChipOrder([...new Set([...chipOrder, ...joining])]);
+  const hidden = new Set([
+    ...leftOut,
+    ...suggested.filter((id) => byId.has(id) && !leftOut.includes(id)).slice(most),
+  ]);
+  const chipIds = [...new Set([...chipOrder, ...joining])].filter(
+    (id) => byId.has(id) && (ticked.has(id) || pressed.includes(id) || !hidden.has(id)),
+  );
+
+  // Before the screen is painted: the first late suggestion that made the
+  // chips taller goes again, and the next one gets its chance.
+  useLayoutEffect(() => {
+    const box = area.current;
+    if (!steady || !box) return;
+    if (room.current && box.offsetHeight > room.current) {
+      const chips = [...box.querySelectorAll<HTMLElement>("[data-category]")];
+      let limit = room.current;
+      for (const chip of chips) {
+        const id = chip.dataset.category!;
+        const bottom = chip.offsetTop - box.offsetTop + chip.offsetHeight;
+        // The owner's own ticks may need the row; suggestions may not.
+        if (placed.current.has(id) || ticked.has(id)) limit = Math.max(limit, bottom);
+        else if (bottom > limit) {
+          setLeftOut((ids) => [...ids, id]);
+          return;
+        }
+      }
+    }
+    room.current = box.offsetHeight;
+    chipIds.forEach((id) => placed.current.add(id));
+  });
 
   function toggle(id: string) {
+    setPressed((ids) => [...new Set([...ids, id])]);
     onPickedChange(ticked.has(id) ? picked.filter((p) => p !== id) : [...picked, id]);
   }
 
@@ -175,12 +232,6 @@ export function CategoryPicker({
     );
   }
 
-  // The chips keep their places while the picker is open, so ticking several
-  // in a row never moves the next one from under the finger. Ticked ones lead
-  // when it opens; anything new (made here, or ticked from search) joins the end.
-  const joining = [...picked, ...suggested].filter((id) => !chipOrder.includes(id));
-  if (joining.length) setChipOrder([...new Set([...chipOrder, ...joining])]);
-  const chipIds = [...new Set([...chipOrder, ...joining])].filter((id) => byId.has(id));
   return (
     <div className="flex flex-col gap-space-3">
       {search}
@@ -196,7 +247,14 @@ export function CategoryPicker({
           </ul>
         </div>
       ) : (
-        <div className="flex flex-wrap gap-space-2">
+        <div
+          ref={area}
+          className={cn(
+            "flex flex-wrap content-start gap-space-2",
+            // Room for two rows from the start, for suggestions that are on their way.
+            steady && "min-h-chip-rows",
+          )}
+        >
           {/* First, so guesses that arrive late never push it from under a finger. */}
           <Chip label="Browse all" icon={ListTree} onClick={() => setBrowsing(true)} />
           {chipIds.map((id) => {
@@ -204,7 +262,9 @@ export function CategoryPicker({
             return (
               <Chip
                 key={id}
-                label={n.path}
+                data-category={id}
+                label={n.category.name}
+                inside={n.path.slice(0, -(n.category.name.length + 3))}
                 title={n.path}
                 icon={n.category.icon}
                 selected={ticked.has(id)}
@@ -212,6 +272,11 @@ export function CategoryPicker({
               />
             );
           })}
+          {hint && !chipIds.length ? (
+            <span aria-live="polite" className="type-small flex h-chip items-center text-ink-3">
+              {hint}
+            </span>
+          ) : null}
         </div>
       )}
     </div>

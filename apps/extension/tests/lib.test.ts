@@ -152,6 +152,7 @@ function fakeApi(overrides: Partial<Api> = {}): Api {
     reddit: vi.fn(async () => ({ ok: true as const, commentsSaved: 0, linksAdded: 0 })),
     redditProblem: vi.fn(async () => ({ ok: true as const })),
     categories: vi.fn(async () => ({ categories: [], suggested: [] })),
+    guesses: vi.fn(async () => ({ categories: [], settled: true })),
     createCategory: vi.fn(async () => ({ id: "cat-new" })),
     addCategories: vi.fn(async () => ({ ok: true as const })),
     redditImage: vi.fn(async () => ({ ok: true as const, position: 1, already: false })),
@@ -210,6 +211,36 @@ describe("a save from the popup (spec 2.1 and 2.2)", () => {
     await save.finish();
     expect(api.addCategories).not.toHaveBeenCalled();
     expect((await outbox.get())[0]).toMatchObject({ categoryIds: ["cat-1"] });
+  });
+
+  it("asks which categories fit once Shoebox has the save, and never holds it up", async () => {
+    const guesses = vi.fn(async () => ({ categories: ["cat-1"], settled: false }));
+    const api = fakeApi({ guesses });
+    const save = new PopupSave(api, memoryOutbox(), opts);
+    await saveAndWait(save, "https://example.com/a", "A");
+    expect(guesses).not.toHaveBeenCalled();
+    expect(await save.guesses()).toEqual({ categories: ["cat-1"], settled: false });
+    expect(guesses).toHaveBeenCalledWith("bm-1");
+    guesses.mockRejectedValue(new OfflineError("offline"));
+    expect(await save.guesses()).toBe("failed");
+    // Done works the same with an answer that never comes.
+    guesses.mockReturnValue(new Promise(() => {}));
+    void save.guesses();
+    save.setNote("Still here");
+    await save.finish();
+    expect(api.addNote).toHaveBeenCalledWith("bm-1", "Still here");
+  });
+
+  it("has no answer to ask with while the save waits for a connection", async () => {
+    const api = fakeApi({
+      save: vi.fn(async () => {
+        throw new OfflineError("offline");
+      }),
+    });
+    const save = new PopupSave(api, memoryOutbox(), opts);
+    await saveAndWait(save, "https://example.com/a", "A");
+    expect(await save.guesses()).toBe("unsent");
+    expect(api.guesses).not.toHaveBeenCalled();
   });
 
   it("takes back a new save on Cancel, and nothing more (SAVE-6)", async () => {

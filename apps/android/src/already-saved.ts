@@ -22,6 +22,12 @@ export function shareKey(text: string, subject: string): string | null {
   return item && item.type !== "note" && item.normalized_url ? item.normalized_url : null;
 }
 
+/** What was shared, as Shoebox will save it, for guessing its categories (spec 2.1). */
+export function sharedPage(text: string, subject: string): { url: string; title: string } | null {
+  const item = newItemFromShare(text, subject);
+  return item && { url: item.url, title: item.title };
+}
+
 /** "3 Mar", or "3 Mar 2025" when it isn't this year, in the phone's own time. */
 export function dayText(iso: string, now: Date = new Date(), timeZone?: string): string {
   const at = new Date(iso);
