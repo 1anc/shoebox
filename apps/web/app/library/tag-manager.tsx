@@ -20,7 +20,7 @@ import {
 } from "@shoebox/ui/components/context-menu";
 import { Input } from "@shoebox/ui/components/input";
 import { useFrame } from "./frame";
-import { deleteTag, mergeTags, renameTag, unmergeTags } from "./tag-actions";
+import { send } from "./outbox-browser";
 import type { LibraryTag, TagRef } from "./types";
 import { useUndo } from "./undo";
 
@@ -32,7 +32,12 @@ export type Done = { ok: true } | { ok: false; error: string };
  * Changes the bookmark's tags on screen at once (`next`), then runs the save;
  * if the save fails, the screen goes back. Given by the tag editor.
  */
-export type Edit = (next: (tags: TagRef[]) => TagRef[], work: () => Promise<Done>) => Promise<Done>;
+export type Edit = (
+  next: (tags: TagRef[]) => TagRef[],
+  work: () => Promise<Done>,
+  /** What `edit` answered for the change this one is the Undo of. */
+  undoes?: Promise<Done>,
+) => Promise<Done>;
 
 /** Each tag once: after a merge the bookmark may already have the target. */
 const once = (tags: TagRef[]) => tags.filter((t, i) => tags.findIndex((x) => x.id === t.id) === i);
@@ -71,7 +76,7 @@ export function TagMenu({
   // background, and a failed save puts the screen back with the reason (the
   // owner found waiting for the notice slow, 2026-12-21).
   const tell = (done: Done) => {
-    if (!done.ok) say({ text: done.error });
+    if (!done.ok) say({ text: done.error, problem: true });
   };
   const named = (id: string, to: string) => (list: TagRef[]) =>
     list.map((t) => (t.id === id ? { ...t, name: to } : t));
@@ -85,48 +90,61 @@ export function TagMenu({
       return setProblem(`There's already a tag called “${to}”. Use Merge into… to make them one.`);
     setAction(null);
     if (to === tag.name) return;
-    void edit(named(tag.id, to), () => renameTag(tag.id, to)).then(tell);
+    const sent = edit(named(tag.id, to), () =>
+      send(`Rename #${tag.name} to #${to}`, "renameTag", tag.id, to),
+    );
+    void sent.then(tell);
     say({
       text: `Renamed to #${to}`,
-      back: () => edit(named(tag.id, tag.name), () => renameTag(tag.id, tag.name)),
+      back: () =>
+        edit(
+          named(tag.id, tag.name),
+          () => send(`Rename #${to} back to #${tag.name}`, "renameTag", tag.id, tag.name),
+          sent,
+        ),
     });
   }
 
   function merge(into: LibraryTag) {
     setAction(null);
     let before: TagRef[] = [];
-    void edit(
+    const sent = edit(
       (list) => {
         before = list;
         return once(list.map((t) => (t.id === tag.id ? { id: into.id, name: into.name } : t)));
       },
-      () => mergeTags(tag.id, into.id),
-    ).then(tell);
+      () => send(`Merge #${tag.name} into #${into.name}`, "mergeTags", tag.id, into.id),
+    );
+    void sent.then(tell);
     say({
       text: `Merged #${tag.name} into #${into.name}`,
       back: () =>
         edit(
           () => before,
-          () => unmergeTags(tag.id, into.id),
+          () =>
+            send(`Undo merging #${tag.name} into #${into.name}`, "unmergeTags", tag.id, into.id),
+          sent,
         ),
     });
   }
 
   function remove() {
     let before: TagRef[] = [];
-    void edit(
+    const sent = edit(
       (list) => {
         before = list;
         return list.filter((t) => t.id !== tag.id);
       },
-      () => deleteTag(tag.id),
-    ).then(tell);
+      () => send(`Remove the tag #${tag.name}`, "deleteTag", tag.id),
+    );
+    void sent.then(tell);
     say({
       text: `Removed #${tag.name} from ${tag.count === 1 ? "1 bookmark" : `${tag.count} bookmarks`}`,
       back: () =>
         edit(
           () => before,
-          () => deleteTag(tag.id, false),
+          () => send(`Bring back the tag #${tag.name}`, "deleteTag", tag.id, false),
+          sent,
         ),
     });
   }

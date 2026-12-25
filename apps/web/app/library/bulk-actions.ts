@@ -1,10 +1,16 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { openLedger } from "@/lib/changes/ledger";
 import { createSupabase } from "@/lib/supabase/server";
 import { addTag, removeTag } from "./tag-actions";
 import { testCategories } from "./load";
-import { changedTestLibrary, testChanges, testServerMood } from "./test-library";
+import {
+  changedTestLibrary,
+  testChanges,
+  testMadeCategories,
+  testServerMood,
+} from "./test-library";
 import type { TagRef } from "./types";
 
 /**
@@ -13,6 +19,7 @@ import type { TagRef } from "./types";
  */
 
 type Done = { ok: true } | { ok: false; error: string };
+type Refused = Extract<Done, { ok: false }>;
 type Change = { favorite?: boolean; archived?: boolean; trashed?: boolean };
 
 const refused = { ok: false as const, error: "Couldn't save that change. Try again." };
@@ -37,12 +44,13 @@ async function testLinks(links: AddedLink[], add: boolean): Promise<Done> {
   if ((await testServerMood()).fail) return refused;
   const changes = await testChanges();
   const now = await changedTestLibrary();
+  const all = [...testCategories, ...(await testMadeCategories())];
   for (const b of now) {
     const mine = links.filter((l) => l.bookmark_id === b.id).map((l) => l.category_id);
     if (!mine.length) continue;
     const kept = b.categories.filter((c) => !c.id || !mine.includes(c.id));
     const added = add
-      ? testCategories
+      ? all
           .filter((c) => mine.includes(c.id) && !b.categories.some((h) => h.id === c.id))
           .map((c) => ({ id: c.id, name: c.name, icon: c.icon }))
       : [];
@@ -78,17 +86,21 @@ export type AddedLink = { bookmark_id: string; category_id: string };
 export async function addToCategories(
   ids: string[],
   categoryIds: string[],
+  /** Links to leave as they are: the owner changed those again since (Issue #168). */
+  except: AddedLink[] = [],
 ): Promise<{ ok: true; added: AddedLink[] } | { ok: false; error: string }> {
   if (!ids.length || !categoryIds.length) return { ok: true, added: [] };
   if (ids.length > MAX_IDS) return tooMany;
+  const wanted = (bookmark_id: string) =>
+    categoryIds
+      .filter((c) => !except.some((l) => l.bookmark_id === bookmark_id && l.category_id === c))
+      .map((category_id) => ({ bookmark_id, category_id }));
   const supabase = await createSupabase();
   if (!supabase) {
     const had = new Map((await changedTestLibrary()).map((b) => [b.id, b.categories]));
-    const added = ids.flatMap((bookmark_id) =>
-      categoryIds
-        .filter((id) => !had.get(bookmark_id)?.some((c) => c.id === id))
-        .map((category_id) => ({ bookmark_id, category_id })),
-    );
+    const added = ids
+      .flatMap(wanted)
+      .filter((l) => !had.get(l.bookmark_id)?.some((c) => c.id === l.category_id));
     const done = await testLinks(added, true);
     return done.ok ? { ok: true, added } : done;
   }
@@ -105,11 +117,7 @@ export async function addToCategories(
     live.push(...got.data);
   }
   const has = new Set(live.map((l) => `${l.bookmark_id}/${l.category_id}`));
-  const added = ids.flatMap((bookmark_id) =>
-    categoryIds
-      .filter((category_id) => !has.has(`${bookmark_id}/${category_id}`))
-      .map((category_id) => ({ bookmark_id, category_id })),
-  );
+  const added = ids.flatMap(wanted).filter((l) => !has.has(`${l.bookmark_id}/${l.category_id}`));
   if (added.length) {
     const put = await supabase.from("bookmark_categories").upsert(
       added.map((l) => ({
@@ -126,8 +134,52 @@ export async function addToCategories(
   return { ok: true, added };
 }
 
-/** Undo for addToCategories: takes out exactly the links it added. */
-export async function takeOutOfCategories(added: AddedLink[]): Promise<Done> {
+/**
+ * What an earlier change added, from its own answer, so its Undo can be sent
+ * (and kept) without waiting for that answer (Issue #168). Nothing when it was
+ * never made.
+ */
+async function addedBy<T>(
+  changeId: string,
+): Promise<{ ok: true; added: T[]; tag?: TagRef } | Refused> {
+  const made = await (await openLedger())?.look(changeId);
+  if (!made) return { ok: false, error: "Couldn't undo. Try again." };
+  if (made.state === "stuck" || made.state === "running")
+    return {
+      ok: false,
+      error:
+        "Shoebox was cut off while it added these, so it can't tell which were new. Nothing was taken out.",
+    };
+  const { added = [], tag } = (made.result ?? {}) as { added?: T[]; tag?: TagRef };
+  return { ok: true, added, tag };
+}
+
+/**
+ * Undo for addToCategories: takes out exactly the links that change added, as
+ * far as they are for these bookmarks and categories.
+ */
+export async function undoAddToCategories(
+  ids: string[],
+  categoryIds: string[],
+  changeId: string,
+  /** Links to leave as they are: the owner changed those again since. */
+  except: AddedLink[] = [],
+): Promise<Done> {
+  const by = await addedBy<AddedLink>(changeId);
+  if (!by.ok) return by;
+  const same = (a: AddedLink, b: AddedLink) =>
+    a.bookmark_id === b.bookmark_id && a.category_id === b.category_id;
+  return takeOutOfCategories(
+    by.added.filter(
+      (l) =>
+        ids.includes(l.bookmark_id) &&
+        categoryIds.includes(l.category_id) &&
+        !except.some((e) => same(e, l)),
+    ),
+  );
+}
+
+async function takeOutOfCategories(added: AddedLink[]): Promise<Done> {
   const supabase = await createSupabase();
   if (!supabase) return testLinks(added, false);
   const now = new Date().toISOString();
@@ -195,7 +247,7 @@ export async function tagMany(
       if (tag)
         await untagMany(
           done.filter((d) => !hadIt.has(d)),
-          tag.id,
+          tag,
         );
       return one;
     }
@@ -278,10 +330,21 @@ export async function restoreMany(ids: string[]): Promise<Done> {
 }
 
 /** Undo for tagMany: takes the tag off the bookmarks that didn't have it before. */
-export async function untagMany(ids: string[], tagId: string): Promise<Done> {
+async function untagMany(ids: string[], tag: TagRef): Promise<Done> {
   for (const id of ids) {
-    const done = await removeTag(id, tagId);
+    const done = await removeTag(id, tag);
     if (!done.ok) return done;
   }
   return { ok: true };
+}
+
+/** Undo for tagMany: takes the tag off the bookmarks that didn't have it before that change. */
+export async function undoTagMany(ids: string[], _name: string, changeId: string): Promise<Done> {
+  const by = await addedBy<string>(changeId);
+  if (!by.ok) return by;
+  if (!by.tag) return { ok: true };
+  return untagMany(
+    by.added.filter((id) => ids.includes(id)),
+    by.tag,
+  );
 }

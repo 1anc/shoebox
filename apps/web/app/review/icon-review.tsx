@@ -1,7 +1,7 @@
 "use client";
 
 import { buildTree, flatten } from "@shoebox/core/organize";
-import { useState, useTransition } from "react";
+import { useState } from "react";
 import { Button } from "@shoebox/ui/components/button";
 import {
   Dialog,
@@ -16,13 +16,15 @@ import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { IconPicker } from "@shoebox/ui/shoebox/icon-picker";
 import { iconByName } from "@shoebox/ui/shoebox/icon-search";
-import { UndoNotice } from "@shoebox/ui/shoebox/undo-notice";
 import { useFrame } from "../library/frame";
 import { useRecentIcons } from "../library/use-recent-icons";
-import { decideIcon } from "./actions";
+import { send } from "../library/outbox-browser";
+import { useStays } from "../library/stays";
+import { useTell, useUndo } from "../library/undo";
 import type { IconReviewItem } from "./load";
 
 type Done = { outcome: "approved" | "rejected"; icon: string; before: string };
+const NOTHING_DONE: Record<string, Done> = {};
 
 /**
  * Review's Icons tab (spec 4.2): one row per category with the AI's icon,
@@ -31,43 +33,54 @@ type Done = { outcome: "approved" | "rejected"; icon: string; before: string };
 export function IconReview({ items }: { items: IconReviewItem[] }) {
   const { categories } = useFrame();
   const nodes = new Map(flatten(buildTree(categories)).map((n) => [n.category.id, n]));
-  const [done, setDone] = useState<Record<string, Done>>({});
-  const [undo, setUndo] = useState<{ text: string; item: IconReviewItem } | null>(null);
+  const [done, setDone] = useStays("review icons", NOTHING_DONE);
+  const tell = useTell();
+  const say = useUndo();
   const [changing, setChanging] = useState<IconReviewItem | null>(null);
   const [picked, setPicked] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [busy, startBusy] = useTransition();
   const [recentIcons, rememberIcon] = useRecentIcons();
 
   // Categories that have gone to Trash are left out.
   const shown = items.filter((i) => nodes.has(i.categoryId));
   const waiting = shown.filter((i) => !done[i.id]);
 
-  function decide(item: IconReviewItem, icon: string, outcome: Done["outcome"]) {
+  async function decide(item: IconReviewItem, icon: string, outcome: Done["outcome"]) {
     const node = nodes.get(item.categoryId);
     if (!node) return;
     const before = node.category.icon;
     setError(null);
-    setDone((d) => ({ ...d, [item.id]: { outcome, icon, before } }));
-    startBusy(async () => {
-      const result = await decideIcon(item.id, item.categoryId, icon, outcome);
-      if (!result.ok) {
-        setError(result.error);
+    const now = { outcome, icon, before };
+    setDone((d) => ({ ...d, [item.id]: now }));
+    const result = await send(
+      `Change the icon of “${node.category.name}”`,
+      "decideIcon",
+      item.id,
+      item.categoryId,
+      icon,
+      outcome,
+    );
+    if (!result.ok) {
+      tell(result.error, setError);
+      setDone((all) => without(all, item.id));
+      return;
+    }
+    rememberIcon(icon);
+    say({
+      text: `Icon set for “${node.category.name}”`,
+      back: async () => {
         setDone((all) => without(all, item.id));
-        return;
-      }
-      rememberIcon(icon);
-      setUndo({ text: `Icon set for “${node.category.name}”`, item });
-    });
-  }
-
-  function undoLast(item: IconReviewItem) {
-    const d = done[item.id];
-    if (!d) return;
-    setDone((all) => without(all, item.id));
-    startBusy(async () => {
-      const result = await decideIcon(item.id, item.categoryId, d.before, "undo");
-      if (!result.ok) setError(result.error);
+        const back = await send(
+          `Change the icon of “${node.category.name}” back`,
+          "decideIcon",
+          item.id,
+          item.categoryId,
+          before,
+          "undo",
+        );
+        if (!back.ok) setDone((d) => ({ ...d, [item.id]: now }));
+        return back;
+      },
     });
   }
 
@@ -113,7 +126,6 @@ export function IconReview({ items }: { items: IconReviewItem[] }) {
                     <Button
                       size="sm"
                       variant="ghost"
-                      disabled={busy}
                       aria-label={`Change icon for ${node.category.name}`}
                       onClick={() => {
                         setPicked(item.icon);
@@ -125,9 +137,8 @@ export function IconReview({ items }: { items: IconReviewItem[] }) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      disabled={busy}
                       aria-label={`Approve icon for ${node.category.name}`}
-                      onClick={() => decide(item, item.icon, "approved")}
+                      onClick={() => void decide(item, item.icon, "approved")}
                     >
                       Approve
                     </Button>
@@ -171,11 +182,6 @@ export function IconReview({ items }: { items: IconReviewItem[] }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      <UndoNotice
-        text={undo?.text ?? null}
-        onUndo={() => undo && undoLast(undo.item)}
-        onClose={() => setUndo(null)}
-      />
     </>
   );
 }

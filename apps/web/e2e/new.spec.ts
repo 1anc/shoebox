@@ -240,7 +240,7 @@ test('"+ New" shows every field from the start, and Save moves nothing', async (
   const dialog = await openNew(page);
   const sent: string[] = [];
   page.on("request", (r) => {
-    if (r.method() === "POST" && r.headers()["next-action"]) sent.push(r.postData() ?? "");
+    if (r.url().endsWith("/api/changes")) sent.push(r.postData() ?? "");
   });
   await dialog.getByRole("textbox", { name: "Link or note" }).fill("https://example.com/c-loaf");
   await dialog.getByRole("button", { name: "Choose" }).click();
@@ -322,16 +322,24 @@ test("a save that fails after the box was closed says so and keeps everything", 
   await dialog.getByRole("button", { name: "Save" }).click();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(page.getByText(/What you typed is back in "\+ New"/)).toBeVisible(AFTER_SERVER);
+  const notice = page.getByRole("status").filter({ hasText: "Not saved: New link" });
+  await expect(notice).toBeVisible(AFTER_SERVER);
+  await notice.getByRole("button", { name: "Details" }).click();
+  const asks = page.getByRole("dialog", { name: "This change wasn't saved" });
+  await expect(asks).toContainText("Couldn't save. Try again.");
+  await expect(asks).toContainText("https://example.com/lost");
+  await expect(asks).toContainText("Keep me too");
   await page.context().clearCookies({ name: "shoebox-fail" });
-  const again = await openNew(page, { load: false });
-  await expect(again.getByRole("textbox", { name: "Link or note" })).toHaveValue(
-    "https://example.com/lost",
-  );
-  await expect(again.getByRole("textbox", { name: "Note", exact: true })).toHaveValue(
-    "Keep me too",
-  );
-  await expect(again.getByRole("button", { name: "Remove Homelab" })).toBeVisible();
+  const sent: string[] = [];
+  page.on("request", (r) => {
+    if (r.url().endsWith("/api/changes")) sent.push(r.postData() ?? "");
+  });
+  await asks.getByRole("button", { name: "Save now" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Saving…" })).toBeVisible(AT_ONCE);
+  await expect(page.getByText("Everything is saved")).toBeVisible({ timeout: 10_000 });
+  // The note and the category follow the bookmark.
+  expect(sent.at(-1)).toContain("Keep me too");
+  expect(sent.at(-1)).toContain("homelab");
 });
 
 test("a quick double-click on Save doesn't also close the box", async ({ page }) => {

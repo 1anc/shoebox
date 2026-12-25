@@ -39,18 +39,10 @@ import {
 import { Input } from "@shoebox/ui/components/input";
 import { DangerButton, DangerDialogFooter } from "@shoebox/ui/shoebox/danger-button";
 import { IconPicker } from "@shoebox/ui/shoebox/icon-picker";
-import {
-  createCategory,
-  inboxIfTrashed,
-  moveCategory,
-  pinCategory,
-  renameCategory,
-  restoreCategory,
-  setCategoryIcon,
-  trashCategory,
-} from "./category-actions";
+import { inboxIfTrashed } from "./category-actions";
 import type { CategoryChange } from "./category-changes";
 import type { Instant } from "./instant";
+import { send } from "./outbox-browser";
 import type { LibraryCategory } from "./types";
 import { useRecentIcons } from "./use-recent-icons";
 
@@ -115,7 +107,8 @@ export function CategoryManager({
     pin(c) {
       act({
         change: { id: c.id, set: { pinned: !c.pinned } },
-        run: () => pinCategory(c.id, !c.pinned),
+        run: () =>
+          send(`${c.pinned ? "Unpin" : "Pin"} “${c.name}”`, "pinCategory", c.id, !c.pinned),
       });
     },
     start(a, c) {
@@ -148,7 +141,13 @@ export function CategoryManager({
       act({
         change: { put: [category] },
         run: async () => {
-          const made = await createCategory(name, parentId, category.id);
+          const made = await send(
+            `Create the category “${name}”`,
+            "createCategory",
+            name,
+            parentId,
+            category.id,
+          );
           return "id" in made ? { ok: true } : { ok: false, error: made.error };
         },
       });
@@ -170,11 +169,11 @@ export function CategoryManager({
     close();
     act({
       change: { id: c.id, set: { name } },
-      run: () => renameCategory(c.id, name),
+      run: () => send(`Rename “${c.name}” to “${name}”`, "renameCategory", c.id, name),
       text: `Renamed to “${name}”`,
       undo: {
         change: { id: c.id, set: { name: c.name } },
-        run: () => renameCategory(c.id, c.name),
+        run: () => send(`Rename “${name}” back to “${c.name}”`, "renameCategory", c.id, c.name),
       },
     });
   }
@@ -186,9 +185,18 @@ export function CategoryManager({
     close();
     act({
       change: { id: c.id, set: { parent_id: to?.id ?? null } },
-      run: () => moveCategory(c.id, to?.id ?? null),
+      run: () =>
+        send(
+          `Move “${c.name}” ${to ? `into “${to.name}”` : "to the top level"}`,
+          "moveCategory",
+          c.id,
+          to?.id ?? null,
+        ),
       text: to ? `Moved “${c.name}” into “${to.name}”` : `Moved “${c.name}” to the top level`,
-      undo: { change: { id: c.id, set: { parent_id: from } }, run: () => moveCategory(c.id, from) },
+      undo: {
+        change: { id: c.id, set: { parent_id: from } },
+        run: () => send(`Move “${c.name}” back`, "moveCategory", c.id, from),
+      },
     });
   }
 
@@ -198,9 +206,12 @@ export function CategoryManager({
     rememberIcon(to);
     act({
       change: { id: c.id, set: { icon: to } },
-      run: () => setCategoryIcon(c.id, to),
+      run: () => send(`Change the icon of “${c.name}”`, "setCategoryIcon", c.id, to),
       text: `Icon changed for “${c.name}”`,
-      undo: { change: { id: c.id, set: { icon: from } }, run: () => setCategoryIcon(c.id, from) },
+      undo: {
+        change: { id: c.id, set: { icon: from } },
+        run: () => send(`Change the icon of “${c.name}” back`, "setCategoryIcon", c.id, from),
+      },
     });
   }
 
@@ -217,9 +228,12 @@ export function CategoryManager({
     if (open && gone.has(decodeURIComponent(open))) router.push("/");
     act({
       change: { hide: [...gone] },
-      run: () => trashCategory(id),
+      run: () => send(`Move the category “${target.name}” to Trash`, "trashCategory", id),
       text: `“${target.name}” moved to Trash`,
-      undo: { change: { put: branch }, run: () => restoreCategory(id) },
+      undo: {
+        change: { put: branch },
+        run: () => send(`Bring back the category “${target.name}”`, "restoreCategory", id),
+      },
     });
   }
 

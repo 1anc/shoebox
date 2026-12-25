@@ -62,7 +62,10 @@ export async function createCategory(
 export async function setBookmarkCategories(
   bookmarkId: string,
   categoryIds: string[],
+  /** The categories it had on screen: only what the owner changed is changed. */
+  before: string[],
 ): Promise<{ ok: true } | { ok: false; error: string }> {
+  const out = before.filter((id) => !categoryIds.includes(id));
   const supabase = await createSupabase();
   if (!supabase) {
     const done = await notSetUp();
@@ -70,7 +73,11 @@ export async function setBookmarkCategories(
       // The browser tests keep the new categories, as a database would.
       const all = [...testCategories, ...(await testMadeCategories())];
       const changes = await testChanges();
-      const categories = categoryIds.flatMap((id) => {
+      const { changedTestLibrary } = await import("./test-library");
+      const there = (await changedTestLibrary()).find((b) => b.id === bookmarkId)?.categories ?? [];
+      const had = there.flatMap((c) => (c.id && !out.includes(c.id) ? [c.id] : []));
+      const added = categoryIds.filter((id) => !before.includes(id) && !had.includes(id));
+      const categories = [...had, ...added].flatMap((id) => {
         const c = all.find((x) => x.id === id);
         return c ? [{ id: c.id, name: c.name, icon: c.icon }] : [];
       });
@@ -88,9 +95,10 @@ export async function setBookmarkCategories(
     .is("deleted_at", null);
   if (now.error) return failed;
   const live = now.data.map((l) => l.category_id);
-  const removed = live.filter((id) => !categoryIds.includes(id));
+  // Categories added elsewhere since then stay (product rule 2, Issue #168).
+  const removed = out.filter((id) => live.includes(id));
   // Only new ones: a link that's already there keeps who added it.
-  const added = categoryIds.filter((id) => !live.includes(id));
+  const added = categoryIds.filter((id) => !before.includes(id) && !live.includes(id));
 
   if (added.length) {
     const put = await supabase.from("bookmark_categories").upsert(
@@ -106,12 +114,12 @@ export async function setBookmarkCategories(
     if (put.error) return failed;
   }
   if (removed.length) {
-    const out = await supabase
+    const gone = await supabase
       .from("bookmark_categories")
       .update({ deleted_at: new Date().toISOString() })
       .eq("bookmark_id", bookmarkId)
       .in("category_id", removed);
-    if (out.error) return failed;
+    if (gone.error) return failed;
   }
   revalidatePath("/", "layout");
   return { ok: true };

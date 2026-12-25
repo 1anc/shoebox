@@ -32,6 +32,7 @@ function watch(context: BrowserContext, started: number, events: Event[]) {
   const kind = (request: Request): string | null => {
     const headers = request.headers();
     if (headers["next-action"]) return `action ${headers["next-action"].slice(0, 8)}`;
+    if (where(request.url()).startsWith("/api/changes")) return "action";
     // A prefetch is kept and may be shown later instead of a fresh load.
     if (headers["rsc"] === "1") return headers["next-router-prefetch"] ? "prefetch" : "page data";
     return null;

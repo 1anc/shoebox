@@ -1,3 +1,4 @@
+import { inMemory } from "@/lib/changes/in-memory";
 import type { LibraryBookmark, LibraryCategory } from "./types";
 
 /**
@@ -92,7 +93,7 @@ export const testLibrary: LibraryBookmark[] = [
  * react the way they do with a real database. Kept only in the server's
  * memory; empty again after a restart.
  */
-export const testTrashed = new Set<string>();
+export const testTrashed = inMemory("trashed", () => new Set<string>());
 
 type TestChange = {
   favorite?: boolean;
@@ -115,7 +116,7 @@ type TestChange = {
  * `shoebox-test` cookie, so tests running side by side don't see each
  * other's changes.
  */
-const testScopes = new Map<string, Map<string, TestChange>>();
+const testScopes = inMemory("changes", () => new Map<string, Map<string, TestChange>>());
 
 /**
  * A slow or failing server, for the browser tests that check every action
@@ -132,7 +133,7 @@ export async function testServerMood(): Promise<{ fail: boolean }> {
 }
 
 /** Categories each test created (by its `shoebox-test` cookie), kept like its changes. */
-const testMadeScopes = new Map<string, LibraryCategory[]>();
+const testMadeScopes = inMemory("made", () => new Map<string, LibraryCategory[]>());
 
 /**
  * The categories the test that sent this request has created. Only tests with

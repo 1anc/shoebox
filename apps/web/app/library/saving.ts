@@ -2,8 +2,8 @@
  * How many changes are still on their way to the server. While any are, the
  * browser asks "Leave page?" before the page closes or reloads, so a change
  * shown on screen is never lost (the owner, 2026-12-19). Shared by every
- * action (instant.tsx) and by the Undo notice's Undo and delayed changes
- * (undo.tsx), such as Empty Trash once its notice has gone.
+ * change the outbox sends (outbox-browser.ts) and by the Undo notice's Undo
+ * and delayed changes (undo.tsx), such as Empty Trash once its notice has gone.
  */
 let onTheirWay = 0;
 

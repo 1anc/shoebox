@@ -69,6 +69,7 @@ export async function clearTestUser(id: string): Promise<void> {
     "categories",
     "imports",
     "tags",
+    "sent_changes",
     // Today's AI count, or the test user's daily AI budget runs out after a
     // day of preview checks and suggestions stop (seen 2026-12-19).
     "ai_usage",
@@ -245,6 +246,7 @@ export async function readRows(
     | "bookmarks"
     | "categories"
     | "jobs"
+    | "sent_changes"
     | "tags",
 ) {
   const { data, error } = await admin().from(table).select("*").eq("owner_id", ownerId);

@@ -15,21 +15,11 @@ import {
 import { CategoryPicker } from "@shoebox/ui/shoebox/category-picker";
 import { cn } from "@shoebox/ui/lib/utils";
 import type { BookmarkChange } from "./bookmark-changes";
-import {
-  type AddedLink,
-  addToCategories,
-  archiveMany,
-  favoriteMany,
-  restoreMany,
-  tagMany,
-  takeOutOfCategories,
-  trashMany,
-  untagMany,
-} from "./bulk-actions";
-import { createCategory } from "./category-actions";
 import { categoryGlyph } from "./category-icon";
+import { useManage } from "./category-manager";
 import { useFrame } from "./frame";
 import type { Instant } from "./instant";
+import { send } from "./outbox-browser";
 import type { LibraryBookmark, LibraryCategory, TagRef } from "./types";
 import { useRecentCategories } from "./use-recent-categories";
 
@@ -68,9 +58,7 @@ export function useAddToCategories(act: Act, list: LibraryBookmark[]) {
       .map((id) => categories.find((c) => c.id === id))
       .filter((c): c is LibraryCategory => !!c)
       .map((c) => ({ id: c.id, name: c.name, icon: c.icon }));
-    // Only links that are new are added, and Undo takes out exactly the ones
-    // the server says it added (not what this screen thought was new).
-    let saving: ReturnType<typeof addToCategories> | null = null;
+    const label = `Add ${count(ids.length)} to ${refs.map((c) => `“${c.name}”`).join(", ")}`;
     categoryIds.forEach(remember);
     const names = refs.map((c) => `“${c.name}”`);
     act({
@@ -87,17 +75,14 @@ export function useAddToCategories(act: Act, list: LibraryBookmark[]) {
             },
           })),
       },
-      run: async () => {
-        const done = await (saving = addToCategories(ids, categoryIds));
-        return done.ok ? { ok: true } : done;
-      },
+      run: () => send(label, "addToCategories", ids, categoryIds),
       text: `Added ${count(ids.length)} to ${names.length === 1 ? names[0] : `${names.length} categories`}`,
       undo: {
         change: setBack(list, ids, (b) => ({ categories: b.categories })),
-        run: async () => {
-          const done = await (saving ?? addToCategories(ids, categoryIds));
-          return done.ok ? takeOutOfCategories(done.added) : done;
-        },
+        // Takes out exactly the ones the server says it added (not what this
+        // screen thought was new), so it needn't wait for that answer.
+        run: ([added]) =>
+          send(`Undo: ${label}`, "undoAddToCategories", ids, categoryIds, added ?? ""),
       },
     });
   };
@@ -124,8 +109,8 @@ export function AddToCategoryDialog({
   const { categories } = useFrame();
   const add = useAddToCategories(act, list);
   const [picked, setPicked] = useState<string[]>([]);
-  const [extra, setExtra] = useState<LibraryCategory[]>([]);
-  const all = [...categories, ...extra.filter((e) => !categories.some((c) => c.id === e.id))];
+  const manage = useManage();
+  const all = categories;
   const [recent] = useRecentCategories();
   const suggested = [
     ...recent.filter((id) => all.some((c) => c.id === id)),
@@ -161,21 +146,10 @@ export function AddToCategoryDialog({
           picked={picked}
           onPickedChange={setPicked}
           suggested={suggested}
+          // Made at once with its own id, so Done straight away still adds it.
           onCreate={async (name, parentId) => {
-            const made = await createCategory(name, parentId);
-            if ("id" in made)
-              setExtra((e) => [
-                ...e,
-                {
-                  id: made.id,
-                  name: name.trim(),
-                  parent_id: parentId,
-                  icon: "",
-                  pinned: false,
-                  count: 0,
-                },
-              ]);
-            return made;
+            const made = manage.create(name, parentId);
+            return "error" in made ? made : { id: made.category.id };
           }}
         />
         <DialogFooter>
@@ -225,7 +199,7 @@ function TagManyDialog({
     // A new tag shows under a stand-in id until the server's answer brings the real one.
     const tag: TagRef = known ? { id: known.id, name: known.name } : { id: `new:${key}`, name };
     const these = ids;
-    let saving: ReturnType<typeof tagMany> | null = null;
+    const label = `Tag ${count(these.length)} #${tag.name}`;
     setTyped("");
     setProblem(null);
     onClose(true);
@@ -242,18 +216,12 @@ function TagManyDialog({
             },
           })),
       },
-      run: async () => {
-        const done = await (saving = tagMany(these, name));
-        return done.ok ? { ok: true } : done;
-      },
+      run: () => send(label, "tagMany", these, name),
       text: `Tagged ${count(these.length)} #${tag.name}`,
       undo: {
         change: setBack(list, these, (b) => ({ tags: b.tags })),
         // Takes the tag off only the bookmarks that didn't have it.
-        run: async () => {
-          const done = await (saving ?? tagMany(these, name));
-          return done.ok ? untagMany(done.added, done.tag.id) : done;
-        },
+        run: ([added]) => send(`Undo: ${label}`, "undoTagMany", these, name, added ?? ""),
       },
     });
   }
@@ -350,15 +318,23 @@ export function SelectionBar({
   function favorite() {
     const want = !allStarred;
     const these = picked.filter((b) => !!b.favorite !== want).map((b) => b.id);
+    const star = (on: boolean) =>
+      on ? `Star ${count(these.length)}` : `Take the star off ${count(these.length)}`;
     act({
-      change: { many: these.map((id) => ({ id, set: { favorite: want } })) },
-      run: () => favoriteMany(these, want),
+      change: {
+        many: these.map((id) => ({
+          id,
+          set: { favorite: want },
+          row: list.find((b) => b.id === id),
+        })),
+      },
+      run: () => send(star(want), "favoriteMany", these, want),
       text: want
         ? `Added ${count(these.length)} to Favorites`
         : `Took ${count(these.length)} out of Favorites`,
       undo: {
         change: setBack(list, these, (b) => ({ favorite: b.favorite })),
-        run: () => favoriteMany(these, !want),
+        run: () => send(star(!want), "favoriteMany", these, !want),
       },
     });
   }
@@ -366,12 +342,16 @@ export function SelectionBar({
   // Archive and Trash take them out of this list at once; Undo puts them back where they were.
   function archive() {
     const these = ids;
+    const verb = (to: boolean) => `${to ? "Archive" : "Unarchive"} ${count(these.length)}`;
     onDone();
     act({
       change: { many: these.map((id) => ({ id, hide: true as const })) },
-      run: () => archiveMany(these, !archived),
+      run: () => send(verb(!archived), "archiveMany", these, !archived),
       text: `${archived ? "Unarchived" : "Archived"} ${count(these.length)}`,
-      undo: { change: putBack(list, these), run: () => archiveMany(these, archived) },
+      undo: {
+        change: putBack(list, these),
+        run: () => send(verb(archived), "archiveMany", these, archived),
+      },
     });
   }
 
@@ -380,9 +360,12 @@ export function SelectionBar({
     onDone();
     act({
       change: { many: these.map((id) => ({ id, hide: true as const })) },
-      run: () => trashMany(these),
+      run: () => send(`Move ${count(these.length)} to Trash`, "trashMany", these),
       text: `Moved ${count(these.length)} to Trash`,
-      undo: { change: putBack(list, these), run: () => restoreMany(these) },
+      undo: {
+        change: putBack(list, these),
+        run: () => send(`Bring back ${count(these.length)} from Trash`, "restoreMany", these),
+      },
     });
   }
 

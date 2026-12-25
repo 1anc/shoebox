@@ -22,12 +22,10 @@ import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { DangerButton, DangerDialogFooter } from "@shoebox/ui/shoebox/danger-button";
 import { typeIcon } from "@shoebox/ui/shoebox/type-icon";
-import { restoreBookmark, trashBookmark } from "./bookmark-actions";
-import { restoreCategory, trashCategory } from "./category-actions";
 import { categoryIcon } from "./category-icon";
 import { useFrame } from "./frame";
+import { send } from "./outbox-browser";
 import { timeAgo } from "./time-ago";
-import { deleteBookmarkForever, deleteCategoryForever, emptyTrash } from "./trash-actions";
 import type { TrashItem } from "./types";
 import { useUndo } from "./undo";
 
@@ -55,14 +53,22 @@ export function TrashView({ items }: { items: TrashItem[] }) {
     });
 
   async function restore(t: TrashItem) {
-    const done = t.kind === "bookmark" ? await restoreBookmark(t.id) : await restoreCategory(t.id);
-    if (!done.ok) return say({ text: done.error });
+    const back = `Bring back “${t.title}” from Trash`;
+    const again = `Move “${t.title}” to Trash`;
+    const done =
+      t.kind === "bookmark"
+        ? await send(back, "restoreBookmark", t.id)
+        : await send(back, "restoreCategory", t.id);
+    if (!done.ok) return say({ text: done.error, problem: true });
     say({
       text:
         t.kind === "category" && t.subcategories
           ? `Restored “${t.title}” and its subcategories`
           : `Restored “${t.title}”`,
-      back: () => (t.kind === "bookmark" ? trashBookmark(t.id) : trashCategory(t.id)),
+      back: () =>
+        t.kind === "bookmark"
+          ? send(again, "trashBookmark", t.id)
+          : send(again, "trashCategory", t.id),
     });
   }
 
@@ -77,8 +83,8 @@ export function TrashView({ items }: { items: TrashItem[] }) {
       commit: async () => {
         const done =
           t.kind === "bookmark"
-            ? await deleteBookmarkForever(t.id)
-            : await deleteCategoryForever(t.id);
+            ? await send(`Delete “${t.title}” forever`, "deleteBookmarkForever", t.id)
+            : await send(`Delete “${t.title}” forever`, "deleteCategoryForever", t.id);
         if (!done.ok) hide(t.id, false);
         return done;
       },
@@ -98,7 +104,7 @@ export function TrashView({ items }: { items: TrashItem[] }) {
         return { ok: true };
       },
       commit: async () => {
-        const done = await emptyTrash();
+        const done = await send("Empty Trash", "emptyTrash");
         if (!done.ok) setLeaving((now) => new Set([...now].filter((id) => !ids.includes(id))));
         return done;
       },

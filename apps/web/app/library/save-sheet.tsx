@@ -21,22 +21,14 @@ import { Textarea } from "@shoebox/ui/components/textarea";
 import { Icon } from "@shoebox/ui/icon";
 import { cn } from "@shoebox/ui/lib/utils";
 import { CategoryAddChip, CategoryChip } from "@shoebox/ui/shoebox/category-chip";
-import { approveSuggestions, skipSuggestions, undoApprovals } from "../review/actions";
-import { restoreBookmark, trashBookmark } from "./bookmark-actions";
-import { setBookmarkCategories } from "./category-actions";
 import { categoryIcon } from "./category-icon";
 import { CategoryPickerDialog } from "./category-picker-dialog";
 import { useFrame } from "./frame";
-import { whileSaving } from "./saving";
-import {
-  addToBookmark,
-  loadSaveSheet,
-  setNote,
-  type SheetState,
-  type SheetSuggestion,
-} from "./save-sheet-actions";
+import type { Rest } from "./outbox";
+import { send } from "./outbox-browser";
+import { loadSaveSheet, type SheetState, type SheetSuggestion } from "./save-sheet-actions";
 import type { LibraryCategory } from "./types";
-import { useUndo } from "./undo";
+import { useTell, useUndo } from "./undo";
 
 /** How often, and for how long, the sheet looks for details and suggestions. */
 const LOOK_EVERY_MS = 1000;
@@ -57,14 +49,13 @@ export function SaveSheet({
   already = false,
   onOpenIt,
   onClose,
-  onLeftWhileSaving,
+  onFilled,
+  onSentRest,
+  waiting: late = null,
   editing,
   onPicked,
   onTrashed,
-  startWith,
 }: {
-  /** A box brought back after its save failed: the note and categories it had. */
-  startWith?: { note: string | null; categoryIds: string[] } | null;
   /** The bookmark went to Trash from the ⋯ menu. */
   onTrashed?: (id: string) => void;
   /** The categories ticked by hand, each time they change, so the list row can show them. */
@@ -84,11 +75,16 @@ export function SaveSheet({
   already?: boolean;
   onOpenIt: () => void;
   onClose: () => void;
-  /** The sheet closed before the save answered: what was picked, to send once it has. */
-  onLeftWhileSaving?: (picks: { note: string | null; categoryIds: string[] }) => void;
+  /** What was picked and typed before the bookmark was known, each time it changes. */
+  onFilled?: (rest: Rest) => void;
+  /** The sheet has sent that itself. */
+  onSentRest?: () => void;
+  /** The save is late, or wasn't made and the button tries it again (Issue #168). */
+  waiting?: "late" | "asking" | null;
 }) {
   const { categories } = useFrame();
   const say = useUndo();
+  const tell = useTell();
   const [sheet, setSheet] = useState<SheetState | null>(null);
   // Suggestions decided here, hidden at once while the server catches up.
   const [decided, setDecided] = useState<Set<string>>(new Set());
@@ -100,8 +96,8 @@ export function SaveSheet({
   const [own, setOwn] = useState<string[] | null>(null);
   // Ticked before the bookmark and its categories are known: only ever added
   // to what it has (a link saved before keeps its categories, product rule 2).
-  const [queued, setQueued] = useState<string[]>(startWith?.categoryIds ?? []);
-  const [note, setNoteText] = useState<string | null>(startWith?.note ?? null);
+  const [queued, setQueued] = useState<string[]>([]);
+  const [note, setNoteText] = useState<string | null>(null);
   const [picking, setPicking] = useState<string[] | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const savedNoteRef = useRef("");
@@ -131,6 +127,7 @@ export function SaveSheet({
     };
   }, [bookmarkId]);
 
+  const title = sheet?.title || firstLine(typed);
   const server = sheet?.categoryIds ?? [];
   const current = own ?? [...new Set([...server, ...approved, ...queued])];
   const byId = new Map(categories.map((c) => [c.id, c]));
@@ -144,8 +141,13 @@ export function SaveSheet({
 
   function failed(error: string, undo: () => void) {
     undo();
-    setProblem(error);
+    tell(error, setProblem);
   }
+
+  const nameOf = (s: SheetSuggestion) => s.newName ?? byId.get(s.categoryId ?? "")?.name ?? "";
+
+  const linkOf = (s: SheetSuggestion) =>
+    bookmarkId ? [{ bookmark_id: bookmarkId, category_id: s.categoryId }] : [];
 
   async function add(s: SheetSuggestion) {
     setProblem(null);
@@ -155,7 +157,7 @@ export function SaveSheet({
       if (own) setOwn([...own, id]);
       else setApproved((a) => [...a, id]);
     } else setMade((m) => [...m, s]);
-    const done = await approveSuggestions([s.id]);
+    const done = await send(`Add “${nameOf(s)}”`, "approveSuggestions", [s.id], linkOf(s));
     if (!done.ok)
       failed(done.error, () => {
         setDecided((d) => without(d, s.id));
@@ -169,7 +171,7 @@ export function SaveSheet({
   async function skip(s: SheetSuggestion) {
     setProblem(null);
     setDecided((d) => new Set(d).add(s.id));
-    const done = await skipSuggestions([s.id]);
+    const done = await send(`Skip “${nameOf(s)}”`, "skipSuggestions", [s.id]);
     if (!done.ok) failed(done.error, () => setDecided((d) => without(d, s.id)));
   }
 
@@ -180,13 +182,19 @@ export function SaveSheet({
     if (!flushedRef.current) return setQueued(ids);
     setOwn(ids);
     if (!bookmarkId) return;
-    const done = await whileSaving(() => setBookmarkCategories(bookmarkId, ids));
+    const done = await send(
+      `Change the categories of “${title}”`,
+      "setBookmarkCategories",
+      bookmarkId,
+      ids,
+      current,
+    );
     if (!done.ok) failed(done.error, () => setOwn(before));
   }
 
   async function unmake(m: SheetSuggestion) {
     setMade((list) => list.filter((x) => x.id !== m.id));
-    const done = await undoApprovals([m.id]);
+    const done = await send(`Take “${nameOf(m)}” off`, "undoApprovals", [m.id], linkOf(m));
     if (!done.ok) failed(done.error, () => setMade((list) => [...list, m]));
   }
 
@@ -197,11 +205,21 @@ export function SaveSheet({
       const text = typedNoteRef.current;
       if (!bookmarkId || !flushedRef.current) return;
       if (text === null || text === savedNoteRef.current) return;
+      const before = savedNoteRef.current;
       savedNoteRef.current = text;
-      const done = await whileSaving(() => setNote(bookmarkId, text));
-      if (!done.ok) say({ text: done.error });
+      const done = await send(`Note on “${title}”`, "setNote", bookmarkId, text, before);
+      // The outbox keeps the text and says so; the server still has the old one.
+      if (!done.ok && savedNoteRef.current === text) savedNoteRef.current = before;
     };
-  }, [bookmarkId, say]);
+  }, [bookmarkId, title]);
+  // An Android app that goes to the background may never come back.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.visibilityState === "hidden") void keepRef.current();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, []);
   useEffect(() => {
     typedNoteRef.current = note;
     if (note === null) return;
@@ -211,11 +229,16 @@ export function SaveSheet({
   // Picked or typed before the bookmark and its categories were known: added
   // (never replacing anything) once they are, so what shows is what it has.
   const queuedRef = useRef(queued);
-  const leftRef = useRef(onLeftWhileSaving);
+  const sentRestRef = useRef(onSentRest);
+  const filledRef = useRef(onFilled);
   useEffect(() => {
     queuedRef.current = queued;
-    leftRef.current = onLeftWhileSaving;
+    sentRestRef.current = onSentRest;
+    filledRef.current = onFilled;
   });
+  useEffect(() => {
+    if (!flushedRef.current) filledRef.current?.({ note: note ?? "", categoryIds: queued });
+  }, [note, queued]);
   useEffect(() => {
     if (!bookmarkId || !sheet || flushedRef.current) return;
     flushedRef.current = true;
@@ -232,28 +255,23 @@ export function SaveSheet({
       savedNoteRef.current = joined;
       setNoteText(joined);
     }
-    void whileSaving(() => addToBookmark(id, picked, typedNote)).then((done) => {
-      if (!done.ok) say({ text: done.error });
-    });
-  }, [bookmarkId, sheet, say]);
-  useEffect(
-    () => () => {
-      if (flushedRef.current) void keepRef.current();
-      else leftRef.current?.({ note: typedNoteRef.current, categoryIds: queuedRef.current });
-    },
-    [],
-  );
+    void send("Add your note and categories", "addToBookmark", id, picked, typedNote);
+    sentRestRef.current?.();
+  }, [bookmarkId, sheet]);
+  useEffect(() => () => void keepRef.current(), []);
 
   async function toTrash() {
     if (!bookmarkId) return;
     onClose();
     onTrashed?.(bookmarkId);
-    const done = await trashBookmark(bookmarkId);
-    if (!done.ok) return say({ text: done.error });
-    say({ text: "Moved to Trash", back: () => restoreBookmark(bookmarkId) });
+    const done = await send(`Move “${title}” to Trash`, "trashBookmark", bookmarkId);
+    if (!done.ok) return say({ text: done.error, problem: true });
+    say({
+      text: "Moved to Trash",
+      back: () => send(`Bring back “${title}” from Trash`, "restoreBookmark", bookmarkId),
+    });
   }
 
-  const title = sheet?.title || firstLine(typed);
   return (
     <div className="flex flex-col gap-space-4">
       <DialogHeader className="text-left">
@@ -274,18 +292,26 @@ export function SaveSheet({
             </PopoverContent>
           </Popover>
         </DialogTitle>
-        {/* One line, the same height in every state. */}
+        {/* One line, the same height in every state (longer only when the save is late). */}
         <DialogDescription
           role="status"
           className={cn(
-            "flex h-lh items-center gap-space-1 font-medium",
+            "flex min-h-lh items-center gap-space-1 font-medium",
             bookmarkId && !already ? "text-success" : "text-ink-2",
           )}
         >
           {editing ? (
-            <span className="sr-only">Not saved yet</span>
+            late === "asking" ? (
+              "Not saved. Your text is still here."
+            ) : (
+              <span className="sr-only">Not saved yet</span>
+            )
           ) : bookmarkId === null ? (
-            "Saving…"
+            late === "late" ? (
+              "Not saved yet. Trying again…"
+            ) : (
+              "Saving…"
+            )
           ) : (
             <>
               <Icon icon={Check} size="sm" />
@@ -349,7 +375,14 @@ export function SaveSheet({
         </div>
       ) : (
         <div className="flex h-16 flex-col justify-center overflow-hidden rounded-md border border-line px-space-3 py-space-2">
-          <p className="type-title truncate">{title}</p>
+          <p
+            className={cn(
+              "type-title",
+              sheet?.siteName || hostOf(typed) ? "truncate" : "line-clamp-2 wrap-anywhere",
+            )}
+          >
+            {title}
+          </p>
           {sheet?.siteName || hostOf(typed) ? (
             <p className="type-small truncate text-ink-2">{sheet?.siteName || hostOf(typed)}</p>
           ) : null}
@@ -444,7 +477,7 @@ export function SaveSheet({
             onClose();
           }}
         >
-          {editing ? "Save" : "Done"}
+          {!editing ? (late ? "Close" : "Done") : late === "asking" ? "Save now" : "Save"}
         </Button>
       </DialogFooter>
 
