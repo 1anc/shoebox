@@ -14,11 +14,17 @@
 #   BACKUP_PASSPHRASE       encrypts the backups; the owner keeps a copy in their password manager
 #   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
 #
-# A backup is a gzip-compressed JSON file encrypted with GnuPG (AES-256). To open one
+# Reading or restoring the database stops with an error after BACKUP_LIMIT seconds
+# (default 300) instead of hanging.
+#
+# A backup is a gzip-compressed JSON file (one line per row, see export.sql)
+# encrypted with GnuPG (AES-256). To open one
 # on your own computer: gpg --decrypt FILE.json.gz.gpg | gunzip > backup.json
 set -euo pipefail
 here="$(cd "$(dirname "$0")" && pwd)"
 keep=30
+limit="${BACKUP_LIMIT:-300}"
+export PGCONNECT_TIMEOUT=30
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
 
@@ -44,14 +50,41 @@ list_keys() {
     jq -r '.Contents // [] | .[].Key' | sort
 }
 
+# db <what it is doing> <psql arguments>: runs psql, and says so if it takes too long.
+# Errors are terse: the details can quote a bookmark, and these logs are public.
+db() {
+  local doing="$1" code=0
+  shift
+  timeout --kill-after=10 "$limit" psql "$DB_URL" -X -q -v ON_ERROR_STOP=1 -v VERBOSITY=terse "$@" || code=$?
+  if [ "$code" -eq 124 ] || [ "$code" -eq 137 ]; then
+    echo "::error::$doing took longer than $limit seconds, so it was stopped." >&2
+  elif [ "$code" -ne 0 ]; then
+    echo "::error::$doing failed (psql exit code $code). The reason is above." >&2
+  fi
+  return "$code"
+}
+
 export_db() {
-  psql "$DB_URL" -X -q -At -v ON_ERROR_STOP=1 -f "$here/export.sql" > "$work/backup.json"
-  jq -e '.format == "shoebox-backup"' "$work/backup.json" > /dev/null
-  echo "Exported: $(jq -r '[.tables[] | "\(.name) \(.rows | length)"] | join(", ")' "$work/backup.json")"
+  db "Reading the database for the backup" -At -f "$here/export.sql" > "$work/backup.json"
+  # Every row must have arrived: count the lines and compare with the end line.
+  jq -n -r '
+    input as $head
+    | if $head.format != "shoebox-backup" then error("This is not a Shoebox backup") else . end
+    | reduce inputs as $line ({rows: ($head.tables | map({(.name): 0}) | add // {}), end: null};
+        if .end then error("There is something after the end line")
+        elif $line.end then .end = $line
+        else .rows[$line.table] += 1 end)
+    | if .end == null then error("The backup was cut off")
+      elif .rows != .end.rows then error("The backup is missing rows: \(.rows) but the database has \(.end.rows)")
+      else "Exported: " + (.rows | to_entries | map("\(.key) \(.value)") | join(", ")) end
+  ' "$work/backup.json" || {
+    echo "::error::The backup is not complete, so it was not kept. The reason is above." >&2
+    return 1
+  }
 }
 
 restore_db() {
-  psql "$DB_URL" -X -q -1 -v ON_ERROR_STOP=1 -f "$here/restore.sql" < "$1"
+  db "Restoring the backup" -1 -f "$here/restore.sql" < "$1"
 }
 
 encrypt() {

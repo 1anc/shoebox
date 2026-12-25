@@ -1,0 +1,8 @@
+**2026-12-24: Backups are read from the database row by row, and stop with a message instead of hanging (Issue #197, spec 8.2).**
+
+- The export used to ask for the whole library as one value. The test database never finished it: the query kept running inside the database until the database restarted. The same data sent row by row takes about 10 seconds (39 MB). The connection was not the cause: a single 64 MB answer arrives in 5 seconds.
+- So the file is now one line of JSON per row (format version 2), with a header line first and the row counts last. All tables are read in one transaction, so they belong together. Restoring checks the counts first. Version 1 files can still be restored.
+- Each step has a limit of 5 minutes, outside the database as well as inside it, because the limit inside the database didn't fire. The workflow step has its own limit too: a job that runs into the job limit counts as cancelled, and then no Issue was opened.
+- A restore switches the tables' own triggers off while it puts rows back. The check on categories refused a category whose parent came later in the file, so a restore with nested categories could fail. It also asked the AI for an icon for every restored category. Links between tables are still checked, and at the end so is that linked rows belong to the same person. It is all one transaction.
+- The log of a run is public, so errors leave out Postgres's details (they can quote a bookmark), and people without an account in the other database are counted, not named.
+- `sent_changes` (which requests from the app have arrived) is left out, like `jobs`.

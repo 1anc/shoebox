@@ -9,7 +9,7 @@ Spec section 8.2. The `Backup` workflow (`.github/workflows/backup.yml`) runs `j
 
 ## What's in a backup
 
-One JSON file with every table of your data: bookmarks (Trash included) and every table added later. The background-work queue (`jobs`) is left out, because it only holds work in progress. The file is compressed with gzip and encrypted with GnuPG (AES-256) using your backup passphrase.
+One JSON file with every table of your data, one line per row: bookmarks (Trash included) and every table added later. The first line lists the tables, and the last line says how many rows each one has, so a file that was cut off is noticed. The background-work queue (`jobs`) and the list of requests that have arrived (`sent_changes`) are left out, because they only hold work in progress. The file is compressed with gzip and encrypted with GnuPG (AES-256) using your backup passphrase.
 
 Files stored in R2 (snapshots, pictures, uploaded files) aren't in the nightly backup. They have one copy (spec 8.2).
 
@@ -22,6 +22,12 @@ R2 folders, in the `shoebox-backups` bucket:
 | `backups/staging/test/` | Test runs from pull requests that change the backup |
 
 Each keeps its newest 30.
+
+Backups made before 24 December 2026 have everything on one line. They can still be restored.
+
+## If a backup gets stuck
+
+Reading the database, and restoring into it, each stop with a message after 5 minutes. The library is sent row by row, because asking the database for all of it in one piece used up its memory (Issue #197). A backup with missing rows is not uploaded, and the older ones stay.
 
 ## Setting up R2 (the owner, once)
 

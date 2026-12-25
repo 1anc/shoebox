@@ -650,12 +650,14 @@ Insights show what the bookmark history says about the owner's interests, habits
 ### 8.2 Nightly backup (Must, Phase 1)
 
 - Every night, all bookmarks and their related data are exported as JSON to file storage (R2), encrypted with a passphrase the owner keeps in their password manager. The background-work queue is left out: it only holds work in progress.
+- A backup works for a library as big as the owner's (about 8,650 bookmarks). One that takes too long or misses rows fails with a message, and the older backups stay.
 - The last 30 backups are kept.
 - A manual backup is taken before any migration runs on live data. If it fails, the migration doesn't run.
 - Once a month, the latest backup is restored into staging automatically. Each person in the backup is matched by email to their staging account; their staging rows are replaced and other staging accounts are left alone. The restore changes nothing unless every table's row count matches the backup. If that fails, Settings › Background work shows it.
 - A failed nightly backup or restore test also opens a GitHub Issue (`bug`, `sev:urgent`), so the owner hears about it before the Settings screen exists.
 - Files in R2 (snapshots, images, uploaded files) have one copy, which the owner accepted on 2026-12-13. The full export includes them, so the owner can make a copy at any time.
 - `BAK-1` A backup can be restored into the staging database, checked monthly by the automatic restore.
+- `BAK-2` A library of 9,000 bookmarks with nested categories, tags and import rows is backed up and restored exactly; a stuck, cut-off or incomplete backup stops with a message.
 
 ### 8.3 Snapshots (Must, Phase 4)
 
